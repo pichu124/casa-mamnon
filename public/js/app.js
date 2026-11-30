@@ -15,6 +15,7 @@ window.App = {
 
   async init() {
     this.registerServiceWorker();
+    this.ngheMoManTuTinDay();
     this.watchInstallPrompt();
     try {
       const me = await API.get('/api/auth/me');
@@ -83,6 +84,34 @@ window.App = {
       });
       this._daCoNguoiDieuKhien = !!sw.controller;
     } catch (_) { /* trình duyệt cũ thì thôi, app vẫn chạy */ }
+  },
+
+  // BẤM TIN ĐẨY KHI APP ĐANG MỞ (Đ262b). Service worker nhờ trang tự đổi sang
+  // màn của tin (xem `moManCuaTin` trong public/sw.js) thay vì điều hướng cả
+  // cửa sổ: không nạp lại trang, không mất phần đang gõ dở, và màn đích hiện
+  // ngay ở lần chạm đầu. Trả lời qua kênh đi kèm để service worker biết trang
+  // đã nhận — trang không trả lời thì nó tự lùi về cách cũ.
+  //
+  // Chỉ nhận địa chỉ trong app (`#/…`). Địa chỉ không đổi màn mà tin vẫn trỏ
+  // đúng màn đang mở thì vẽ lại màn ấy, để hộp của tin vẫn mở ra.
+  ngheMoManTuTinDay() {
+    try {
+      const sw = navigator.serviceWorker;
+      if (!sw || this._daNgheTinDay) return;
+      this._daNgheTinDay = true;
+      sw.addEventListener('message', (e) => {
+        const d = e.data;
+        if (!d || d.type !== 'mo-man' || typeof d.hash !== 'string' || !/^#\//.test(d.hash)) return;
+        if (location.hash === d.hash) {
+          if (UI.dongHopKhiDoiMan) UI.dongHopKhiDoiMan();
+          this.route();
+        } else {
+          location.hash = d.hash;
+        }
+        const tra = e.ports && e.ports[0];
+        if (tra) tra.postMessage({ ok: true });
+      });
+    } catch (_) { /* trình duyệt không có service worker — app vẫn chạy */ }
   },
 
   baoCoBanMoi() {
