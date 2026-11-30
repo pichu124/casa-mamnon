@@ -19,6 +19,7 @@
 const { requireRole } = require('../../lib/auth');
 const ngay = require('../../lib/ngay');
 const nghiHoc = require('../../lib/nghi-hoc');
+const ngayHoc = require('../../lib/ngay-hoc');
 const csv = require('../../lib/csv');
 const xlsx = require('../../lib/xlsx');
 
@@ -117,10 +118,22 @@ module.exports = (app, { db, modules }) => {
     return u ? `${u.title} ${u.name}` : '';
   }
 
+  // Bé có SUẤT ĂN ở trường ngày đó (Đ263). Thứ Hai – thứ Sáu: cả nhóm, như
+  // trước. Thứ Bảy, Chủ nhật: chỉ khi cơ sở của bé có NGÀY HỌC BÙ — ngày học
+  // đầy đủ, bếp nấu như ngày thường. Thứ Bảy bé học thêm theo đợt thì trường
+  // không nấu (chủ dự án chốt 30/11), nên báo ăn không có suất nào.
+  //
+  // Phân hệ Ngày học tắt thì giữ đúng luật cũ: ngày nào sĩ số cũng là cả nhóm.
+  function coBuaTrongNgay(ds, ngay) {
+    if (ngayHoc.laNgayHocMacDinh(ngay) || !dangBat('ngayhoc')) return ds;
+    const lich = ngayHoc.ngayHocCuaCacBe(ds.map(b => ({ id: b.id, classId: b.classId })), ngay);
+    return ds.filter(b => (lich.get(b.id) || {}).vi === 'hoc-bu');
+  }
+
   // Gom một nhóm cho một ngày. Trả về cả DANH SÁCH TÊN bé nghỉ, không chỉ con
   // số: bếp thì cần số, nhưng người chốt cần nhìn thấy mình đang trừ ai ra.
   function nhomTrongNgay(lop, ngay) {
-    const ds = beCuaNhom(lop.id);
+    const ds = coBuaTrongNgay(beCuaNhom(lop.id), ngay);
     const ids = ds.map(b => b.id);
     const donNghi = nghiCoPhep(ids, ngay);
     const cham = diemDanh(ids, ngay);
@@ -280,6 +293,37 @@ module.exports = (app, { db, modules }) => {
       }
     }
 
+    // THỨ BẢY HỌC THÊM KHÔNG PHẢI NGÀY ĂN Ở TRƯỜNG (Đ263, chủ dự án chốt 30/11).
+    //
+    // Bé đăng ký đợt học thứ Bảy có dòng điểm danh hôm ấy, nhưng trường không
+    // nấu và không thu tiền ăn — dòng đó không vào sổ tiền: không phải ngày ăn,
+    // không phải ngày vắng. Ngày học bù của cơ sở thì là ngày học đầy đủ, tính
+    // như ngày thường. Chỉ hỏi những thứ Bảy là ngày học thêm của ít nhất một
+    // bé, nên tháng không có đợt nào thì không tốn thêm câu nào.
+    const thuBay = new Map();
+    for (const [id, lich] of ngayHoc.lichNgayHoc(ds.map(b => ({ id: b.id, classId: b.classId })), tu, den)) {
+      for (const [ng, o] of lich) {
+        if (o.vi !== 'thu-bay') continue;
+        if (!thuBay.has(id)) thuBay.set(id, new Set());
+        thuBay.get(id).add(ng);
+      }
+    }
+    if (thuBay.size && dangBat('diemdanh')) {
+      const idsTB = [...thuBay.keys()];
+      const dsNgay = [...new Set([...thuBay.values()].flatMap(t => [...t]))];
+      const mN = dsNgay.map(() => '?').join(',');
+      for (let i = 0; i < idsTB.length; i += 400) {
+        const lo = idsTB.slice(i, i + 400);
+        for (const r of db.all('attendance',
+          `SELECT studentId, date, status FROM attendance
+            WHERE studentId IN (${lo.map(() => '?').join(',')}) AND date IN (${mN})`, [...lo, ...dsNgay])) {
+          if (!thuBay.get(r.studentId).has(r.date)) continue;
+          const d = dem.get(r.studentId);
+          if (d && d[r.status]) d[r.status] -= 1;
+        }
+      }
+    }
+
     // Đơn nghỉ ĐÃ DUYỆT có hoàn tiền ăn.
     //
     // GẮN VÀO THÁNG CỦA NGÀY BẮT ĐẦU, và nói thẳng ra là như vậy. Văn phòng gõ
@@ -405,6 +449,7 @@ module.exports = (app, { db, modules }) => {
             `SELECT studentId, date FROM attendance
               WHERE studentId IN (${mB}) AND date BETWEEN ? AND ? AND status IN (${mT})`,
             [...lo, som, muon, ...CO_MAT])) {
+            if ((thuBay.get(r.studentId) || new Set()).has(r.date)) continue;
             if (!coMatTrongDon.has(r.studentId)) coMatTrongDon.set(r.studentId, new Set());
             coMatTrongDon.get(r.studentId).add(r.date);
           }
