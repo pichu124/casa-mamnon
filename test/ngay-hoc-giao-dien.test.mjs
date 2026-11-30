@@ -132,6 +132,11 @@ try {
     check('khai học bù vào thứ Ba: nguyên câu tiếng Việt của máy chủ',
       /thứ Hai – thứ Sáu, đã là ngày học/.test(await loiNoi(page)), await loiNoi(page));
     check('…và hộp vẫn mở để sửa', await dem(page, '#ngh-ten') === 1);
+    await page.fill('#ngh-ngay', '2026-11-29');
+    await page.click('#ngh-luu-bu');
+    await page.waitForTimeout(500);
+    check('khai học bù vào Chủ nhật đã qua: nguyên câu tiếng Việt của máy chủ',
+      /Không khai ngày học bù cho ngày đã qua/.test(await loiNoi(page)), await loiNoi(page));
     await page.fill('#ngh-ten', 'Học bù Giỗ Tổ');
     await page.fill('#ngh-ngay', '2026-12-13');
     await page.fill('#ngh-ghichu', 'Bù cho ngày nghỉ lễ');
@@ -168,8 +173,14 @@ try {
     await page.waitForSelector('#ngh-them-dot', { timeout: 8000 });
     await page.click('#ngh-them-dot');
     await page.fill('#ngh-dot-ten', 'Ngoại khoá thứ Bảy HK1');
-    await page.fill('#ngh-dot-tu', '2026-12-05');
+    await page.fill('#ngh-dot-tu', '2026-11-28');
     await page.fill('#ngh-dot-den', '2027-01-16');
+    await page.click('#ngh-luu-dot');
+    await page.waitForTimeout(500);
+    check('tạo đợt bắt đầu từ ngày đã qua: nguyên câu tiếng Việt của máy chủ, hộp vẫn mở',
+      /không bắt đầu được từ một ngày đã qua/.test(await loiNoi(page)) && await dem(page, '#ngh-dot-tu') === 1,
+      await loiNoi(page));
+    await page.fill('#ngh-dot-tu', '2026-12-05');
     await page.click('#ngh-luu-dot');
     await page.waitForSelector('#ngh-so-chon', { timeout: 8000 });
     dotId = decodeURIComponent(page.url().split('#/ngayhoc/dot/')[1] || '');

@@ -106,6 +106,17 @@ console.log('\n[1] Giai đoạn 1 — thứ Ba 01/12/2026: văn phòng khai lị
   check('quản lý cơ sở 1 khai học bù Chủ nhật 06/12 → 201', qua.status === 201, qua);
   buQua = qua.data?.hocBu?.id;
 
+  // Không khai vào QUÁ KHỨ: một Chủ nhật đã qua thành ngày học là thành ngày
+  // "chưa điểm danh" của bé và "chưa có công" của cô, sau khi mọi chuyện đã xong.
+  const buQuaKhu = await req('POST', '/api/ngayhoc/hoc-bu',
+    { cookie: c.ht, body: { ngay: '2026-11-29', campusId: '', ten: 'Khai lùi' } });
+  check('học bù Chủ nhật 29/11 (đã qua) → 400 "ngày đã qua"',
+    buQuaKhu.status === 400 && /Không khai ngày học bù cho ngày đã qua/.test(buQuaKhu.data?.error), buQuaKhu);
+  // 31/04 không có thật; Date.parse đọc thành thứ Bảy 01/05/2027.
+  const buKhongCo = await req('POST', '/api/ngayhoc/hoc-bu',
+    { cookie: c.ht, body: { ngay: '2027-04-31', campusId: '', ten: 'Ngày không có' } });
+  check('học bù ngày không có thật (31/04/2027) → 400', buKhongCo.status === 400, buKhongCo);
+
   const trung = await req('POST', '/api/ngayhoc/hoc-bu',
     { cookie: c.ht, body: { ngay: '2026-12-13', campusId: '', ten: 'Lần hai' } });
   check('trùng ngày, trùng phạm vi → 409', trung.status === 409, trung);
@@ -144,6 +155,12 @@ console.log('\n[1] Giai đoạn 1 — thứ Ba 01/12/2026: văn phòng khai lị
   const quaDai = await req('POST', '/api/ngayhoc/dot',
     { cookie: c.ht, body: { ten: 'Quá dài', campusId: 'cs1', tuNgay: '2026-12-01', denNgay: '2028-02-01' } });
   check('đợt dài quá 400 ngày → 400', quaDai.status === 400, quaDai);
+  const dotQuaKhu = await req('POST', '/api/ngayhoc/dot',
+    { cookie: c.ht, body: { ten: 'Khai lùi', campusId: 'cs1', tuNgay: '2026-11-28', denNgay: '2026-12-31' } });
+  check('đợt bắt đầu từ ngày đã qua (28/11) → 400', dotQuaKhu.status === 400, dotQuaKhu);
+  const dotKhongCo = await req('POST', '/api/ngayhoc/dot',
+    { cookie: c.ht, body: { ten: 'Ngày không có', campusId: 'cs1', tuNgay: '2026-12-01', denNgay: '2027-02-30' } });
+  check('đợt có ngày không có thật (30/02/2027) → 400', dotKhongCo.status === 400, dotKhongCo);
   const thieuCoSo = await req('POST', '/api/ngayhoc/dot',
     { cookie: c.ht, body: { ten: 'Thiếu cơ sở', tuNgay: '2026-12-01', denNgay: '2027-01-16' } });
   check('đợt không chọn cơ sở → 400', thieuCoSo.status === 400, thieuCoSo);
@@ -159,6 +176,8 @@ console.log('\n[1] Giai đoạn 1 — thứ Ba 01/12/2026: văn phòng khai lị
     { cookie: c.ql2, body: { ten: 'Đợt cơ sở 2', tuNgay: '2026-12-01', denNgay: '2027-01-16' } });
   check('quản lý cơ sở 2 tạo đợt, cơ sở tự là cơ sở 2', ql2Dot.status === 201 && ql2Dot.data.dot.campusId === 'cs2', ql2Dot);
   dotCs2 = ql2Dot.data?.dot?.id;
+  const doiLui = await req('PUT', `/api/ngayhoc/dot/${dotCs2}`, { cookie: c.ql2, body: { tuNgay: '2026-11-28' } });
+  check('đợt chưa bắt đầu: dời ngày bắt đầu về trước hôm nay → 400', doiLui.status === 400, doiLui);
   const ql2DotCs1 = await req('POST', '/api/ngayhoc/dot',
     { cookie: c.ql2, body: { ten: 'Đợt cơ sở 1', campusId: 'cs1', tuNgay: '2026-12-01', denNgay: '2027-01-16' } });
   check('quản lý cơ sở 2 tạo đợt cho cơ sở 1 → 403', ql2DotCs1.status === 403, ql2DotCs1);
@@ -215,6 +234,8 @@ console.log('\n[1] Giai đoạn 1 — thứ Ba 01/12/2026: văn phòng khai lị
       && coS1.data.ngay[0].vi === 'thuong', coS1.data);
   const coS9 = await req('GET', '/api/ngayhoc/cua-be?studentId=s9', { cookie: c.co });
   check('cô xem lịch của bé nhóm khác → 403', coS9.status === 403, coS9.status);
+  const khongCoBe = await req('GET', '/api/ngayhoc/cua-be?studentId=khong-co-be-nay', { cookie: c.ht });
+  check('quản trị hỏi lịch của mã bé không có → 404 (không phải lỗi máy chủ)', khongCoBe.status === 404, khongCoBe);
   const quaRong = await req('GET', '/api/ngayhoc/cua-be?studentId=s1&tu=2026-12-01&den=2027-03-01', { cookie: c.ph });
   check('xem quá 62 ngày một lần → 400', quaRong.status === 400, quaRong.status);
 
@@ -372,6 +393,42 @@ console.log('\n[4] Tắt phân hệ → lib/ngay-hoc.js chỉ còn thứ Hai –
   batPhanHe(DIR, ['ngayhoc']);
   const lai = hoiLib([['t7', 'ngayHocCuaCacBe', '@be', '2026-12-05']]);
   check('bật lại: dữ liệu còn nguyên, thứ Bảy có đăng ký lại là ngày học', lai.t7.s1.vi === 'thu-bay', lai.t7.s1);
+}
+
+console.log('\n[5] Thêm lại một bé đã gỡ khỏi đợt — không biến thứ Bảy đã qua thành ngày học');
+{
+  // s10 (nhóm c4, cơ sở 1) vào đợt từ 14/12, học thứ Bảy 19/12, bị gỡ 21/12.
+  // Thêm lại lúc khoảng trống chưa có thứ Bảy nào thì được như cũ; khoảng
+  // trống đã có thứ Bảy (26/12) thì từ chối — thêm lại là sửa ngược quá khứ.
+  let p = await phien('2026-12-14T10:00');
+  const vao = await p.req('PUT', `/api/ngayhoc/dot/${dotId}/be`, { cookie: p.c.ql1, body: { them: ['s10'] } });
+  check('14/12: tích s10 → 200', vao.status === 200, vao);
+  p.sv.dung();
+
+  p = await phien('2026-12-21T10:00');
+  const go = await p.req('PUT', `/api/ngayhoc/dot/${dotId}/be`, { cookie: p.c.ql1, body: { bot: ['s10'] } });
+  check('21/12: gỡ s10 (đã học thứ Bảy 19/12) → 200', go.status === 200, go);
+  p.sv.dung();
+
+  p = await phien('2026-12-24T10:00');
+  const lai = await p.req('PUT', `/api/ngayhoc/dot/${dotId}/be`, { cookie: p.c.ql1, body: { them: ['s10'] } });
+  check('24/12: khoảng trống 21–23/12 không có thứ Bảy → thêm lại được như cũ', lai.status === 200, lai);
+  const goLai = await p.req('PUT', `/api/ngayhoc/dot/${dotId}/be`, { cookie: p.c.ql1, body: { bot: ['s10'] } });
+  check('24/12: gỡ lại s10 → 200', goLai.status === 200, goLai);
+  p.sv.dung();
+
+  p = await phien('2026-12-29T10:00');
+  const tuChoi = await p.req('PUT', `/api/ngayhoc/dot/${dotId}/be`, { cookie: p.c.ql1, body: { them: ['s10'] } });
+  check('29/12: khoảng trống có thứ Bảy 26/12 đã qua → 400, câu tiếng Việt nêu tên bé và ngày gỡ',
+    tuChoi.status === 400 && /Lý Bảo Ngọc/.test(tuChoi.data?.error) && /24\/12/.test(tuChoi.data?.error)
+      && /đợt mới/.test(tuChoi.data?.error), tuChoi);
+  const ds = await p.req('GET', `/api/ngayhoc/dot/${dotId}/be`, { cookie: p.c.ql1 });
+  const s10 = (ds.data?.nhom || []).flatMap(n => n.be).find(b => b.id === 's10') || {};
+  check('… và dòng của s10 giữ nguyên: chưa tích, học tới 23/12', !s10.daChon && s10.denNgay === '2026-12-23', s10);
+  const lich = await p.req('GET', '/api/ngayhoc/cua-be?studentId=s10&tu=2026-12-19&den=2026-12-26', { cookie: p.c.ht });
+  check('… thứ Bảy 19/12 vẫn là ngày học của s10, thứ Bảy 26/12 thì không',
+    lich.data?.ngay?.[0]?.vi === 'thu-bay' && lich.data?.ngay?.[7]?.laNgayHoc === false, lich.data);
+  p.sv.dung();
 }
 
 donThuMucTam(DIR);

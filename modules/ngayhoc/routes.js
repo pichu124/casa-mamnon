@@ -24,12 +24,22 @@ const TOI_DA_NGAY_DOT = 400;
 const TOI_DA_NGAY_XEM = 62;
 const TOI_DA_BE_MOT_LAN = 500;
 
+// Ngày có thật: dựng lại từ mốc giờ phải ra đúng chuỗi cũ. `Date.parse` một
+// mình nhận cả "2027-04-31" (đọc thành 01/05) — một dòng lịch cho ngày không
+// tồn tại.
 function ngayHopLe(s) {
-  return NGAY_RE.test(String(s || '')) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  if (!NGAY_RE.test(String(s || ''))) return false;
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s;
 }
 
 function lui(ngayStr, soNgay) {
   return new Date(Date.parse(`${ngayStr}T00:00:00Z`) - soNgay * 86400000).toISOString().slice(0, 10);
+}
+
+function chuNgayThang(ngayStr) {
+  const [, m, d] = String(ngayStr).split('-');
+  return `${d}/${m}`;
 }
 
 function coThuBayTrong(tu, den) {
@@ -99,6 +109,9 @@ module.exports = (app, { db }) => {
   // Kiểm một ngày học bù sắp ghi. Trả về { loi, ma } hoặc null.
   function loiHocBu(ngayBu, campusId, boQuaId) {
     if (!ngayHopLe(ngayBu)) return { loi: 'Nhà trường chọn giúp ngày học bù nhé', ma: 400 };
+    // Khai lùi biến một ngày cuối tuần đã xong thành ngày "chưa điểm danh" của
+    // bé và "chưa có công" của cô. Hôm nay thì vẫn được.
+    if (ngayBu < homNay()) return { loi: 'Không khai ngày học bù cho ngày đã qua', ma: 400 };
     if (ngayHoc.laNgayHocMacDinh(ngayBu)) {
       return {
         loi: 'Ngày này là thứ Hai – thứ Sáu, đã là ngày học rồi. '
@@ -248,6 +261,9 @@ module.exports = (app, { db }) => {
     soThuBay: ngayHoc.cacNgay(r.tuNgay, r.denNgay).filter(n => ngayHoc.thuCua(n) === 6).length,
   });
 
+  const LOI_DOT_QUA_KHU = 'Đợt học thứ Bảy không bắt đầu được từ một ngày đã qua. '
+    + 'Nhà trường chọn ngày bắt đầu từ hôm nay trở đi nhé.';
+
   function loiKhoangDot(tu, den) {
     if (!ngayHopLe(tu) || !ngayHopLe(den)) {
       return 'Nhà trường chọn giúp ngày bắt đầu và ngày kết thúc của đợt nhé';
@@ -288,6 +304,7 @@ module.exports = (app, { db }) => {
     }
     const loi = loiKhoangDot(tuNgay, denNgay);
     if (loi) return res.status(400).json({ error: loi });
+    if (tuNgay < homNay()) return res.status(400).json({ error: LOI_DOT_QUA_KHU });
     const cs = coSoDatDuoc(req.user, campusId, false);
     if (cs.loi) return res.status(cs.ma).json({ error: cs.loi });
 
@@ -341,6 +358,8 @@ module.exports = (app, { db }) => {
               + 'về trước hôm nay — các thứ Bảy đã qua trường giữ làm vết.',
           });
         }
+      } else if (t < homNay()) {
+        return res.status(400).json({ error: LOI_DOT_QUA_KHU });
       }
       sua.tuNgay = t; sua.denNgay = d;
     }
@@ -411,6 +430,23 @@ module.exports = (app, { db }) => {
     }
 
     const homQua = lui(hn, 1);
+    // THÊM LẠI BÉ ĐÃ GỠ. Một dòng (đợt, bé) chỉ giữ được một khoảng, nên thêm
+    // lại là xoá ngày kết thúc — mọi thứ Bảy nằm giữa lúc gỡ và hôm nay sẽ tự
+    // thành ngày học của bé, tức sửa ngược sổ đã chốt. Khoảng trống có thứ Bảy
+    // đã qua thì từ chối; không có thì thêm lại như cũ.
+    for (const id of them) {
+      const r = db.first('ngayhoc_dot_be',
+        'SELECT * FROM ngayhoc_dot_be WHERE dotId = ? AND studentId = ?', [dot.id, id]);
+      if (!r || r.denNgay === '' || r.denNgay >= hn) continue;
+      const tuGo = lui(r.denNgay, -1);
+      if (tuGo <= homQua && coThuBayTrong(tuGo, homQua)) {
+        return res.status(400).json({
+          error: `Bé ${db.findStudent(id).name} đã được gỡ khỏi đợt này từ ${chuNgayThang(tuGo)}; thêm lại sẽ tính cả `
+            + 'các thứ Bảy đã qua từ hôm đó. Nhà trường tạo một đợt mới cho bé, bắt đầu từ hôm nay, nhé.',
+          studentIds: [id],
+        });
+      }
+    }
     const luc = new Date().toISOString();
     db.tx(() => {
       for (const id of them) {
@@ -465,6 +501,7 @@ module.exports = (app, { db }) => {
       return res.status(400).json({ error: `Mỗi lần xem tối đa ${TOI_DA_NGAY_XEM} ngày` });
     }
     const s = db.findStudent(studentId);
+    if (!s) return res.status(404).json({ error: 'Không tìm thấy bé này' });
     const lich = ngayHoc.lichNgayHoc([{ id: s.id, classId: s.classId }], tu, den).get(s.id);
     res.json({
       studentId: s.id, tu, den,
