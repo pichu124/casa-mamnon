@@ -90,7 +90,10 @@ try {
     check('màn soạn cả tuần không tràn ngang (390px)', tran2.ok, tran2);
     await page.fill('#tt-mon-5-2', 'Cháo gà ác\nCanh bí đỏ');
     await page.click('#td-luu-tuan');
-    await page.waitForSelector('.toast', { timeout: 5000 });
+    // Chờ ĐÚNG lời báo lưu: lời chào lúc đăng nhập ("Xin chào …") có thể còn
+    // đang hiện, và chờ `.toast` bất kỳ thì máy chậm (CI) đọc nhầm lời chào.
+    await page.waitForFunction(() => [...document.querySelectorAll('.toast')]
+      .some(t => /Đã lưu thực đơn|Không|lỗi/i.test(t.textContent || '')), null, { timeout: 10000 }).catch(() => {});
     const toast = (await page.locator('.toast').allInnerTexts()).join(' | ');
     check('lưu được', /Đã lưu thực đơn/.test(toast), toast);
     await page.waitForSelector('#menu-days .luoi-tuan', { timeout: 8000 });
