@@ -26,13 +26,16 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu,
-  taoBoDem, taoReq, taoLogin, batPhanHe, khoaVaoCoSo, HOM_NAY, ngay,
+  taoBoDem, taoReq, taoLogin, batPhanHe, khoaVaoCoSo, HOM_NAY, ngay, khaiHocBu,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('lich-nghi-truong');
 sinhDuLieu(DIR);
 batPhanHe(DIR, ['xinphep', 'diemdanh', 'tienan']);
+// Bài này giả định hôm nay là ngày học. Chạy vào thứ Bảy, Chủ nhật (hoặc với
+// CASA_GIO_THU) thì khai hôm nay là ngày học bù cả trường (Đ263).
+if ([0, 6].includes(new Date(`${HOM_NAY()}T00:00:00Z`).getUTCDay())) khaiHocBu(DIR, HOM_NAY(), '');
 const mkQT = taoQuanTri(DIR, 'Hiệu Trưởng', 'hieutruong');
 const mkCS2 = taoQuanTri(DIR, 'Quản lý CS2', 'quanly2');
 khoaVaoCoSo(DIR, 'quanly2', 'cs2');
