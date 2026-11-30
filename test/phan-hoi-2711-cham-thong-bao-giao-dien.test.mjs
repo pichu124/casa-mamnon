@@ -23,6 +23,11 @@
 //   4. Cùng hàm ấy, chạy với `clients` giả: không có cửa sổ nào (app đã đóng)
 //      thì mở cửa sổ mới đúng địa chỉ; trang đời cũ không trả lời thì lùi về
 //      `navigate()`; cửa sổ được đưa lên TRƯỚC khi đổi màn.
+//   5. Các màn khác của gia đình cũng đọc theo "bé đang chọn": Xin phép (tin
+//      duyệt / không duyệt đơn), Lịch sinh hoạt (tin lịch nhóm vừa cập nhật —
+//      hai con ở hai nhóm), Nhật ký ngày, Báo cáo học tập, Hồ sơ của bé (tin
+//      liên hệ khẩn cấp). Mở mới tinh ở địa chỉ của tin và chạm một lần trong
+//      màn Thông báo → màn của bé s2; sau đó bấm sang bé kia vẫn đổi được.
 //
 // Chạy bằng:  node test/phan-hoi-2711-cham-thong-bao-giao-dien.test.mjs
 import fs from 'node:fs';
@@ -32,7 +37,7 @@ import Database from 'better-sqlite3';
 import { chromium } from 'playwright';
 import {
   GOC, thuMucTam, donThuMucTam, sinhDuLieu, dungMayChu, taoBoDem, taoReq, taoLogin,
-  CHROMIUM, tatBannerMoiCai, HOM_NAY,
+  CHROMIUM, tatBannerMoiCai, HOM_NAY, taoQuanTri,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
@@ -52,9 +57,16 @@ const ANH = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   c.close();
 }
 
+const mkQT = taoQuanTri(DIR, 'Hiệu Trưởng', 'hieutruong');
 const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 7550), dir: DIR });
 const req = taoReq(sv.BASE);
 const login = taoLogin(req);
+let QT;
+{
+  const d = await login('hieutruong', mkQT);
+  await req('POST', '/api/auth/set-new-password', { cookie: d.cookie, body: { newPassword: 'quantri2026' } });
+  QT = (await login('hieutruong', 'quantri2026')).cookie;
+}
 const co2 = (await login('giaovien2', '123456')).cookie;
 const ph = (await login('phuhuynh', '123456')).cookie;
 
@@ -76,6 +88,41 @@ const tin = {
   canDo: rieng.find(n => n.loai === 'suc-khoe' && n.studentId === 's2'),
 };
 check('gia đình có đủ ba tin về s2', tin.toiLop && tin.raVe && tin.canDo, rieng.map(n => [n.loai, n.studentId, n.hash]));
+
+// [5] Tin của các màn khác. Hai tin đi đường gửi thật của máy chủ: văn phòng
+// không duyệt đơn xin nghỉ của s2, văn phòng lưu lịch sinh hoạt nhóm c2 (nhóm
+// của s2). Ba tin còn lại — nhật ký, báo cáo học tập, liên hệ khẩn cấp — cần
+// cả một chuỗi soạn / duyệt mới sinh ra, nên ghi thẳng dòng tin với ĐÚNG địa
+// chỉ máy chủ gửi; địa chỉ ấy canh ở bài máy chủ của từng phần
+// (nhat-ky-gui, nhat-ky-bua, bao-cao-duyet).
+const LY_DO = 'Đ262b — đơn thử của bé thứ hai';
+const don = await req('POST', '/api/leave', { cookie: ph, body: { studentId: 's2', fromDate: HOM, toDate: HOM, reason: LY_DO } });
+check('dựng cảnh — gia đình gửi đơn xin nghỉ cho s2', don.status === 201 || don.status === 200, don.data);
+const xet = await req('POST', `/api/leave/${don.data && don.data.id}/review`, { cookie: QT, body: { status: 'rejected', reviewNote: 'Đ262b thử' } });
+check('dựng cảnh — văn phòng xét đơn của s2', xet.status === 200, xet.data);
+const tt = await req('GET', '/api/timetable?classId=c2', { cookie: QT });
+const luuTt = await req('PUT', '/api/timetable/c2', { cookie: QT, body: { periodTimes: tt.data.periodTimes, days: tt.data.days } });
+check('dựng cảnh — văn phòng lưu lịch sinh hoạt nhóm c2', luuTt.status === 200, luuTt.data);
+{
+  const c = new Database(path.join(DIR, 'school.db'));
+  const ghi = c.prepare(`INSERT INTO thongbao_be (id, studentId, loai, tieuDe, noiDung, hash, nguoiTao, taoLuc)
+                         VALUES (?, 's2', ?, ?, '', ?, 't2', ?)`);
+  ghi.run('tbb_d262b_nk', 'nhatky', 'Đ262b nhật ký của bé thứ hai', '#/nhatky/be/s2', new Date().toISOString());
+  ghi.run('tbb_d262b_bc', 'bao-cao', 'Đ262b báo cáo của bé thứ hai', '#/baocaohoctap/be/s2', new Date().toISOString());
+  ghi.run('tbb_d262b_lh', 'lien-he-khan', 'Đ262b liên hệ khẩn của bé thứ hai', '#/student/be/s2', new Date().toISOString());
+  c.close();
+}
+const rieng2 = (await req('GET', '/api/notifications/rieng-be', { cookie: ph })).data || [];
+const truong2 = (await req('GET', '/api/notifications?bo=0&soLuong=100', { cookie: ph })).data || [];
+const tinLich = truong2.find(n => /^Lịch sinh hoạt nhóm .+ vừa được cập nhật$/.test(n.title));
+const tin5 = {
+  xinNghi: rieng2.find(n => n.loai === 'xin-nghi' && n.studentId === 's2'),
+  lich: tinLich && { title: tinLich.title, hash: tinLich.lienKet },
+  nhatKy: rieng2.find(n => n.id === 'tbb_d262b_nk'),
+  baoCao: rieng2.find(n => n.id === 'tbb_d262b_bc'),
+  lienHe: rieng2.find(n => n.id === 'tbb_d262b_lh'),
+};
+check('gia đình có đủ năm tin của [5]', Object.values(tin5).every(t => t && t.hash), Object.fromEntries(Object.entries(tin5).map(([k, t]) => [k, t && t.hash])));
 
 const browser = await chromium.launch({ executablePath: CHROMIUM });
 const DT = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true };
@@ -252,6 +299,58 @@ try {
 
     const khongLen = await chaySw((nk) => [cuaSoGia(nk, 'A', { focusHong: true })])(H);
     check('không đưa cửa sổ lên được → vẫn đổi màn', khongLen.includes(`postMessage A mo-man ${H}`), khongLen);
+  }
+
+  // =========================================================================
+  const laMan = (tieuDe, kem = () => true) => (m) => tieuDe.test(m.tieuDe) && m.be === 's2' && !/\/be\/|\/c2$/.test(m.hash) && kem(m);
+  const MAN5 = [
+    ['tin xét đơn xin nghỉ', tin5.xinNghi, laMan(/Xin phép/, m => m.chuMan.includes(LY_DO))],
+    ['tin lịch sinh hoạt nhóm của bé thứ hai', tin5.lich, laMan(/Lịch sinh hoạt/)],
+    ['tin nhật ký', tin5.nhatKy, laMan(/Nhật ký/)],
+    ['tin báo cáo học tập', tin5.baoCao, laMan(/Báo cáo học tập/)],
+    ['tin liên hệ khẩn cấp', tin5.lienHe, laMan(/.*/, m => m.chuMan.includes('Nguyễn Bảo Nam'))],
+  ];
+  console.log('\n[5a] Các màn khác — mở app mới tinh ở địa chỉ của tin');
+  for (const [ten, t, dat] of MAN5) {
+    if (!t) continue;
+    const { ctx, page } = await moTrang();
+    await page.goto(`${sv.BASE}/${t.hash}`);
+    const m = await choMan(page, dat);
+    check(`${ten}: lần nạp đầu đã ra màn của bé s2`, dat(m), { hashTin: t.hash, ...m, chuMan: m.chuMan.slice(0, 200) });
+    await ctx.close();
+  }
+
+  console.log('\n[5b] Các màn khác — chạm MỘT lần vào dòng tin trong màn "Thông báo"');
+  {
+    const { ctx, page } = await moTrang({ serviceWorkers: 'block' });
+    for (const [ten, t, dat] of MAN5) {
+      if (!t) continue;
+      await page.goto(`${sv.BASE}/#/`);
+      await page.waitForSelector('.tile-grid', { timeout: 10000 });
+      await page.evaluate(() => { App.state.currentStudentId = 's1'; });
+      await page.click('#bottom-nav button:has-text("Thông báo")');
+      const dong = page.locator('#view .list-row', { hasText: t.title }).first();
+      await dong.waitFor({ timeout: 10000 });
+      await page.waitForTimeout(300);
+      await dong.click();
+      const m = await choMan(page, dat);
+      check(`${ten}: chạm một lần là vào màn của bé s2`, dat(m), { ...m, chuMan: m.chuMan.slice(0, 200) });
+    }
+    await ctx.close();
+  }
+
+  console.log('\n[5c] Vào từ tin rồi vẫn bấm sang bé kia được (địa chỉ không giữ mã bé)');
+  for (const [ten, t] of [['Xin phép', tin5.xinNghi], ['Sức khoẻ', tin.canDo], ['Nhật ký', tin5.nhatKy]]) {
+    if (!t) continue;
+    const { ctx, page } = await moTrang();
+    await page.goto(`${sv.BASE}/${t.hash}`);
+    await choMan(page, m => m.be === 's2' && /\S/.test(m.tieuDe));
+    const chip = page.locator('#view .student-chip', { hasText: 'Nguyễn Bảo An' }).first();
+    const coChip = await chip.count() > 0;
+    if (coChip) await chip.click();
+    const m = await choMan(page, x => x.be === 's1');
+    check(`${ten}: bấm chọn bé kia thì màn đổi sang bé ấy`, coChip && m.be === 's1', { coChip, ...m, chuMan: m.chuMan.slice(0, 120) });
+    await ctx.close();
   }
 } finally {
   await browser.close();
