@@ -771,12 +771,15 @@ module.exports = (app, { db, modules }) => {
         if (x.hien) ra.set(qsId, [{ id: t.id, loai: t.loai }]);
         continue;
       }
+      // Tệp là video thì lời báo nói "video" (Đ263a). "Đồng ý chia sẻ ảnh" là
+      // tên của giấy đồng ý, giữ nguyên.
+      const [Tep, tep] = t.loai === 'video' ? ['Video', 'video'] : ['Ảnh', 'ảnh'];
       let lyDo = '';
       if (!x.hien && x.chuaXacNhan) {
-        lyDo = 'Ảnh tạm ẩn với gia đình: cô chưa cho biết trong ảnh có những bé nào, mà nhóm có gia đình '
-          + 'chưa đồng ý chia sẻ ảnh. Cô kể lại và chọn các bé trong ảnh để ảnh hiện.';
+        lyDo = `${Tep} tạm ẩn với gia đình: cô chưa cho biết trong ${tep} có những bé nào, mà nhóm có gia đình `
+          + `chưa đồng ý chia sẻ ảnh. Cô kể lại và chọn các bé trong ${tep} để ${tep} hiện.`;
       } else if (!x.hien) {
-        lyDo = `Ảnh tạm ẩn với gia đình vì ${x.beChuaDongY.map(ten).join(', ')} chưa có đồng ý chia sẻ ảnh với gia đình khác.`;
+        lyDo = `${Tep} tạm ẩn với gia đình vì ${x.beChuaDongY.map(ten).join(', ')} chưa có đồng ý chia sẻ ảnh với gia đình khác.`;
       }
       ra.set(qsId, [{
         id: t.id, loai: t.loai, daXacNhanBe: !!t.daXacNhanBe,
