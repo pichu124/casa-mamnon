@@ -9,6 +9,7 @@ const xlsx = require('../lib/xlsx');
 // Kho thực đơn mẫu và lịch xoay vòng (Đ260d). Luật gộp bốn lớp nằm ở đó.
 const mau = require('../lib/thuc-don-mau');
 const henGio = require('../lib/hen-gio');
+const ngayHoc = require('../lib/ngay-hoc');
 
 // Giới hạn để dữ liệu lưu xuống luôn hiển thị lại được trên điện thoại.
 const TOI_DA_BUA = 5;        // số bữa mỗi ngày
@@ -196,6 +197,31 @@ function thucDonCua(campusId, from, to) {
   return [...mau.giaiKhoang(campusId, from, to).values()];
 }
 
+// THỰC ĐƠN NGÀY HỌC BÙ (Đ263). Ngày học bù là ngày học đầy đủ, bếp nấu như
+// ngày thường, nên văn phòng soạn được và gia đình xem được thực đơn hôm ấy
+// (chủ dự án chốt 30/11). Thứ Bảy bé học thêm theo đợt thì không có thực đơn.
+// Mẫu xoay vòng không tự sinh cho ngày học bù: để trống tới khi văn phòng soạn.
+//
+// `phamVi` theo ba nghĩa của `lib/ngay-hoc.js`: mã cơ sở → học bù cả trường và
+// của cơ sở đó; '' → chỉ học bù cả trường; null (bản dùng chung, văn phòng
+// Cấp 1) → học bù của mọi cơ sở, vì cơ sở chưa soạn riêng thì ăn bản dùng chung.
+// Trả về [{ngay, ten}] theo ngày, mỗi ngày một dòng.
+function hocBuCuaBep(phamVi, tu, den) {
+  const theoNgay = new Map();
+  for (const r of ngayHoc.hocBuTrongKhoang(tu, den, phamVi)) {
+    if (!ngayHoc.laNgayHocMacDinh(r.ngay) && !theoNgay.has(r.ngay)) theoNgay.set(r.ngay, { ngay: r.ngay, ten: r.ten });
+  }
+  return [...theoNgay.values()];
+}
+
+// Bếp này có nấu ngày đó không: thứ Hai – thứ Sáu, hoặc ngày học bù. Dùng ở
+// đường nạp tệp Excel và tin báo gia đình. Đường lưu từng ngày / cả tuần KHÔNG
+// chặn ngày cuối tuần (giữ đúng hành vi cũ); màn xem chỉ đưa ra thứ Hai – thứ
+// Sáu và ngày học bù.
+function laNgayCoThucDon(campusId, date) {
+  return ngayHoc.laNgayHocMacDinh(date) || hocBuCuaBep(campusId || null, date, date).length > 0;
+}
+
 // ===========================================================================
 // TỆP EXCEL MẪU: TẢI VỀ → ĐIỀN → NẠP LÊN, APP TỰ ĐIỀN TỪNG NGÀY (góp ý 06/10, mục 3)
 // ===========================================================================
@@ -362,7 +388,9 @@ function gioTrongO(o) {
 // lẫn bảng chỉ ghi tên ở dòng đầu. Ngày = Thứ Hai của tuần đã chọn + lệch.
 // `boQuaNgay` (thực đơn mẫu, Đ260d): mẫu không thuộc tuần nào, nên ngày ghi
 // dưới chữ Thứ — tệp trường đang dùng có ghi — không được từ chối hay nhắc lệch.
-function docKhuonTuan(trang, hangTieuDe, cacO, tuanChon, { boQuaNgay = false } = {}) {
+// `laNgayHocBu(date)` (Đ263): cột thứ Bảy, Chủ nhật được đọc khi ngày ấy là ngày
+// học bù của bếp; không truyền (thực đơn mẫu) thì bỏ qua như trước.
+function docKhuonTuan(trang, hangTieuDe, cacO, tuanChon, { boQuaNgay = false, laNgayHocBu = null } = {}) {
   const canhBao = [];
   const moc = tuanChon || ngay.homNay();
   for (const c of cacO) if (c.d) c.ngay = c.y ? ngayTuO(`${c.y}-${c.m}-${c.d}`) : ngayGanMoc(c.d, c.m, moc);
@@ -392,7 +420,10 @@ function docKhuonTuan(trang, hangTieuDe, cacO, tuanChon, { boQuaNgay = false } =
   const cotNgay = [];
   const lech = [];
   for (const c of cacO) {
-    if (c.lech > 4) { canhBao.push(`Cột "${chuMotDong(c.chu)}" không phải ngày học — bỏ qua.`); continue; }
+    if (c.lech > 4 && !(laNgayHocBu && laNgayHocBu(congNgay(thuHai, c.lech)))) {
+      canhBao.push(`Cột "${chuMotDong(c.chu)}" không phải ngày học — bỏ qua.`);
+      continue;
+    }
     if (cotNgay.some(x => x.lech === c.lech)) { canhBao.push(`Có hai cột ${TEN_THU[c.lech + 1]} — lấy cột đầu, bỏ cột sau.`); continue; }
     const date = congNgay(thuHai, c.lech);
     if (!boQuaNgay && c.ngay !== undefined && c.ngay !== date) lech.push(`"${chuMotDong(c.chu)}"`);
@@ -505,7 +536,10 @@ function docThucDonExcel(buf, tuanChon, tuyChon = {}) {
     if (!date) { canhBao.push(`Hàng ${soHang}: "${String(o).slice(0, 20)}" không phải ngày — gõ dạng 05/10/2026.`); return; }
     if (!coMon) return;   // ngày để trống: không đụng tới thực đơn đang có
     const thu = new Date(`${date}T00:00:00Z`).getUTCDay();
-    if (thu === 0 || thu === 6) { canhBao.push(`${TEN_THU[thu]} ${ddmm(date)} không phải ngày học — bỏ qua.`); return; }
+    if ((thu === 0 || thu === 6) && !(tuyChon.laNgayHocBu && tuyChon.laNgayHocBu(date))) {
+      canhBao.push(`${TEN_THU[thu]} ${ddmm(date)} không phải ngày học — bỏ qua.`);
+      return;
+    }
     if (daThay.has(date)) { canhBao.push(`Ngày ${ddmm(date)} có hai hàng — lấy hàng đầu, bỏ hàng ${soHang}.`); return; }
     daThay.add(date);
     ngay.push({
@@ -545,7 +579,7 @@ function ngayISO(s) {
 // Dùng chung cho tuần thật và cho thực đơn mẫu (Đ260d — hàng Thứ không ghi ngày).
 function mauExcelTuanTu(tieuDe, cot, ghiChu, { buocNap } = {}) {
   const hang = [[tieuDe], ['', ...cot.map(c => c.tieuDe)]];
-  const gop = ['A1:F1'];
+  const gop = [`A1:${String.fromCharCode(65 + cot.length)}1`];
   for (const b of BUA_MAU) {
     const mon = cot.map(c => {
       const s = buaNhuMau(Array.isArray(c.meals) ? c.meals : [], [b.type])[b.type];
@@ -568,20 +602,25 @@ function mauExcelTuanTu(tieuDe, cot, ghiChu, { buocNap } = {}) {
     [ghiChu],
   ];
   return xlsx.ghi([
-    { ten: 'Thực đơn', dongTieuDe: true, cot: [24, 28, 28, 28, 28, 28], hang, gop },
+    { ten: 'Thực đơn', dongTieuDe: true, cot: [24, ...cot.map(() => 28)], hang, gop },
     { ten: 'Hướng dẫn', cot: [110], hang: huongDan },
   ]);
 }
 
+// Tuần có ngày học bù (Đ263) thì thêm cột cho đúng ngày ấy, sau cột Thứ Sáu.
 function mauExcelTuan(campusId, thuHai) {
-  const cacNgay = [0, 1, 2, 3, 4].map(i => congNgay(thuHai, i));
-  const coSan = new Map(thucDonCua(campusId, thuHai, cacNgay[4]).map(m => [m.date, Array.isArray(m.meals) ? m.meals : []]));
+  const hocBu = hocBuCuaBep(campusId || null, congNgay(thuHai, 5), congNgay(thuHai, 6));
+  const cacNgay = [...[0, 1, 2, 3, 4].map(i => congNgay(thuHai, i)), ...hocBu.map(h => h.ngay)];
+  const coSan = new Map(thucDonCua(campusId, thuHai, cacNgay[cacNgay.length - 1])
+    .map(m => [m.date, Array.isArray(m.meals) ? m.meals : []]));
   const cs = campusId ? db.findCampus(campusId) : null;
   const ten = tenTuan(thuHai);
+  const thu = (d) => TEN_THU[new Date(`${d}T00:00:00Z`).getUTCDay()];
   return mauExcelTuanTu(
     `THỰC ĐƠN TUẦN ${ten}${cs ? ` — Bếp ${cs.name}` : ''}`,
-    cacNgay.map((d, i) => ({ tieuDe: `${TEN_THU[i + 1]}\n${ddmm(d)}`, meals: coSan.get(d) })),
-    `Tệp này của tuần ${ten}${cs ? ` — bếp ${cs.name}` : ' — dùng chung mọi cơ sở'}.`);
+    cacNgay.map(d => ({ tieuDe: `${thu(d)}\n${ddmm(d)}`, meals: coSan.get(d) })),
+    `Tệp này của tuần ${ten}${cs ? ` — bếp ${cs.name}` : ' — dùng chung mọi cơ sở'}.`
+      + (hocBu.length ? ` Tuần này có ngày học bù: ${hocBu.map(h => `${thu(h.ngay)} ${ddmm(h.ngay)}`).join(', ')} — cột cuối.` : ''));
 }
 
 // Năm ngày của một thực đơn mẫu, làm sạch từng ngày. Ngày không có món nào thì
@@ -637,7 +676,8 @@ function danhDauDaBao(campusId, cacNgay) {
 // Báo ngay là gia đình bấm vào mà không mở được tuần đó, rồi thứ Sáu nghe thêm
 // một tiếng chuông cho cùng tin.
 function trongTamBao(date) {
-  return date >= thuHaiCuaTuan(0) && date <= congNgay(thuHaiCuaTuan(1), 4);
+  // Tới Chủ nhật của tuần sau: ngày học bù cuối tuần cũng là ngày gia đình xem được (Đ263).
+  return date >= thuHaiCuaTuan(0) && date <= congNgay(thuHaiCuaTuan(1), 6);
 }
 
 // Bấm vào tin là mở đúng tuần của tin, không phải tuần đang chạy (Đ261e).
@@ -670,6 +710,11 @@ module.exports = (app) => {
     const to = congNgay(from, 4);
     const campusId = coSoDangXem(req.user, String(req.query.campusId || ''));
     const cs = campusId ? db.findCampus(campusId) : null;
+    // Thứ Bảy, Chủ nhật của tuần là ngày học bù của bếp đang xem (Đ263). Gia
+    // đình, cô ở nhóm chưa gắn cơ sở thì chỉ học bù cả trường áp vào.
+    const hocBu = hocBuCuaBep(campusId || (req.user && req.user.role === 'admin' ? null : ''),
+      congNgay(from, 5), congNgay(from, 6));
+    const ngayBu = new Set(hocBu.map(h => h.ngay));
     res.json({
       week, from, to,
       campusId: campusId || null,
@@ -680,7 +725,10 @@ module.exports = (app) => {
       cacCoSo: req.user && req.user.role === 'admin' && db.phamViCoSo(req.user) === null
         ? db.campuses().map(c => ({ id: c.id, name: c.name }))
         : [],
-      menus: thucDonCua(campusId, from, to),
+      menus: thucDonCua(campusId, from, hocBu.length ? congNgay(from, 6) : to)
+        .filter(m => m.date <= to || ngayBu.has(m.date)),
+      // Ngày học bù trong tuần (Đ263): màn hình thêm thẻ cho đúng những ngày này.
+      ngayHocBu: hocBu,
       // TỆP CỦA TUẦN ĐANG XEM (Đ160). Ai đọc được thực đơn thì đọc được tệp
       // của nó — không có luật riêng, vì đây là thực đơn của cả trường chứ
       // không phải dữ liệu của một đứa trẻ nào.
@@ -903,12 +951,13 @@ module.exports = (app) => {
     const campusId = quyen.campusId;
     const hang = [['Ngày', 'Thứ', ...BUA_MAU.map(b => b.label)]];
     const daGiai = mau.giaiKhoang(campusId, `${thang}-01`, congNgay(`${thang}-01`, 30));
+    const ngayBu = new Set(hocBuCuaBep(campusId || null, `${thang}-01`, congNgay(`${thang}-01`, 30)).map(h => h.ngay));
     for (let d = 1; d <= 31; d++) {
       const t = Date.UTC(y, m - 1, d);
       if (new Date(t).getUTCMonth() !== m - 1) break;
       const thu = new Date(t).getUTCDay();
-      if (thu === 0 || thu === 6) continue;
       const date = new Date(t).toISOString().slice(0, 10);
+      if ((thu === 0 || thu === 6) && !ngayBu.has(date)) continue;
       const ban = daGiai.get(date);
       const meals = (ban && Array.isArray(ban.meals)) ? ban.meals : [];
       hang.push([`${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`, TEN_THU[thu],
@@ -916,7 +965,7 @@ module.exports = (app) => {
     }
     const huongDan = [
       ['CÁCH ĐIỀN TỆP THỰC ĐƠN'],
-      ['1. Mỗi hàng là một ngày học (thứ Hai – thứ Sáu). Đừng sửa cột Ngày và cột Thứ.'],
+      ['1. Mỗi hàng là một ngày học (thứ Hai – thứ Sáu, và ngày học bù nếu có). Đừng sửa cột Ngày và cột Thứ.'],
       ['2. Mỗi cột là một bữa. Ô có nhiều món thì xuống dòng trong ô (Alt + Enter) hoặc cách nhau bằng dấu chấm phẩy ( ; ).'],
       ['3. Ngày nào để trống cả hàng thì app KHÔNG đụng tới thực đơn đang có của ngày đó.'],
       ['4. Ngày nào có món thì app THAY cả ngày đó bằng các món trong tệp.'],
@@ -949,7 +998,7 @@ module.exports = (app) => {
     const buf = Buffer.from(m[1], 'base64');
     if (buf.length > TOI_DA_TEP_EXCEL) return res.status(400).json({ error: 'Tệp quá lớn — tệp thực đơn chỉ vài chục KB' });
     let kq;
-    try { kq = docThucDonExcel(buf, tuan); } catch (err) {
+    try { kq = docThucDonExcel(buf, tuan, { laNgayHocBu: (d) => laNgayCoThucDon(campusId, d) }); } catch (err) {
       return res.status(400).json({ error: `Không đọc được tệp: ${err.message}. Mở bằng Excel rồi lưu lại dạng .xlsx thử nhé.` });
     }
     if (kq.loi) return res.status(400).json({ error: kq.loi });
@@ -1105,8 +1154,9 @@ module.exports = (app) => {
     // BÁO GIA ĐÌNH (Đ137): "mọi update của nhà trường như thực đơn… cần có
     // thông báo tới phụ huynh". Gửi cho mọi nhóm ăn bếp này, MỖI NHÀ MỘT TIN
     // (Đ261e); cùng tuần cùng ngày thì chỉ một lần (chống lặp ở lib/thong-bao.js).
-    // Chỉ những ngày thật sự đổi món (`sach`) và gia đình mở được (`trongTamBao`).
-    const baoNgay = sach.map(x => x.date).filter(trongTamBao).sort();
+    // Chỉ những ngày thật sự đổi món (`sach`) và gia đình mở được (`trongTamBao`)
+    // — thứ Bảy, Chủ nhật thì chỉ ngày học bù, ngày khác màn gia đình không hiện (Đ263).
+    const baoNgay = sach.map(x => x.date).filter(d => trongTamBao(d) && laNgayCoThucDon(campusId, d)).sort();
     if (baoNgay.length) {
       const tu = baoNgay[0];
       const daGui = tb.guiMoiNhaMotTin(nhomCuaBep(campusId), {

@@ -1,4 +1,5 @@
-// Phân hệ Thực đơn của bé: xem thực đơn tuần này / tuần sau (T2–T6).
+// Phân hệ Thực đơn của bé: xem thực đơn tuần này / tuần sau (T2–T6, cộng
+// ngày học bù thứ Bảy / Chủ nhật văn phòng đã khai — Đ263).
 //
 // NHÀ TRƯỜNG NÓI GÌ VỀ MÀN NÀY
 //
@@ -35,7 +36,8 @@ App.views.menu = {
     { type: 'snack', label: 'Bữa phụ chiều', time: '14:00', items: [] },
     { type: 'milk', label: 'Bữa sữa chiều', time: '15:30', items: [] },
   ],
-  // Ngày đang xem: 1..5 = Thứ Hai..Thứ Sáu, 'tuan' = cả tuần một lượt.
+  // Ngày đang xem: 1..5 = Thứ Hai..Thứ Sáu, 6 / 7 = Thứ Bảy / Chủ nhật học bù,
+  // 'tuan' = cả tuần một lượt.
   // Gia đình và cô mở trên điện thoại: một ngày một màn, bấm T2/T3 như bên
   // Lịch sinh hoạt (nhà trường yêu cầu 07/09). Văn phòng soạn trên máy tính:
   // mặc định cả tuần, vì soạn là phải nhìn được cả năm ngày cạnh nhau.
@@ -46,6 +48,8 @@ App.views.menu = {
   // Quản trị (Đ260d): 'tuan' | 'kho' (kho thực đơn mẫu) | 'dukien' (lịch xoay vòng).
   tab: 'tuan',
   _tuanChon: null, // Thứ Hai của tuần mở từ "Thực đơn dự kiến" (xa hơn Tuần sau)
+  // Ngày học bù của tuần đang xem, máy chủ trả trong `ngayHocBu` (Đ263): [{ngay, ten}].
+  _hocBu: [],
 
   laQuanTri() { return App.state.user && App.state.user.role === 'admin'; },
 
@@ -63,7 +67,8 @@ App.views.menu = {
     if (!qt) { this.tab = 'tuan'; this._tuanChon = null; }
     if (this.ngay === null) {
       const dw = UI.thuVN();
-      this.ngay = qt ? 'tuan' : (dw >= 1 && dw <= 5 ? dw : 1);
+      // Thứ Bảy / Chủ nhật mở thẳng ngày đó — tuần không học bù thì `load` lùi về Thứ Hai.
+      this.ngay = qt ? 'tuan' : (dw === 0 ? 7 : dw);
     }
     if (params[0] === 'tuan') this.moTuTin(params[1]);
     this._dangSoanTuan = false;
@@ -129,10 +134,12 @@ App.views.menu = {
     await this.load();
   },
 
-  // Dải chọn ngày: T2 … T6 và "Cả tuần". Gắn sự kiện bằng `data-ngay` sau
-  // khi vẽ (xem `ganSegNgay`), không nhét giá trị vào chuỗi onclick.
+  // Dải chọn ngày: T2 … T6, ngày học bù (T7 / CN) nếu tuần có, và "Cả tuần".
+  // Gắn sự kiện bằng `data-ngay` sau khi vẽ (xem `ganSegNgay`), không nhét giá
+  // trị vào chuỗi onclick.
   segNgay() {
-    const o = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], ['tuan', 'Cả tuần']];
+    const bu = this._hocBu.map(h => this.thuSo(h.ngay)).filter(t => t > 5).map(t => [t, t === 6 ? 'T7' : 'CN']);
+    const o = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], ...bu, ['tuan', 'Cả tuần']];
     return `<div class="seg" id="menu-ngay-seg">
       ${o.map(([v, t]) => `<button type="button" data-ngay="${v}" class="${String(this.ngay) === String(v) ? 'active' : ''}">${t}</button>`).join('')}
     </div>`;
@@ -156,11 +163,29 @@ App.views.menu = {
     await this.load();
   },
 
-  // Những ngày của tuần cần vẽ: một ngày đang chọn, hoặc cả năm ngày.
+  // Thứ Hai = 1 … Chủ nhật = 7.
+  thuSo(date) {
+    const d = UI.parseDate(date);
+    return d.getDay() === 0 ? 7 : d.getDay();
+  },
+
+  // Vẽ lại dải chọn ngày sau khi biết tuần có ngày học bù nào.
+  veSegNgay() {
+    const seg = document.getElementById('menu-ngay-seg');
+    if (!seg) return;
+    seg.outerHTML = this.segNgay();
+    this.ganSegNgay(this._root || document);
+  },
+
+  // Những ngày của tuần cần vẽ: một ngày đang chọn, hoặc cả tuần. Ngày đang
+  // chọn là T7 / CN mà tuần này không học bù thì lùi về Thứ Hai.
   ngayCanVe(from) {
     const ds = this.ngayTrongTuan(from);
     if (this.ngay === 'tuan') return ds;
-    return [ds[(Number(this.ngay) || 1) - 1]];
+    const chon = ds.find(d => this.thuSo(d) === Number(this.ngay));
+    if (chon) return [chon];
+    this.ngay = 1;
+    return [ds[0]];
   },
 
   async load() {
@@ -175,6 +200,7 @@ App.views.menu = {
       this._coSo = data.campusId || '';
       this._tenCoSo = data.tenCoSo || '';
       this._cacCoSo = data.cacCoSo || [];
+      this._hocBu = data.ngayHocBu || [];
       this.veCoSo();
       this.veTep(data.tep || [], data.from, !!data.taiTepDuoc);
       if (this.laQuanTri()) this.veExcel(data.from, data.week);
@@ -182,6 +208,7 @@ App.views.menu = {
 
       const coSan = new Map(menus.map(m => [m.date, m]));
       const cacNgay = this.ngayCanVe(data.from);
+      this.veSegNgay();
       if (this.laQuanTri()) {
         // Quản trị: đủ 5 ngày của tuần (hoặc một ngày đang chọn), ngày trống có nút soạn ngay.
         zone.innerHTML = `<div class="luoi-tuan">${cacNgay.map(date => {
@@ -474,7 +501,7 @@ App.views.menu = {
     // Thứ Sáu = 5 theo giờ Việt Nam, lấy từ chính "hôm nay" của app.
     const t = UI.parseDate(UI.todayStr());
     if (!t || t.getDay() !== 5) return;
-    const daSoan = (menus || []).filter(m => (m.meals || []).length).length;
+    const daSoan = (menus || []).filter(m => (m.meals || []).length && this.thuSo(m.date) <= 5).length;
     if (daSoan >= 5) return;
     o.innerHTML = `
       <div class="card" style="border-left:4px solid var(--warning)">
@@ -511,19 +538,28 @@ App.views.menu = {
       + (this._coSo ? `&campusId=${encodeURIComponent(this._coSo)}` : '');
   },
 
-  // 5 ngày T2–T6 của tuần, tính từ ngày Thứ Hai mà máy chủ trả về.
+  // 5 ngày T2–T6 của tuần, tính từ ngày Thứ Hai mà máy chủ trả về, rồi tới
+  // ngày học bù thứ Bảy / Chủ nhật của tuần ấy (nếu có).
   ngayTrongTuan(from) {
     const monday = UI.parseDate(from);
-    return [0, 1, 2, 3, 4].map(i => {
+    const ds = [0, 1, 2, 3, 4, 5, 6].map(i => {
       const d = new Date(monday);
       d.setDate(monday.getDate() + i);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     });
+    const bu = new Set(this._hocBu.map(h => h.ngay));
+    return ds.filter((d, i) => i < 5 || bu.has(d));
   },
 
   tieuDeNgay(date) {
     const d = UI.parseDate(date);
     return `${UI.DOW[d.getDay()]}, ${UI.fmtDateShort(date)}`;
+  },
+
+  // Nhãn "Học bù" trên thẻ ngày học bù, kèm tên văn phòng đặt cho ngày ấy.
+  nhanHocBu(date) {
+    const h = this._hocBu.find(x => x.ngay === date);
+    return h ? UI.badge(h.ten ? `Học bù: ${h.ten}` : 'Học bù', 'green') : '';
   },
 
   // Thẻ một ngày: "Thứ X, dd/mm" + các bữa ăn. Hôm nay có viền primary + badge.
@@ -532,6 +568,7 @@ App.views.menu = {
       <div class="card"${isToday ? ' style="border:1.5px solid var(--primary)"' : ''}>
         <div class="card-title">${UI.esc(this.tieuDeNgay(m.date))}
           ${isToday ? `${UI.badge('Hôm nay', 'blue')}` : ''}
+          ${this.nhanHocBu(m.date)}
           ${this.laQuanTri() && m.tuMau ? UI.badge(`Thực đơn mẫu ${m.tuMau.so}`, 'purple') : ''}
           <span class="spacer"></span>
           ${this.laQuanTri() ? `<button class="head-action" onclick="App.views.menu.moSoan('${UI.esc(m.date)}')">${UI.icon('edit', 15)}Sửa</button>` : ''}
@@ -546,6 +583,7 @@ App.views.menu = {
       <div class="card"${isToday ? ' style="border:1.5px solid var(--primary)"' : ''}>
         <div class="card-title">${UI.esc(this.tieuDeNgay(date))}
           ${isToday ? `${UI.badge('Hôm nay', 'blue')}` : ''}
+          ${this.nhanHocBu(date)}
           <span class="spacer"></span>
           <button class="head-action" onclick="App.views.menu.moSoan('${UI.esc(date)}')">${UI.icon('plus', 15)}Soạn</button>
         </div>
@@ -584,6 +622,7 @@ App.views.menu = {
       // khác vừa lưu.
       const data = await API.get(this.duongDanTuan());
       const coSan = new Map((data.menus || []).map(m => [m.date, m]));
+      this._hocBu = data.ngayHocBu || [];
       this._tuan = this.ngayTrongTuan(data.from).map(date => ({
         date,
         meals: JSON.parse(JSON.stringify(
@@ -635,6 +674,7 @@ App.views.menu = {
       <div class="card"${homNay ? ' style="border:1.5px solid var(--primary)"' : ''}>
         <div class="card-title">${UI.esc(ng.date ? this.tieuDeNgay(ng.date) : this.THU_MAU[ng.lech])}
           ${homNay ? UI.badge('Hôm nay', 'blue') : ''}
+          ${ng.date ? this.nhanHocBu(ng.date) : ''}
           <span class="spacer"></span>
           ${i > 0 ? `<button class="head-action" data-chep-tu="${i}">${UI.icon('plus', 15)}Giống hôm trước</button>` : ''}
         </div>
