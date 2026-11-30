@@ -14,6 +14,7 @@ const kvp = require('../lib/kenh-van-phong');
 const { requireRole } = require('../lib/auth');
 const modules = require('../lib/modules');
 const nghiHoc = require('../lib/nghi-hoc');
+const ngayHoc = require('../lib/ngay-hoc');
 const nl = require('../lib/nhom-lop');
 const huyHieu = require('../lib/huy-hieu');
 
@@ -186,7 +187,10 @@ function tinhHomNay(ids, today) {
 // `truongNghi`: hôm nay cơ sở của nhóm nghỉ theo lịch của trường. Khi đó bé
 // chưa có dòng KHÔNG phải "chưa điểm danh" — không ai phải chấm (góp ý 20/10,
 // cùng luật với bảng rà soát ở routes/attendance.js).
-function demNhom(ids, hn, truongNghi = false) {
+//
+// `khongHoc` (Đ263): tập bé hôm nay không phải ngày học (thứ Bảy không đăng ký
+// học thêm, cuối tuần không học bù). Cùng luật: không ai phải chấm bé ấy.
+function demNhom(ids, hn, truongNghi = false, khongHoc = null) {
   const dem = {
     soBe: ids.length, coMat: 0, denMuon: 0, nghiPhep: 0, nghiKhongPhep: 0, chuaDiemDanh: 0,
     nhatKyDaGhi: hn.nhatKy ? 0 : null,
@@ -197,7 +201,7 @@ function demNhom(ids, hn, truongNghi = false) {
   };
   for (const id of ids) {
     const d = hn.diemDanh.get(id);
-    if (!d) { if (!truongNghi) dem.chuaDiemDanh++; }
+    if (!d) { if (!truongNghi && !(khongHoc && khongHoc.has(id))) dem.chuaDiemDanh++; }
     else if (d.status === 'present') dem.coMat++;
     else if (d.status === 'late') dem.denMuon++;
     else if (d.status === 'absent_excused') dem.nghiPhep++;
@@ -223,6 +227,14 @@ function gopDem(ds) {
   ra.soNhom = ds.length;
   return ra;
 }
+
+// Ngày học hôm nay của một lô bé (Đ263). Chỉ khi phân hệ Ngày học bật — tắt
+// thì null, và trang chủ đếm như trước.
+function ngayHocHomNay(be, today) {
+  if (!modules.dangBat('ngayhoc')) return null;
+  return ngayHoc.ngayHocCuaCacBe(be.map(b => ({ id: b.id, classId: b.classId })), today);
+}
+const beKhongHoc = (lich) => (lich ? new Set([...lich].filter(([, o]) => !o.laNgayHoc).map(([id]) => id)) : null);
 
 function phanHeDangBat() {
   return {
@@ -267,6 +279,7 @@ module.exports = (app) => {
     const csId = db.campusOfClass(classId);
     const cs = csId ? db.findCampus(csId) : null;
     const dotNghi = nghiHoc.dotNghiTheoNhom(today)(classId);
+    const lichHoc = ngayHocHomNay(be, today);
     res.json({
       ngay: today,
       nhom: { id: cls.id, name: cls.name, coSo: cs ? { id: cs.id, name: cs.name } : null },
@@ -274,7 +287,7 @@ module.exports = (app) => {
       // ngày nghỉ thay cho lời nhắc điểm danh.
       truongNghi: dotNghi ? { ten: dotNghi.ten, loai: dotNghi.loai } : null,
       co: nl.tomTat(classId).teachers.map(t => ({ id: t.id, title: t.title, name: t.name, vaiTro: t.vaiTro })),
-      dem: demNhom(ids, hn, !!dotNghi),
+      dem: demNhom(ids, hn, !!dotNghi, beKhongHoc(lichHoc)),
       be: be.map(b => {
         const d = hn.diemDanh.get(b.id);
         return {
@@ -286,6 +299,8 @@ module.exports = (app) => {
           donCho: hn.donCho.has(b.id),
           thuoc: hn.thuoc.get(b.id) || null,
           nhatKy: hn.nhatKy ? hn.nhatKy.has(b.id) : null,
+          // Hôm nay có phải ngày học của bé không (Đ263). null = phân hệ Ngày học tắt.
+          ngayHoc: lichHoc ? lichHoc.get(b.id) : null,
         };
       }),
       phanHe: phanHeDangBat(),
@@ -304,6 +319,7 @@ module.exports = (app) => {
 
     const beTheoNhom = new Map();
     const ids = [];
+    const be = [];
     if (nhomTrongPham.length) {
       const marks = nhomTrongPham.map(() => '?').join(',');
       for (const s of db.all('students',
@@ -312,16 +328,18 @@ module.exports = (app) => {
         if (!beTheoNhom.has(s.classId)) beTheoNhom.set(s.classId, []);
         beTheoNhom.get(s.classId).push(s.id);
         ids.push(s.id);
+        be.push(s);
       }
     }
     const hn = tinhHomNay(ids, today);
+    const khongHoc = beKhongHoc(ngayHocHomNay(be, today));
     const dotCuaNhom = nghiHoc.dotNghiTheoNhom(today);
     const taNhom = (c) => {
       const co = nl.tomTat(c.id);
       return {
         id: c.id, name: c.name,
         coChinh: co.teacherName, cacCo: co.teacherNames,
-        ...demNhom(beTheoNhom.get(c.id) || [], hn, !!dotCuaNhom(c.id)),
+        ...demNhom(beTheoNhom.get(c.id) || [], hn, !!dotCuaNhom(c.id), khongHoc),
       };
     };
     const coSo = dsCoSo.map(cs => {
