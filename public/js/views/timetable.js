@@ -200,6 +200,18 @@ App.views.timetable = {
       }
       classId = this.classId;
     } else {
+      // '#/timetable/lich/<mã nhóm>' (Đ262b) là địa chỉ của tin "lịch sinh hoạt
+      // nhóm … vừa cập nhật": nhà có hai con ở hai nhóm phải được đưa tới lịch
+      // của đúng nhóm ấy, nên chọn bé thuộc nhóm đó. Không có bé nào của tài
+      // khoản ở nhóm ấy thì bỏ qua. Bỏ mã khỏi địa chỉ ngay.
+      if (params && params[1]) {
+        const cua = App.currentStudent();
+        if (!cua || cua.classId !== params[1]) {
+          const be = (App.state.students || []).find(s => s.classId === params[1]);
+          if (be) App.state.currentStudentId = be.id;
+        }
+        history.replaceState(null, '', '#/timetable/lich');
+      }
       const current = App.currentStudent();
       if (!current) {
         root.innerHTML = UI.pageHeader('Lịch sinh hoạt') + this.thanhPhan('lich')

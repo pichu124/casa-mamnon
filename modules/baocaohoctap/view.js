@@ -82,7 +82,18 @@ App.views.baocaohoctap = {
     return m ? m.chuCai : '';
   },
 
-  async render(root) {
+  async render(root, params = []) {
+    // '#/baocaohoctap/be/<mã bé>' (Đ262b) là địa chỉ của tin "báo cáo học tập
+    // của … đã có": màn của gia đình đọc theo bé đang chọn, nên nhà hai con
+    // phải được đưa tới báo cáo của đúng bé ấy (và về danh sách, không giữ
+    // bản đang mở của bé kia). Mã không phải con của tài khoản thì bỏ qua.
+    if (this.laGiaDinh() && params[0] === 'be') {
+      if ((App.state.students || []).some(s => s.id === params[1])) {
+        App.state.currentStudentId = params[1];
+        this._banId = null;
+      }
+      history.replaceState(null, '', '#/baocaohoctap');
+    }
     const ky = this.kyMacDinh();
     this._tuNgay = this._tuNgay || ky.tu;
     this._denNgay = this._denNgay || ky.den;

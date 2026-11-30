@@ -53,7 +53,8 @@ try {
     check('mẹ s1 thấy thêm một tin riêng về con', rieng.length === soRiengTruoc + 1, `${soRiengTruoc} → ${rieng.length}`);
     const tin = rieng[0] || {};
     check('tin nói đúng tên bé và giờ tới lớp', /Nguyễn Bảo An đã tới lớp lúc \d{2}:\d{2}/.test(tin.title || ''), tin.title);
-    check('tin mang tên bé, loại và chỗ mở', tin.tenBe === 'Nguyễn Bảo An' && tin.loai === 'toi-lop' && tin.hash === '#/attendance', JSON.stringify({ tenBe: tin.tenBe, loai: tin.loai, hash: tin.hash }));
+    // Đ262b: chỗ mở là hộp ngày ấy của đúng bé — chạm tin là thấy ảnh cô chụp.
+    check('tin mang tên bé, loại và chỗ mở', tin.tenBe === 'Nguyễn Bảo An' && tin.loai === 'toi-lop' && tin.hash === `#/attendance/${NGAY}/s1`, JSON.stringify({ tenBe: tin.tenBe, loai: tin.loai, hash: tin.hash }));
     check('tin chưa đọc', tin.read === false, tin.read);
     check('đường riêng trả mới nhất trước', (sau.data || [])[0] && (sau.data || [])[0].id === tin.id);
     const truong = await req('GET', '/api/notifications?bo=0&soLuong=1', { cookie: ph.cookie });

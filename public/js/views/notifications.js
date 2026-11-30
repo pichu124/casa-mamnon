@@ -29,6 +29,9 @@ App.views.notifications = {
     this._rieng = [];
     this._conNua = false;
     await this.taiThem();
+    // Trong lúc chờ mạng người dùng đã chạm sang màn khác (một dòng tin, một ô
+    // thanh dưới): màn ấy đang vẽ vào cùng khung, đừng vẽ danh sách đè lên.
+    if ((location.hash.replace(/^#\/?/, '') || '').split('/')[0] !== 'notifications') return;
     this.paint();
   },
 
@@ -280,8 +283,16 @@ App.views.notifications = {
     }
     if (n.hash && /^#\//.test(n.hash)) {
       // Chỉ gia đình chọn bé theo tin: màn của cô và văn phòng tự vẽ cả nhóm.
-      if (n.laRiengBe && n.studentId && typeof App.setStudent === 'function') { try { App.setStudent(n.studentId); } catch (_) {} }
-      location.hash = n.hash;
+      //
+      // Đặt thẳng bé đang chọn, KHÔNG qua `App.setStudent` (Đ262b, T9/A9):
+      // hàm ấy vẽ lại màn ĐANG MỞ — tức chính màn Thông báo — và lượt vẽ ấy
+      // chờ mạng xong mới đè lên màn đích vừa mở. Gia đình chạm lần đầu thấy
+      // lại danh sách, chạm lần hai mới vào được.
+      if (n.laRiengBe && n.studentId && (App.state.students || []).some(s => s.id === n.studentId)) {
+        App.state.currentStudentId = n.studentId;
+      }
+      if (location.hash === n.hash) App.route();
+      else location.hash = n.hash;
       return;
     }
     UI.modal(`

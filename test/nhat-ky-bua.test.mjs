@@ -261,7 +261,8 @@ try {
     check('tin đọc "<bữa> — con <mức>", tên bữa là tên chuẩn của trường, không kèm món',
       /Bữa sữa chiều — con ăn hết/.test(than) && /Bữa phụ sáng — con ăn hết/.test(than)
       && !/Sữa Vinamilk/.test(than) && !/Sữa tươi 180ml|Sữa chua nếp cẩm/.test(than), than);
-    check('tin mở đúng màn Nhật ký', tin.every(n => n.hash === '#/nhatky'));
+    // Đ262b: địa chỉ mang mã bé — nhà hai con mở đúng nhật ký của bé ấy.
+    check('tin mở đúng màn Nhật ký của đúng bé', tin.every(n => n.hash === `#/nhatky/be/${n.studentId}`));
     check('nhà khác KHÔNG có tin về s9', !((await req('GET', '/api/notifications/rieng-be', { cookie: PH })).data || []).some(n => n.studentId === 's9'));
 
     const lai = await req('POST', '/api/nhatky/gui', { cookie: GV_NT, body: { classId: 'c4', ngay: HOM_NAY, phan: 'an', studentIds: ['s9'] } });

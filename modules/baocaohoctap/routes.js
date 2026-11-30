@@ -308,7 +308,8 @@ module.exports = (app, { db, modules }) => {
       studentId: ban.studentId, loai: 'bao-cao', nguoiTao: d.nguoiDuyet || d.nguoiGui || null,
       tieuDe: `Báo cáo học tập của ${be ? be.name : 'con'} đã có`,
       noiDung: `${mau ? mau.ten : 'Báo cáo'} kỳ ${dm(ban.tuNgay)} – ${dm(ban.denNgay)}. Bấm để đọc.`,
-      hash: '#/baocaohoctap',
+      // Mã bé trong địa chỉ (Đ262b): nhà hai con mở đúng báo cáo của bé ấy.
+      hash: `#/baocaohoctap/be/${ban.studentId}`,
     });
     return true;
   }

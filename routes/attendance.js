@@ -705,7 +705,10 @@ module.exports = (app) => {
         studentId, loai: 'toi-lop', nguoiTao: req.user.id,
         tieuDe: `${be ? be.name : 'Con'} đã tới lớp lúc ${record.checkIn || nowTime()}`,
         noiDung: 'Cô đã chụp ảnh con tới lớp. Bấm để xem.',
-        hash: '#/attendance',
+        // Mở thẳng hộp ngày ấy có ảnh, đúng bé ấy (Đ262b) — cùng địa chỉ với
+        // tin ra về bên dưới. Địa chỉ trơn '#/attendance' mở lịch tháng của
+        // bé đang chọn: nhà hai con chạm tin của bé thứ hai là thấy bé kia.
+        hash: `#/attendance/${ngayGhi}/${studentId}`,
       });
     }
     res.status(201).json({ ok: true, studentId, date: ngayGhi, file: luu.file, record });

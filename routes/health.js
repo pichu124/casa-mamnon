@@ -331,7 +331,9 @@ module.exports = (app) => {
       tbb.gui({ studentId: be.id, loai: 'suc-khoe', nguoiTao: req.user.id,
         tieuDe: `Cô vừa ghi cân đo của ${be.name}`,
         noiDung: `Số đo ngày ${date.slice(8, 10)}/${date.slice(5, 7)} đã có trong Sức khoẻ của bé.`,
-        hash: '#/health',
+        // Mã bé trong địa chỉ (Đ262b): tin đẩy chạm vào chỉ mở địa chỉ, nên
+        // nhà hai con phải được đưa tới Sức khoẻ của đúng bé vừa cân đo.
+        hash: `#/health/${be.id}`,
         nguon: { bang: BANG, recordId: healthId } });
     }
     return { dem: { daThem, daSua, soBe: sach.length } };
@@ -450,7 +452,7 @@ module.exports = (app) => {
         tieuDe: type === 'incident'
           ? `Cô ghi một sự cố y tế của ${be ? be.name : 'con'}`
           : `Cô vừa ghi ${type === 'checkup' ? 'khám / cân đo' : 'sức khoẻ'} của ${be ? be.name : 'con'}`,
-        noiDung: rec.title, hash: '#/health',
+        noiDung: rec.title, hash: `#/health/${studentId}`,
         // Dòng chuông chép tiêu đề của ghi nhận, nên thu hồi ghi nhận (ca "sốt,
         // nghi tay chân miệng" bấm nhầm sang bé khác) thì dòng chuông cũng thôi
         // đi ra khỏi máy chủ (Đ239q, lib/thong-bao-be.js).

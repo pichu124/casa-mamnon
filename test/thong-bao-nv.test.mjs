@@ -306,7 +306,7 @@ try {
     check('đối chứng — văn phòng duyệt đơn', r.status === 200, r.data);
     const tbb = (await req('GET', '/api/notifications/rieng-be', { cookie: C.phuhuynh })).data || [];
     const t = tbb.find(n => n.loai === 'xin-nghi');
-    check('gia đình bé: có tin "đã duyệt đơn xin nghỉ"', t && /đã duyệt đơn xin nghỉ/.test(t.title) && t.hash === '#/leave', tbb.map(n => n.title));
+    check('gia đình bé: có tin "đã duyệt đơn xin nghỉ"', t && /đã duyệt đơn xin nghỉ/.test(t.title) && t.hash === `#/leave/be/${t.studentId}`, tbb.map(n => n.title)); // Đ262b: mã bé trong địa chỉ
     check('tin KHÔNG lộ ghi chú nội bộ về tiền ăn', !JSON.stringify(tbb).includes('GHICHU-NOI-BO'));
     const ph2 = (await req('GET', '/api/notifications/rieng-be', { cookie: C['ph.huong'] })).data || [];
     check('gia đình khác: không có', !ph2.some(n => n.loai === 'xin-nghi'));

@@ -14,7 +14,7 @@ App.views.health = {
   _dsBe: null,         // danh sách bé của nhóm đang xem, từ /api/health/nhom
   _beDangMo: null,     // đang mở hồ sơ chi tiết của một bé (từ bảng nhóm)
 
-  async render(root) {
+  async render(root, params = []) {
     const u = App.state.user;
     // Cô và văn phòng đi cùng một đường (Đ138): bảng cả nhóm → bấm một bé.
     // Văn phòng trước đây rơi vào nhánh gia đình và thấy "chưa có bé nào".
@@ -22,7 +22,7 @@ App.views.health = {
       if (this._beDangMo) return this.renderBe(root);
       return this.renderNhom(root);
     }
-    return this.renderParent(root);
+    return this.renderParent(root, params);
   },
 
   // Nhóm mà người này xem được: cô — các nhóm mình phụ trách; văn phòng —
@@ -520,7 +520,15 @@ App.views.health = {
   },
 
   // ---- Phụ huynh: hồ sơ y tế của con đang chọn ----
-  async renderParent(root) {
+  async renderParent(root, params = []) {
+    // '#/health/<mã bé>' (Đ262b) là địa chỉ của tin cân đo / sức khoẻ: tin đẩy
+    // chạm vào chỉ mở địa chỉ, nên nhà hai con phải tự chọn đúng bé từ địa
+    // chỉ. Mã không phải con của tài khoản thì bỏ qua, như màn Điểm danh.
+    const maBe = params[0] || '';
+    if (maBe && (App.state.students || []).some(s => s.id === maBe)) App.state.currentStudentId = maBe;
+    // Bỏ mã bé khỏi địa chỉ ngay: bấm sang bé kia thì vẽ lại theo địa chỉ đang
+    // mở, và mã còn đó là màn tự chọn lại bé của tin.
+    if (maBe) history.replaceState(null, '', '#/health');
     const current = App.currentStudent();
     if (!current) {
       root.innerHTML = UI.pageHeader('Sức khỏe của bé') + UI.emptyState('🎒', 'Chưa có bé nào liên kết với tài khoản này');

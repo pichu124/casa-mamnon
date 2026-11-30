@@ -137,9 +137,10 @@ try {
     const luu = await req('PUT', '/api/timetable/c1', { cookie: BGH, body: { periodTimes: tt.data.periodTimes, days: tt.data.days } });
     check('đối chứng — văn phòng lưu lịch sinh hoạt', luu.status === 200, luu.data);
     const tinLich = (await ds(P2)).find(n => /^Lịch sinh hoạt nhóm .+ vừa được cập nhật$/.test(n.title));
-    check('tin "Lịch sinh hoạt… vừa được cập nhật" mở thẳng #/timetable/lich', tinLich && tinLich.lienKet === '#/timetable/lich', tinLich);
+    // Đ262b: mã nhóm ở cuối — nhà có hai con ở hai nhóm mở đúng lịch nhóm ấy.
+    check('tin "Lịch sinh hoạt… vừa được cập nhật" mở thẳng #/timetable/lich/c1', tinLich && tinLich.lienKet === '#/timetable/lich/c1', tinLich);
     check('…và liên kết được GHI ở bảng phụ (không phải suy)',
-      tinLich && doc('SELECT lienKet FROM notification_lien_ket WHERE notificationId = ?', tinLich.id)[0]?.lienKet === '#/timetable/lich');
+      tinLich && doc('SELECT lienKet FROM notification_lien_ket WHERE notificationId = ?', tinLich.id)[0]?.lienKet === '#/timetable/lich/c1');
 
     // Gọi thẳng `guiChoNhom` như routes/albums.js gọi khi đăng album công khai.
     const tb = await import(pathToFileURL(path.join(GOC, 'lib/thong-bao.js')).href);

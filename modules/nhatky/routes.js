@@ -1195,7 +1195,8 @@ module.exports = (app, { db, modules }) => {
         loai: 'nhatky',
         tieuDe: `${TEN_PHAN[phan]} của ${be.name}${laiLan ? ' — cô vừa cập nhật' : ''}`,
         noiDung: tomTat(phan, snap),
-        hash: '#/nhatky',
+        // Mã bé trong địa chỉ (Đ262b): nhà hai con mở đúng nhật ký của bé ấy.
+        hash: `#/nhatky/be/${be.id}`,
         nguoiTao: req.user.id,
       });
     }
