@@ -247,6 +247,15 @@ console.log('\n[B] thứ Bảy 05/12/2026 — ngày học thêm theo đợt');
   check('(d) tổng quan: c1 = 1 (s5), c4 = 1 (s9), c2 = 0, c3 = 0',
     nhom('c1').chuaDiemDanh === 1 && nhom('c4').chuaDiemDanh === 1 && nhom('c2').chuaDiemDanh === 0
       && nhom('c3').chuaDiemDanh === 0, [nhom('c1').chuaDiemDanh, nhom('c4').chuaDiemDanh, nhom('c2').chuaDiemDanh, nhom('c3').chuaDiemDanh]);
+
+  // Bé KHÔNG đăng ký vẫn tới (quyết định 1 — sổ ghi đúng sự thật), và "Cả nhóm
+  // có mặt" ở nhóm không bé nào đăng ký: dòng có thật, nhưng hôm nay bếp
+  // không nấu — mục [D] đòi chúng không thành ngày ăn ở trường.
+  const s10 = await req('POST', '/api/attendance/mark', { cookie: c.ht, body: { studentId: 's10', date: '2026-12-05', status: 'present' } });
+  check('văn phòng chấm s10 (nhóm c4, không đăng ký) có mặt thứ Bảy', s10.status === 200, s10);
+  const caNhom = await req('POST', '/api/attendance/mark-all', { cookie: c.ht, body: { classId: 'c2', date: '2026-12-05', status: 'present' } });
+  check('"Cả nhóm có mặt" nhóm c2 (không bé nào đăng ký): ghi cả s2 lẫn s7',
+    caNhom.status === 200 && caNhom.data?.soDaGhi === 2, caNhom.data || caNhom);
   sv.dung();
 }
 
@@ -293,6 +302,12 @@ console.log('\n[D] thứ Hai 07/12/2026 — đối chứng ngày thường; bả
   check('(b) s1: vắng có phép thứ Sáu + Chủ nhật học bù = 2 (dòng thứ Bảy học thêm không vào sổ tiền), hoàn 2 ngày',
     dong('s1').soNgayVangCoPhep === 2 && dong('s1').soNgayHoanTienAn === 2, dong('s1'));
   check('(b) s9: hoàn 1 ngày (Chủ nhật học bù)', dong('s9').soNgayHoanTienAn === 1, dong('s9'));
+  check('(b) s10 không đăng ký mà vẫn tới thứ Bảy 05/12: KHÔNG thành ngày ăn ở trường',
+    dong('s10').soNgayAnOTruong === 0, dong('s10'));
+  check('(b) s7 được "Cả nhóm có mặt" thứ Bảy ở nhóm không ai đăng ký: KHÔNG thành ngày ăn ở trường',
+    dong('s7').soNgayAnOTruong === 0, dong('s7'));
+  check('(b) s2 có mặt thứ Bảy (không học) giữa đơn hoàn: không đánh dấu "có mặt trong đơn hoàn"',
+    dong('s2').soNgayAnOTruong === 0 && dong('s2').soNgayCoMatTrongDonHoan === 0, dong('s2'));
 
   const r = await fetch(`${sv.BASE}/api/xuatbaocao/diemdanh-be?pham=nhom&classId=c1&tu=2026-11-30&den=2026-12-07&kieu=trangthai`,
     { headers: { Cookie: c.ht } });
@@ -346,6 +361,10 @@ console.log('\n[F] thứ Bảy 05/12/2026, TẮT phân hệ Ngày học — về
   check('thực đơn: không còn ngày học bù', (m?.ngayHocBu || []).length === 0 && !(m?.menus || []).some(x => x.date === '2026-12-06'), m?.ngayHocBu);
   check('thực đơn: dữ liệu ngày học bù còn nguyên, bật lại là hiện',
     mot("SELECT COUNT(*) AS n FROM menu_campus WHERE campusId = 'cs1' AND date = '2026-12-06'").n === 1);
+  const thang = (await req('GET', '/api/tienan/thang?thang=2026-12', { cookie: c.ht })).data;
+  const dong = (id) => (thang?.danhSach || []).find(x => x.studentId === id) || {};
+  check('bảng tiền ăn: dòng có mặt thứ Bảy được tính như trước Đ263 (s10, s7 mỗi bé 1 ngày)',
+    dong('s10').soNgayAnOTruong === 1 && dong('s7').soNgayAnOTruong === 1, [dong('s10'), dong('s7')]);
   sv.dung();
 }
 

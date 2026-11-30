@@ -293,31 +293,32 @@ module.exports = (app, { db, modules }) => {
       }
     }
 
-    // THỨ BẢY HỌC THÊM KHÔNG PHẢI NGÀY ĂN Ở TRƯỜNG (Đ263, chủ dự án chốt 30/11).
+    // CUỐI TUẦN CHỈ NGÀY HỌC BÙ LÀ NGÀY ĂN Ở TRƯỜNG (Đ263, chủ dự án chốt 30/11).
     //
-    // Bé đăng ký đợt học thứ Bảy có dòng điểm danh hôm ấy, nhưng trường không
-    // nấu và không thu tiền ăn — dòng đó không vào sổ tiền: không phải ngày ăn,
-    // không phải ngày vắng. Ngày học bù của cơ sở thì là ngày học đầy đủ, tính
-    // như ngày thường. Chỉ hỏi những thứ Bảy là ngày học thêm của ít nhất một
-    // bé, nên tháng không có đợt nào thì không tốn thêm câu nào.
-    const thuBay = new Map();
-    for (const [id, lich] of ngayHoc.lichNgayHoc(ds.map(b => ({ id: b.id, classId: b.classId })), tu, den)) {
-      for (const [ng, o] of lich) {
-        if (o.vi !== 'thu-bay') continue;
-        if (!thuBay.has(id)) thuBay.set(id, new Set());
-        thuBay.get(id).add(ng);
+    // Phân hệ Ngày học bật thì thứ Bảy, Chủ nhật bếp chỉ nấu cho cơ sở có
+    // NGÀY HỌC BÙ — ngày học đầy đủ, tính như ngày thường. Mọi dòng điểm danh
+    // cuối tuần khác đều có thật trong sổ nhưng không có bữa ăn nào: bé học
+    // thêm theo đợt, bé không đăng ký mà vẫn tới, "Cả nhóm có mặt" ở một nhóm
+    // không ai đăng ký. Những dòng ấy không vào sổ tiền: không phải ngày ăn,
+    // không phải ngày vắng. Cùng luật với báo ăn (`coBuaTrongNgay`) và số ngày
+    // hoàn gợi ý của đơn nghỉ — ba con số cho cùng một ngày phải khớp nhau.
+    //
+    // Phân hệ tắt thì giữ đúng luật cũ: dòng nào cũng tính.
+    const khongAn = new Map();
+    const cuoiTuan = ngayHoc.cacNgay(tu, den).filter(n => !ngayHoc.laNgayHocMacDinh(n));
+    if (ids.length && cuoiTuan.length && dangBat('ngayhoc') && dangBat('diemdanh')) {
+      const lich = ngayHoc.lichNgayHoc(ds.map(b => ({ id: b.id, classId: b.classId })), tu, den);
+      for (const b of ds) {
+        const l = lich.get(b.id) || new Map();
+        khongAn.set(b.id, new Set(cuoiTuan.filter(n => (l.get(n) || {}).vi !== 'hoc-bu')));
       }
-    }
-    if (thuBay.size && dangBat('diemdanh')) {
-      const idsTB = [...thuBay.keys()];
-      const dsNgay = [...new Set([...thuBay.values()].flatMap(t => [...t]))];
-      const mN = dsNgay.map(() => '?').join(',');
-      for (let i = 0; i < idsTB.length; i += 400) {
-        const lo = idsTB.slice(i, i + 400);
+      const mN = cuoiTuan.map(() => '?').join(',');
+      for (let i = 0; i < ids.length; i += 400) {
+        const lo = ids.slice(i, i + 400);
         for (const r of db.all('attendance',
           `SELECT studentId, date, status FROM attendance
-            WHERE studentId IN (${lo.map(() => '?').join(',')}) AND date IN (${mN})`, [...lo, ...dsNgay])) {
-          if (!thuBay.get(r.studentId).has(r.date)) continue;
+            WHERE studentId IN (${lo.map(() => '?').join(',')}) AND date IN (${mN})`, [...lo, ...cuoiTuan])) {
+          if (!khongAn.get(r.studentId).has(r.date)) continue;
           const d = dem.get(r.studentId);
           if (d && d[r.status]) d[r.status] -= 1;
         }
@@ -449,7 +450,7 @@ module.exports = (app, { db, modules }) => {
             `SELECT studentId, date FROM attendance
               WHERE studentId IN (${mB}) AND date BETWEEN ? AND ? AND status IN (${mT})`,
             [...lo, som, muon, ...CO_MAT])) {
-            if ((thuBay.get(r.studentId) || new Set()).has(r.date)) continue;
+            if ((khongAn.get(r.studentId) || new Set()).has(r.date)) continue;
             if (!coMatTrongDon.has(r.studentId)) coMatTrongDon.set(r.studentId, new Set());
             coMatTrongDon.get(r.studentId).add(r.date);
           }
