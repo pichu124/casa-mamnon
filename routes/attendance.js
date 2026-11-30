@@ -10,6 +10,8 @@ const uploads = require('../lib/uploads');
 const nghiHoc = require('../lib/nghi-hoc');
 const ngayCong = require('../lib/ngay-cong');
 const tbb = require('../lib/thong-bao-be');
+// Một chỗ duy nhất trả lời "hôm nay có phải ngày học của bé này không" (Đ263).
+const ngayHoc = require('../lib/ngay-hoc');
 
 const STATUSES = ['present', 'late', 'absent_excused', 'absent_unexcused'];
 // Hai trạng thái "bé đang ở lớp" — cùng định nghĩa với modules/tienan/routes.js.
@@ -399,12 +401,19 @@ module.exports = (app) => {
       ? (db.campusOfClass(locNhom) || '')
       : (db.phamViCoSo(req.user) || csCuaDanhSach || '');
     const dotNghi = nghiHoc.ngayTruongNghi(date, csXem);
+    // NGÀY HỌC CỦA TỪNG BÉ (Đ263). Thứ Bảy chỉ bé đăng ký học thứ Bảy, hay bé
+    // của cơ sở có học bù, là có ngày học. Đường này CHỈ BÁO, không lọc: bé
+    // không đăng ký mà vẫn tới thì cô vẫn phải chấm được (chủ dự án chốt 30/11).
+    // Thẻ học bù hỏi cùng phạm vi cơ sở với thẻ trường nghỉ bên trên.
+    const lich = ngayHoc.ngayHocCuaCacBe(students, date);
+    const hocBu = ngayHoc.laNgayHocMacDinh(date) ? null : ngayHoc.hocBuCua(date, csXem);
 
     res.json({
       date,
       truongNghi: dotNghi
         ? { ten: dotNghi.ten, loai: dotNghi.loai, tuNgay: dotNghi.tuNgay, denNgay: dotNghi.denNgay }
         : null,
+      ngayHocBu: hocBu ? { ten: hocBu.ten } : null,
       // Các nhóm cô đang phụ trách, để màn hình dựng được ô chọn nhóm. Cô chỉ
       // có một nhóm thì mảng này một phần tử và giao diện không hiện ô chọn.
       nhom: nl.nhomCuaCo(req.user.id),
@@ -422,6 +431,7 @@ module.exports = (app) => {
         anhVeNha: anhVe.get(s.id) || null,
         luuY: luuYRaNgoai(luuY.get(s.id)),
         ghiChuVe: ghiChuVe.get(s.id) || '',
+        ngayHoc: lich.get(s.id),
       })),
     });
   });
@@ -1152,11 +1162,19 @@ module.exports = (app) => {
     // thể chỉ áp cho một cơ sở (sửa chữa, mất nước).
     const dotCuaNhom = nghiHoc.dotNghiTheoNhom(ngay);
 
+    // CHỈ BÉ CÓ NGÀY HỌC HÔM ĐÓ (Đ263). Thứ Bảy, Chủ nhật luật cũ ghi "nghỉ
+    // không phép" cho cả trường — kể cả những bé không ai chờ tới lớp. Bé không
+    // có ngày học thì không có dòng nào: không phải nghỉ, chỉ là không học.
+    // Ngày trường nghỉ vẫn thắng như trên, cho bé có ngày học trùng đợt nghỉ.
+    const lich = ngayHoc.ngayHocCuaCacBe(students, ngay);
+    let soKhongPhaiNgayHoc = 0;
+
     const daGhi = [];
     const tenDot = new Set();
     db.tx(() => {
       for (const s of students) {
         if (daCham.has(s.id)) continue;
+        if (!lich.get(s.id).laNgayHoc) { soKhongPhaiNgayHoc += 1; continue; }
         const dot = dotCuaNhom(s.classId);
         if (dot) tenDot.add(dot.ten);
         const status = (dangNghi.get(s.id) || dot) ? 'absent_excused' : 'absent_unexcused';
@@ -1173,21 +1191,35 @@ module.exports = (app) => {
       }
     });
     const soNghiCoPhep = daGhi.filter(x => x.status === 'absent_excused').length;
+    const thu = ngayHoc.thuCua(ngay);
+    const cuoiTuan = thu === 0 || thu === 6;
+    const ngayKhongHoc = cuoiTuan && !students.some(s => lich.get(s.id).laNgayHoc) ? 'cuoi-tuan' : null;
     // Câu này đi thẳng ra màn hình của người vừa bấm nút, nên nó nói VIỆC ĐÃ
     // XẢY RA, không nói gì về đứa trẻ nào.
-    const lyDo = tenDot.size
+    const lyDoTruongNghi = tenDot.size
       ? `Hôm nay trường nghỉ (${[...tenDot].join(', ')}) nên các bé chưa có dòng `
         + 'được ghi là NGHỈ CÓ PHÉP, gia đình không phải xin phép.'
       : '';
+    const lyDoNgayHoc = cuoiTuan && soKhongPhaiNgayHoc
+      ? (thu === 6
+        ? 'Hôm nay thứ Bảy — chỉ bé đăng ký học thứ Bảy (hoặc bé của cơ sở có ngày học bù) được ghi'
+        : 'Hôm nay Chủ nhật — chỉ bé của cơ sở có ngày học bù được ghi')
+        + `; ${soKhongPhaiNgayHoc} bé không học hôm nay nên sổ không ghi gì.`
+      : '';
+    const lyDo = [lyDoTruongNghi, lyDoNgayHoc].filter(Boolean).join(' ');
     db.audit(req.user.id, 'chot-vang', locNhom || null, {
       date: ngay, soNghiCoPhep, soNghiKhongPhep: daGhi.length - soNghiCoPhep,
-      truongNghi: [...tenDot],
+      truongNghi: [...tenDot], soKhongPhaiNgayHoc, ngayKhongHoc,
     });
     res.json({
       ok: true, date: ngay,
       soDaCoTruoc: daCham.size,
       soNghiCoPhep,
       soNghiKhongPhep: daGhi.length - soNghiCoPhep,
+      // Bé không có ngày học hôm đó và chưa có dòng — sổ để trống (Đ263).
+      soKhongPhaiNgayHoc,
+      // 'cuoi-tuan' khi không bé nào trong phạm vi có ngày học, còn lại null.
+      ngayKhongHoc,
       lyDo,
       danhSach: daGhi,
     });
@@ -1232,17 +1264,24 @@ module.exports = (app) => {
     // theo cơ sở của TỪNG NHÓM, cùng cách với chốt sổ vắng bên trên.
     const truongNghi = nghiHoc.dotNghiTheoNhom(date);
     const chuaCham = students.filter(s => !daCham.has(s.id) && !dangNghi.get(s.id));
-    // THỨ BẢY, CHỦ NHẬT CŨNG KHÔNG PHẢI NGÀY "CHƯA ĐIỂM DANH" (Đ261i). Cả app
-    // coi thứ Hai – thứ Sáu là ngày học (đơn xin nghỉ, lịch nghỉ, màn của cô);
-    // văn phòng mở màn Điểm danh cuối tuần mà thấy "Cần gọi xác nhận: 11 bé"
+    // NGÀY KHÔNG HỌC CỦA BÉ CŨNG KHÔNG PHẢI NGÀY "CHƯA ĐIỂM DANH" (Đ261i).
+    // Văn phòng mở màn Điểm danh cuối tuần mà thấy "Cần gọi xác nhận: 11 bé"
     // là bị mời gọi cho những nhà không ai chờ cuộc gọi nào.
-    const thu = new Date(`${date}T00:00:00Z`).getUTCDay();
+    //
+    // Từ Đ263 hỏi theo NGÀY HỌC CỦA TỪNG BÉ, không theo thứ trong tuần: thứ
+    // Bảy vẫn phải gọi cho bé đã đăng ký học thứ Bảy mà chưa tới, và cho cả
+    // cơ sở có ngày học bù. Thứ Hai – thứ Sáu mọi bé đều có ngày học, nên
+    // ngày thường y như trước.
+    const lich = ngayHoc.ngayHocCuaCacBe(students, date);
+    const coHoc = s => lich.get(s.id).laNgayHoc;
+    const thu = ngayHoc.thuCua(date);
     const cuoiTuan = thu === 0 || thu === 6;
-    const canRaSoat = cuoiTuan ? [] : chuaCham
-      .filter(s => !truongNghi(s.classId))
+    const canRaSoat = chuaCham
+      .filter(s => coHoc(s) && !truongNghi(s.classId))
       .map(s => ({ studentId: s.id, hoTen: s.name, avatar: s.avatar, classId: s.classId }));
-    const ngayKhongHoc = cuoiTuan ? 'cuoi-tuan'
-      : (students.length && students.every(s => truongNghi(s.classId)) ? 'truong-nghi' : null);
+    const beCoHoc = students.filter(coHoc);
+    const ngayKhongHoc = cuoiTuan && !beCoHoc.length ? 'cuoi-tuan'
+      : (beCoHoc.length && beCoHoc.every(s => truongNghi(s.classId)) ? 'truong-nghi' : null);
 
     res.json({
       date, gioRaSoat: mocRaSoat, gioRaSoatChu: gioRaSoatChu(mocRaSoat), quaGio,
@@ -1258,7 +1297,9 @@ module.exports = (app) => {
       // danh sách ngắn hơn mình tưởng và không đi tìm nhầm.
       soDaCoDonNghi: [...dangNghi.keys()].filter(id => !daCham.has(id)).length,
       // Số bé chưa có dòng mà hôm ấy trường (cơ sở) nghỉ — không cần gọi.
-      soTruongNghi: cuoiTuan ? 0 : chuaCham.length - canRaSoat.length,
+      soTruongNghi: chuaCham.filter(s => coHoc(s) && truongNghi(s.classId)).length,
+      // Số bé chưa có dòng mà hôm ấy không có ngày học (Đ263) — không cần gọi.
+      soKhongPhaiNgayHoc: chuaCham.filter(s => !coHoc(s)).length,
       // 'cuoi-tuan' | 'truong-nghi' (mọi bé trong danh sách) | null — để màn
       // văn phòng nói "không phải ngày học" thay vì "cả trường đã xong".
       ngayKhongHoc,
