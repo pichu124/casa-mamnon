@@ -131,6 +131,14 @@ App.views.hanhtrinh = {
     let ma = (params && params[0]) || '';
     if (this.laGiaDinh()) {
       // Tin báo câu chuyện mở `#/hanhtrinh/<mã bé>` — không phải mã tab thì giữ tab đang xem.
+      // Màn đọc theo bé đang chọn, nên nhà hai con chạm tin (tin đẩy mở app
+      // mới tinh) phải được đưa tới đúng bé ấy (Đ262a, cùng lỗi Đ262b). Mã
+      // không phải con của tài khoản thì bỏ qua. Bỏ mã khỏi địa chỉ ngay, để
+      // bấm sang bé kia vẫn đổi được.
+      if ((App.state.students || []).some(s => s.id === ma)) {
+        App.state.currentStudentId = ma;
+        history.replaceState(null, '', '#/hanhtrinh');
+      }
       if (this.laTab(this.BON_TAB, ma)) this._tabGd = ma;
       return this.manGiaDinh(root);
     }
