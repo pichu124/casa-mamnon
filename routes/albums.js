@@ -418,6 +418,33 @@ function nhacChoPhuHuynh(tatCaAnh, anhXemDuoc, classId) {
   };
 }
 
+// "2 ảnh, 1 video" — lời nhắc không gọi video là ảnh (Đ262a).
+function demLoai(photos) {
+  const video = (photos || []).filter(p => p && p.file && uploads.laVideo(p.file)).length;
+  const anh = (photos || []).length - video;
+  return [anh || !video ? `${anh} ảnh` : '', video ? `${video} video` : ''].filter(Boolean).join(', ');
+}
+
+// Lời nhắc NGAY LÚC ĐĂNG (tạo album và thêm ảnh), ở nhóm có gia đình đã rút
+// đồng ý chia sẻ ảnh. Tấm vừa đăng chưa gắn tên bé nào nên chưa hiện với nhà
+// nào, và cũng không nhà nào được báo (`baoNhomAlbum`) — cô phải biết điều đó
+// ngay, không phải đợi gia đình hỏi "sao báo có video mà mở ra không thấy"
+// (phiếu thử 27/11, T5). KHÔNG nói nhà nào rút.
+function nhacVuaDang(built, classId, ganTheDuoc) {
+  if (!built.length || !db.coBeTuChoiChiaSe(classId)) return {};
+  const dau = `Nhóm này có gia đình chưa đồng ý chia sẻ ảnh của con với các nhà khác, nên ${demLoai(built)} `
+    + 'chưa gắn tên bé sẽ chỉ hiện với gia đình của bé được gắn tên';
+  return {
+    nhacGanThe: {
+      soAnhTamAn: built.length,
+      loiNhac: ganTheDuoc
+        ? `${dau}. Cô bấm "Gắn thẻ" trên từng tấm để gắn tên bé là gia đình xem được ngay — làm bây giờ là `
+          + 'nhanh nhất, vì cô còn nhớ trong ảnh là bé nào.'
+        : `${dau}, sau khi cô phụ trách nhóm gắn thẻ tên bé vào từng tấm.`,
+    },
+  };
+}
+
 // Lời nhắc cho cô: nhóm này có gia đình nói không, và còn bao nhiêu ảnh chưa
 // gắn thẻ đang tạm ẩn với các gia đình khác.
 //
@@ -432,7 +459,7 @@ function nhacGanThe(tatCaAnh, classId, the) {
     nhacGanThe: {
       soAnhTamAn: chuaGan.length,
       loiNhac: `Nhóm này có gia đình chưa đồng ý cho ảnh của con hiện với các nhà khác. `
-        + `${chuaGan.length} ảnh chưa gắn thẻ bé nên đang tạm ẩn với gia đình khác. `
+        + `${demLoai(chuaGan)} chưa gắn thẻ bé nên đang tạm ẩn với gia đình khác. `
         + `Cô gắn thẻ bé vào ảnh là ảnh hiện lại ngay với những nhà được phép xem.`,
     },
   };
@@ -517,8 +544,15 @@ function baoBeDuocGanThe(album, studentIds, nguoiTao, photoIds) {
 
 // Album CÔNG KHAI: báo cả nhóm khi có album mới hay có thêm ảnh. `guiChoNhom`
 // tự chống lặp cùng tiêu đề trong ngày, nên cô tải ba lô ảnh cũng chỉ một tin.
-function baoNhomAlbum(album, tieuDe, noiDung, nguoiTao) {
+//
+// CHỈ BÁO KHI CÓ NHÀ XEM ĐƯỢC ÍT NHẤT MỘT TẤM VỪA ĐĂNG (Đ262a, phiếu thử 27/11
+// T5) — cùng luật với tin gắn thẻ (`nhaThayAnh`, Đ261c). Nhóm có bé đã rút
+// đồng ý thì tấm chưa gắn tên ẩn với mọi nhà; báo "Album mới" rồi mở ra không
+// thấy gì là app tự nói sai. Nhà nào được gắn tên sau đó thì `baoBeDuocGanThe`
+// báo riêng nhà ấy.
+function baoNhomAlbum(album, tieuDe, noiDung, nguoiTao, photoIds) {
   try {
+    if (!coNhaXemDuoc(album, photoIds)) return;
     // Mở thẳng ĐÚNG ALBUM ấy, không phải danh sách album (Đ194) — gia đình
     // nhận tin "có ảnh mới" mà phải tự dò lại trong danh sách thì tiếng chuông
     // ấy chỉ làm phiền.
@@ -527,6 +561,26 @@ function baoNhomAlbum(album, tieuDe, noiDung, nguoiTao) {
       hash: `#/albums/${album.id}`,
     });
   } catch (_) { /* việc phụ */ }
+}
+
+// Có nhà nào trong nhóm xem được ít nhất một tấm trong `photoIds` không.
+//
+// Tấm vừa tải lên (tạo album, thêm ảnh) chưa gắn tên bé nào, nên câu trả lời
+// là TẤT CẢ hoặc KHÔNG AI: nhóm không ai rút đồng ý thì mọi nhà xem được (trả
+// lời ngay, không tra từng nhà — trường hợp thường gặp nhất), nhóm có bé đã rút
+// thì không nhà nào. Ngày nào tấm được gắn tên ngay lúc tải lên thì "một phần
+// số nhà" mới xảy ra — khi đó phải gửi riêng đúng các nhà ấy (`nguoiNhan`),
+// không gửi cả nhóm.
+function coNhaXemDuoc(album, photoIds) {
+  const ids = (photoIds || []).filter(Boolean);
+  if (!ids.length) return false;
+  const the = db.beTrongCacAnh(ids);
+  if (!ids.some(id => (the.get(id) || []).length) && !db.coBeTuChoiChiaSeTungHoc(album.classId)) return true;
+  return db.all('students', 'SELECT id FROM students WHERE classId = ? AND active = 1', [album.classId])
+    .some((r) => {
+      const be = db.findStudent(r.id);
+      return !!be && nhaThayAnh(album, be, ids);
+    });
 }
 
 // LỌC ẢNH — THÊM MỘT NẤC CHO CHỨC VỤ MARKETING.
@@ -1005,9 +1059,13 @@ module.exports = (app) => {
     // Công khai thì báo cả nhóm ngay. Theo thẻ thì báo từng nhà khi cô gắn thẻ.
     if (cheDoXin === 'cong-khai') {
       baoNhomAlbum(rec, `Album mới: ${rec.title}`,
-        `${nguoiDangGoi(req.user)} vừa đăng ${built.length} ảnh của nhóm. Mở Album ảnh để xem.`, req.user.id);
+        `${nguoiDangGoi(req.user)} vừa đăng ${built.length} ảnh của nhóm. Mở Album ảnh để xem.`, req.user.id,
+        built.map(p => p.id));
     }
-    res.status(201).json({ ...rec, cheDo: cheDoXin, photos: built });
+    res.status(201).json({
+      ...rec, cheDo: cheDoXin, photos: built,
+      ...nhacVuaDang(built, rec.classId, quyenAlbum(req.user, rec).ganThe),
+    });
   });
 
   // Thêm ảnh vào album đã có.
@@ -1054,7 +1112,8 @@ module.exports = (app) => {
     }
     if (cheDoCua(album.id) === 'cong-khai') {
       baoNhomAlbum(album, `Album "${album.title}" có thêm ảnh`,
-        `${nguoiDangGoi(req.user)} vừa đăng thêm ảnh của nhóm. Mở Album ảnh để xem.`, req.user.id);
+        `${nguoiDangGoi(req.user)} vừa đăng thêm ảnh của nhóm. Mở Album ảnh để xem.`, req.user.id,
+        built.map(p => p.id));
     }
     // Nhắc NGAY LÚC ĐĂNG, không đợi cô mở lại album.
     //
@@ -1075,18 +1134,7 @@ module.exports = (app) => {
         nhacLoiKe: `Album này chưa có ${thieu.join(' và ')}. `
           + 'Gia đình đọc lời kể của cô trước khi nhìn ảnh — cô bổ sung giúp khi rảnh nhé.',
       } : {}),
-      ...(db.coBeTuChoiChiaSe(album.classId) ? {
-        nhacGanThe: {
-          soAnhTamAn: built.length,
-          loiNhac: quyen.ganThe
-            ? 'Nhóm này có gia đình chưa đồng ý cho ảnh của con hiện với các nhà khác, '
-              + 'nên ảnh vừa đăng đang tạm ẩn với gia đình khác. Cô bấm vào từng ảnh để gắn '
-              + 'thẻ bé — làm ngay bây giờ là nhanh nhất, vì cô còn nhớ trong ảnh là bé nào.'
-            : 'Nhóm này có gia đình chưa đồng ý cho ảnh của con hiện với các nhà khác, '
-              + 'nên ảnh vừa đăng đang tạm ẩn với gia đình khác cho tới khi cô phụ trách nhóm '
-              + 'gắn thẻ bé vào từng ảnh.',
-        },
-      } : {}),
+      ...nhacVuaDang(built, album.classId, quyen.ganThe),
     });
   });
 
