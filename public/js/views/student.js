@@ -78,6 +78,12 @@ App.views.student = {
       }
       return this.renderTimBe(root);
     }
+    // '#/student/be/<mã bé>' (Đ262b): tin về liên hệ khẩn cấp mở hồ sơ của
+    // đúng bé ấy — cùng cách với màn Xin phép.
+    if (params && params[0] === 'be') {
+      if ((App.state.students || []).some(s => s.id === params[1])) App.state.currentStudentId = params[1];
+      history.replaceState(null, '', '#/student');
+    }
     return this.renderProfile(root);
   },
 

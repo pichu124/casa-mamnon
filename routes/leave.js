@@ -411,7 +411,8 @@ function baoKetQua(l, nguoiDuyet) {
   const ten = be ? be.name : '';
   const duyet = l.status === 'approved';
   tbb.gui({
-    studentId: l.studentId, loai: 'xin-nghi', nguoiTao: nguoiDuyet.id, hash: '#/leave',
+    // Mã bé trong địa chỉ (Đ262b): màn Xin phép của gia đình lọc theo bé.
+    studentId: l.studentId, loai: 'xin-nghi', nguoiTao: nguoiDuyet.id, hash: `#/leave/be/${l.studentId}`,
     tieuDe: `Nhà trường ${duyet ? 'đã duyệt' : 'không duyệt'} đơn xin nghỉ của bé ${ten}`.trim(),
     noiDung: l.reviewNote || khoangNgayDon(l),
   });

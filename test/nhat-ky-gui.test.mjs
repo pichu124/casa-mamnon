@@ -138,7 +138,8 @@ try {
     check('tin gọi đúng phần và tên bé', moi.title === `Ăn uống của ${ten9}`, moi.title);
     // Tin báo chỉ "<bữa> — con <mức>", không kèm món (Đ239j); s9 mới có bữa trưa.
     check('nội dung tóm tắt đúng bữa và mức ăn, viết thành câu', moi.body === 'Bữa trưa — con ăn hết', moi.body);
-    check('bấm tin mở đúng màn Nhật ký', moi.hash === '#/nhatky', moi.hash);
+    // Đ262b: địa chỉ mang mã bé — nhà hai con mở đúng nhật ký của bé ấy.
+    check('bấm tin mở đúng màn Nhật ký của s9', moi.hash === '#/nhatky/be/s9', moi.hash);
 
     const doc = await giaDinhDoc();
     const n = (doc.ngayCo || [])[0] || {};
