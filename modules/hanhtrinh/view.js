@@ -131,6 +131,14 @@ App.views.hanhtrinh = {
     let ma = (params && params[0]) || '';
     if (this.laGiaDinh()) {
       // Tin báo câu chuyện mở `#/hanhtrinh/<mã bé>` — không phải mã tab thì giữ tab đang xem.
+      // Màn đọc theo bé đang chọn, nên nhà hai con chạm tin (tin đẩy mở app
+      // mới tinh) phải được đưa tới đúng bé ấy (Đ262a, cùng lỗi Đ262b). Mã
+      // không phải con của tài khoản thì bỏ qua. Bỏ mã khỏi địa chỉ ngay, để
+      // bấm sang bé kia vẫn đổi được.
+      if ((App.state.students || []).some(s => s.id === ma)) {
+        App.state.currentStudentId = ma;
+        history.replaceState(null, '', '#/hanhtrinh');
+      }
       if (this.laTab(this.BON_TAB, ma)) this._tabGd = ma;
       return this.manGiaDinh(root);
     }
@@ -364,11 +372,14 @@ App.views.hanhtrinh = {
 
   // Ô xem tệp lớp 1 — ảnh, hoặc video KHÔNG tải trước: danh sách dài mà máy
   // tải trước từng đoạn là ngốn hết 4G của cô.
+  //
+  // Video `contain` trên nền đen, không `cover` (Đ262a): ô rộng hết khung mà
+  // cao tối đa 240px, video quay dọc bị cắt thành một dải ngang — cô tưởng
+  // video bị quay sai chiều.
   xemTep(url, laVideo, kieu = 'width:100%;max-height:240px;border-radius:12px;margin-bottom:8px') {
-    const k = `${kieu};object-fit:cover;background:var(--line)`;
     return laVideo
-      ? `<video src="${UI.esc(url)}" preload="none" controls playsinline style="${k}"></video>`
-      : `<img src="${UI.esc(url)}" alt="" loading="lazy" style="${k}">`;
+      ? `<video src="${UI.esc(url)}" preload="none" controls playsinline style="${kieu};object-fit:contain;background:#000"></video>`
+      : `<img src="${UI.esc(url)}" alt="" loading="lazy" style="${kieu};object-fit:cover;background:var(--line)">`;
   },
 
   // ---- Hộp thoại: GHI NHẦM BÉ ----

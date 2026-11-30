@@ -168,12 +168,16 @@ App.views.albums = {
     //
     // Video máy chủ nén (Đ260f) có ảnh bìa riêng (`coBia`): ô lưới dùng nó làm
     // poster và không tải gì của đoạn phim cho tới khi gia đình bấm xem.
+    //
+    // `contain`, không `cover` (Đ262a): video quay dọc cắt thành ô vuông thì
+    // trông như một đoạn quay ngang — trường báo "video nằm ngang". Hiện trọn
+    // khung, hai bên là nền đen, ai nhìn cũng biết đây là video dọc.
     if (photo && photo.file && this.laVideo(photo)) {
       const src = `/api/albums/${UI.esc(albumId)}/photo/${UI.esc(photo.id)}`;
       return `<div style="${extraStyle};position:relative;width:100%;height:100%;overflow:hidden;background:#000">
         <video src="${src}${photo.coBia ? '' : '#t=0.1'}"${photo.coBia ? ` poster="${src}?bia=1"` : ''}
           preload="${photo.coBia ? 'none' : 'metadata'}" playsinline
-          style="display:block;width:100%;height:100%;object-fit:cover"></video>
+          style="display:block;width:100%;height:100%;object-fit:contain"></video>
         <div aria-hidden="true" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none">
           <span style="width:44px;height:44px;border-radius:50%;background:rgba(15,23,42,.6);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;padding-left:3px">▶</span>
         </div>
@@ -962,10 +966,7 @@ App.views.albums = {
           // Khung đầu của chính đoạn phim cô vừa chọn (R4-B6), đọc từ tệp trong
           // máy (`blob:` — CSP cho phép ở media-src, `data:` thì không). Không
           // có tệp thì giữ ô đen như trước.
-          ? `<div style="width:56px;height:56px;flex:none;border-radius:10px;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;overflow:hidden;position:relative">${
-            p.xemTruoc
-              ? `<video class="al-xem-truoc" src="${UI.esc(p.xemTruoc)}#t=0.1" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover"></video><span aria-hidden="true" style="position:absolute;font-size:16px">▶</span>`
-              : '🎬'}</div>`
+          ? this.oXemTruocVideo(p, i)
           : `<img src="${p.dataUrl}" alt="" style="width:56px;height:56px;flex:none;border-radius:10px;object-fit:cover">`}
         <input class="al-cap" data-i="${i}" value="${UI.esc(p.caption)}" placeholder="${p.laVideo ? 'Chú thích video' : 'Chú thích ảnh'} (không bắt buộc)">
         <button class="btn outline sm" style="flex:none;padding:9px 11px" title="${p.laVideo ? 'Bỏ video này' : 'Bỏ ảnh này'}"
@@ -977,6 +978,51 @@ App.views.albums = {
     zone.querySelectorAll('.al-cap').forEach(inp => {
       inp.oninput = () => { this._pending[Number(inp.dataset.i)].caption = inp.value; };
     });
+    zone.querySelectorAll('.al-o-xem').forEach(o => this.ganOXemTruoc(o, this._pending[Number(o.dataset.i)]));
+  },
+
+  // Ô XEM TRƯỚC CỦA MỘT VIDEO TRONG FORM (Đ262a, phiếu thử 27/11 A19).
+  //
+  // iPhone không vẽ khung đầu của `<video preload="metadata">` — ô trống, cô
+  // tưởng video chưa lên. Video máy chủ đã nén thì có sẵn ẢNH BÌA máy chủ dựng
+  // (đúng chiều, không phụ thuộc trình duyệt): dùng nó. Không có (đường cũ,
+  // hay ảnh bìa hỏng) thì quay về khung đầu của tệp trong máy, nhưng bảo trình
+  // duyệt tải hẳn (`auto`) và tua tới 0,1 giây sau khi đọc xong kích thước.
+  // Ô đứng theo đúng tỉ lệ của video — video dọc là ô dọc, không ép vuông.
+  oXemTruocVideo(p, i) {
+    const bia = p.videoDaNen && !p.biaHong ? `/api/albums/video/${encodeURIComponent(p.videoDaNen)}/bia` : '';
+    const coTiLe = p.tiLe ? `height:auto;aspect-ratio:${p.tiLe};max-height:100px` : 'height:56px';
+    const ben = bia
+      ? `<img class="al-xem-truoc-bia" src="${UI.esc(bia)}" alt="" style="width:100%;height:100%;object-fit:contain">`
+      : p.xemTruoc
+        ? `<video class="al-xem-truoc" src="${UI.esc(p.xemTruoc)}#t=0.1" muted playsinline preload="auto" style="width:100%;height:100%;object-fit:contain"></video>`
+        : '🎬';
+    return `<div class="al-o-xem" data-i="${i}" style="width:56px;${coTiLe};flex:none;border-radius:10px;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;overflow:hidden;position:relative">${
+      ben}${bia || p.xemTruoc ? '<span aria-hidden="true" style="position:absolute;font-size:16px">▶</span>' : ''}</div>`;
+  },
+
+  ganOXemTruoc(o, p) {
+    if (!o || !p) return;
+    const datTiLe = (w, h) => {
+      if (!w || !h) return;
+      p.tiLe = `${w} / ${h}`;
+      o.style.height = 'auto';
+      o.style.aspectRatio = p.tiLe;
+      o.style.maxHeight = '100px';
+    };
+    const im = o.querySelector('img');
+    if (im) {
+      const xong = () => datTiLe(im.naturalWidth, im.naturalHeight);
+      if (im.complete && im.naturalWidth) xong(); else im.onload = xong;
+      im.onerror = () => { p.biaHong = true; this.renderPreview(); };
+    }
+    const v = o.querySelector('video');
+    if (v) {
+      v.addEventListener('loadedmetadata', () => {
+        datTiLe(v.videoWidth, v.videoHeight);
+        try { if (v.currentTime < 0.05) v.currentTime = Math.min(0.1, (v.duration || 1) / 2); } catch (_) { /* tua không được thì để khung đầu */ }
+      }, { once: true });
+    }
   },
 
   removePending(i) {
@@ -1047,17 +1093,25 @@ App.views.albums = {
       const first = this.chiaLo(photos)[0] || [];
       const cheDo = (document.getElementById('al-che-do') || {}).value || 'cong-khai';
       const album = await API.post('/api/albums', { title, description, cheDo, photos: first, ...(classId ? { classId } : {}) });
+      // Nhóm có gia đình đã rút đồng ý (Đ262a): tấm chưa gắn tên bé chưa hiện
+      // với gia đình nào, và cũng không nhà nào được báo — nói ngay cho cô.
+      let tamAn = album.nhacGanThe ? first.slice() : [];
 
       const rest = photos.slice(first.length);
       if (rest.length) {
         await this.uploadInBatches(
           rest,
-          batch => API.post(`/api/albums/${album.id}/photos`, { photos: batch }),
+          async (batch) => {
+            const r = await API.post(`/api/albums/${album.id}/photos`, { photos: batch });
+            if (r && r.nhacGanThe) tamAn = tamAn.concat(batch);
+            return r;
+          },
           (sent) => this.setSubmitting(`Đang tải ảnh lên… ${first.length + sent}/${photos.length}`),
         );
       }
 
-      UI.toast(`Đã đăng album với ${this.demLoai(photos)}`, 'success');
+      UI.toast(`Đã đăng album với ${this.demLoai(photos)}${tamAn.length
+        ? `. ${this.demLoai(tamAn)} chưa gắn tên bé nên gia đình chưa xem được — cô gắn thẻ trong album nhé` : ''}`, 'success');
       UI.closeModal();
       this._pending = [];
       App.navigate(`#/albums/${album.id}`);

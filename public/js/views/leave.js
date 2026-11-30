@@ -18,6 +18,15 @@ App.views.leave = {
 
   async render(root, params = []) {
     const vai = App.state.user.role;
+    // '#/leave/be/<mã bé>' (Đ262b) là địa chỉ của tin "đã duyệt / không duyệt
+    // đơn": tin đẩy chạm vào chỉ mở địa chỉ, mà màn của gia đình lọc theo bé
+    // đang chọn — nhà hai con phải được đưa tới đơn của đúng bé. Mã không phải
+    // con của tài khoản thì bỏ qua. Bỏ mã khỏi địa chỉ ngay, để bấm sang bé kia
+    // vẫn đổi được.
+    if (vai === 'parent' && params[0] === 'be') {
+      if ((App.state.students || []).some(s => s.id === params[1])) App.state.currentStudentId = params[1];
+      history.replaceState(null, '', '#/leave');
+    }
     // Quản trị trước đây rơi vào màn của phụ huynh — mà quản trị thì không có
     // "con đang chọn", nên màn đó vốn đã không dùng được. Nay văn phòng là
     // người duyệt, nên phải vào đúng màn duyệt.

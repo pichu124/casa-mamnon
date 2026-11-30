@@ -321,7 +321,15 @@ App.views.nhatky = {
     view.addEventListener('change', danhDau);
   },
 
-  async render(root) {
+  async render(root, params = []) {
+    // '#/nhatky/be/<mã bé>' (Đ262b) là địa chỉ của tin nhật ký: màn của gia
+    // đình đọc theo bé đang chọn, nên nhà hai con phải được đưa tới nhật ký
+    // của đúng bé ấy. Mã không phải con của tài khoản thì bỏ qua. Bỏ mã khỏi
+    // địa chỉ ngay, để bấm sang bé kia vẫn đổi được.
+    if (App.state.user.role === 'parent' && params[0] === 'be') {
+      if ((App.state.students || []).some(s => s.id === params[1])) App.state.currentStudentId = params[1];
+      history.replaceState(null, '', '#/nhatky');
+    }
     if (App.state.user.role === 'parent') return this.manGiaDinh(root);
     return this.manCoGiao(root);
   },

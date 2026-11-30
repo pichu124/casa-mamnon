@@ -6,7 +6,7 @@
  *   lưu lại sẽ có nguy cơ người dùng sau nhìn thấy dữ liệu của người dùng trước.
  */
 
-const VERSION = 'v149';
+const VERSION = 'v150';
 // Đổi tên kho đệm theo app 2. Không sợ bỏ lại kho cũ: móc 'activate' bên dưới
 // xóa MỌI kho không phải kho hiện hành, không lọc theo tiền tố tên.
 const SHELL_CACHE = `casa-mamnon-shell-${VERSION}`;
@@ -163,18 +163,47 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const hash = (event.notification.data && event.notification.data.hash) || '#/';
-  const dich = new URL('/' + hash, self.location.origin).href;
-  event.waitUntil((async () => {
-    const cuaSo = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of cuaSo) {
-      if ('focus' in c) {
-        try { if ('navigate' in c) await c.navigate(dich); } catch (_) {}
-        return c.focus();
-      }
-    }
-    return self.clients.openWindow(dich);
-  })());
+  event.waitUntil(moManCuaTin(hash));
 });
+
+// BẤM TIN ĐẨY LÀ VÀO ĐÚNG MÀN NGAY LẦN ĐẦU (Đ262b, kiểm thử thay trường 27/11).
+//
+// Bản cũ `await c.navigate(dich)` rồi mới `c.focus()`, trên cửa sổ đầu tiên
+// tìm thấy (có khi là một thẻ trình duyệt nằm dưới nền, không phải app):
+//
+//   - `navigate()` là một lần điều hướng của trình duyệt: có thể nạp lại cả
+//     trang (bỏ ngang việc đang gõ dở), và sau lần nạp lại ấy `c` trỏ vào
+//     trang CŨ, `focus()` có thể hỏng — app nằm im dưới nền, gia đình tưởng
+//     chạm không ăn.
+//   - Quyền đưa cửa sổ lên chỉ còn hiệu lực một lúc ngắn sau cú chạm; chờ
+//     điều hướng xong mới xin là có khi đã hết hạn.
+//
+// Nay: đưa cửa sổ lên TRƯỚC, rồi nhờ chính trang đang chạy app tự đổi màn
+// (`App.ngheMoManTuTinDay`), không nạp lại. Trang đời cũ chưa biết lời nhờ
+// này thì không trả lời — lùi về `navigate()` như trước. Không có cửa sổ nào
+// (app đã đóng) thì mở cửa sổ mới ở đúng địa chỉ.
+async function moManCuaTin(hash) {
+  const dich = new URL('/' + hash, self.location.origin).href;
+  const cuaSo = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const c = cuaSo.find(x => x.focused) || cuaSo.find(x => x.visibilityState === 'visible') || cuaSo[0];
+  if (!c) return self.clients.openWindow(dich);
+  try { await c.focus(); } catch (_) { /* không đưa lên được thì vẫn đổi màn */ }
+  if (await nhoTrangDoiMan(c, hash)) return c;
+  try { return await c.navigate(dich); } catch (_) { return c; }
+}
+
+// Nhờ trang đổi màn qua một kênh riêng; trang trả lời thì xong. Im lặng quá
+// 1,5 giây (trang đời cũ, trang đang treo) thì coi như không nhờ được.
+function nhoTrangDoiMan(c, hash) {
+  return new Promise((xong) => {
+    let kenh;
+    try { kenh = new MessageChannel(); } catch (_) { xong(false); return; }
+    const het = (ok) => { clearTimeout(hen); try { kenh.port1.close(); } catch (_) {} xong(ok); };
+    const hen = setTimeout(() => het(false), 1500);
+    kenh.port1.onmessage = (e) => het(!!(e.data && e.data.ok));
+    try { c.postMessage({ type: 'mo-man', hash }, [kenh.port2]); } catch (_) { het(false); }
+  });
+}
 
 // Cho phép trang yêu cầu cập nhật ngay khi có phiên bản mới.
 self.addEventListener('message', (event) => {

@@ -334,7 +334,7 @@ module.exports = (app) => {
     db.audit(req.user.id, 'lien-he-khan-them', r.studentId, { deXuatId: r.id, ten: r.ten });
     const be = db.findStudent(r.studentId) || {};
     tbb.gui({
-      studentId: r.studentId, loai: 'lien-he-khan', nguoiTao: req.user.id, hash: '#/student',
+      studentId: r.studentId, loai: 'lien-he-khan', nguoiTao: req.user.id, hash: `#/student/be/${r.studentId}`,
       tieuDe: `Nhà trường đã thêm ${r.ten} vào liên hệ khẩn cấp của bé ${be.name || ''}`.trim(),
     });
     res.json({ ok: true, deXuat: boDeXuat(deXuatCua(r.id)), lienHeKhanCap: lienHe });
@@ -352,7 +352,7 @@ module.exports = (app) => {
     db.audit(req.user.id, 'lien-he-khan-khong-them', r.studentId, { deXuatId: r.id, ten: r.ten, lyDo });
     const be = db.findStudent(r.studentId) || {};
     tbb.gui({
-      studentId: r.studentId, loai: 'lien-he-khan', nguoiTao: req.user.id, hash: '#/student',
+      studentId: r.studentId, loai: 'lien-he-khan', nguoiTao: req.user.id, hash: `#/student/be/${r.studentId}`,
       tieuDe: `Nhà trường chưa thêm ${r.ten} vào liên hệ khẩn cấp của bé ${be.name || ''}`.trim(),
       noiDung: lyDo || 'Gia đình có thể liên hệ văn phòng để biết thêm.',
     });

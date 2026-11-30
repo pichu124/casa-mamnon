@@ -107,7 +107,8 @@ module.exports = (app) => {
       category: 'Khác', createdBy: req.user.id,
       // `#/timetable/lich`, không phải `#/timetable`: từ Đ198 địa chỉ trống mở
       // phần Kế hoạch giáo dục — tin báo LỊCH đổi mà mở ra kế hoạch là sai chỗ.
-      hash: '#/timetable/lich',
+      // Mã nhóm ở cuối (Đ262b): nhà có hai con ở hai nhóm mở đúng lịch nhóm ấy.
+      hash: `#/timetable/lich/${classId}`,
     });
 
     res.json({

@@ -255,7 +255,7 @@ try {
       (ds.data.ban || []).some(b => b.id === BAN && b.ngayCongBo === HOM), ds.data);
     const tin = await tinRiengBe(PH);
     check('gia đình nhận ĐÚNG MỘT tin, nêu tên con và trỏ vào màn báo cáo',
-      tin.length === truoc + 1 && /Báo cáo học tập của .+ đã có/.test(tin[0].title) && tin[0].hash === '#/baocaohoctap', tin[0]);
+      tin.length === truoc + 1 && /Báo cáo học tập của .+ đã có/.test(tin[0].title) && tin[0].hash === `#/baocaohoctap/be/${tin[0].studentId}`, tin[0]); // Đ262b: mã bé trong địa chỉ
     await req('GET', `/api/baocaohoctap/ban/${BAN}`, { cookie: PH });
     await req('GET', '/api/baocaohoctap/cua-be?studentId=s1', { cookie: PH });
     await req('GET', `/api/baocaohoctap/nhom?classId=c1&tuNgay=${KY.tu}&denNgay=${KY.den}&loai=thang`, { cookie: GV });
