@@ -324,14 +324,17 @@ const DAU = [
     r.t7.s3.laNgayHoc && r.t7sau.s3.laNgayHoc === false, [r.t7.s3, r.t7sau.s3]);
   check('s4 tích rồi gỡ trong ngày: không thứ Bảy nào là ngày học', !r.t7.s4.laNgayHoc && !r.t7sau.s4.laNgayHoc);
   check('s1 vẫn học thứ Bảy 12/12', r.t7sau.s1.vi === 'thu-bay', r.t7sau.s1);
-  // Luật của thiết kế: dòng đợt chỉ có hiệu lực khi cơ sở HIỆN TẠI của bé
-  // trùng cơ sở của đợt — nên cả thứ Bảy đã qua của đợt cũ cũng thôi tính.
-  check('bé đổi cơ sở: s9 sang cơ sở 2 thì đợt cơ sở 1 hết hiệu lực (05/12 và 12/12)',
-    r.t7.s9.laNgayHoc === false && r.t7sau.s9.laNgayHoc === false, [r.t7.s9, r.t7sau.s9]);
+  // Chủ dự án 30/11: GIỮ LỊCH SỬ khi bé chuyển cơ sở — cơ sở tính theo nhóm bé
+  // học VÀO CHÍNH NGÀY ĐÓ. s9 chuyển sang cơ sở 2 ngày 09/12: thứ Bảy 05/12 (còn
+  // ở cơ sở 1) vẫn là ngày học của đợt cơ sở 1; thứ Bảy 12/12 (đã ở cơ sở 2) thì
+  // đợt cơ sở 1 thôi áp.
+  check('bé đổi cơ sở: s9 GIỮ thứ Bảy 05/12 đã học ở cơ sở 1, thôi đợt cơ sở 1 từ 12/12',
+    r.t7.s9.laNgayHoc === true && r.t7.s9.vi === 'thu-bay' && r.t7sau.s9.laNgayHoc === false,
+    [r.t7.s9, r.t7sau.s9]);
   check('Chủ nhật 20/12 không có gì: không bé nào học',
     Object.values(r.cn).every(o => !o.laNgayHoc && o.vi === null), r.cn);
-  check('Chủ nhật 06/12 học bù cơ sở 1: bé cơ sở 1 "hoc-bu", s9 (nay ở cơ sở 2) không',
-    r.cn06.s1.vi === 'hoc-bu' && r.cn06.s4.vi === 'hoc-bu' && r.cn06.s9.laNgayHoc === false, r.cn06);
+  check('Chủ nhật 06/12 học bù cơ sở 1: bé cơ sở 1 "hoc-bu", kể cả s9 (06/12 còn ở cơ sở 1, chuyển sang cơ sở 2 ngày 09/12)',
+    r.cn06.s1.vi === 'hoc-bu' && r.cn06.s4.vi === 'hoc-bu' && r.cn06.s9.vi === 'hoc-bu', r.cn06);
   check('Chủ nhật 13/12 học bù cả trường: mọi bé "hoc-bu", tên ngày học bù',
     Object.values(r.cn13).every(o => o.vi === 'hoc-bu' && o.ten === 'Học bù cả trường'), r.cn13);
   check('thứ Bảy 19/12 học bù cơ sở 2: s9 (cơ sở 2) "hoc-bu"; s4 (cơ sở 1) không học',
