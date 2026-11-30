@@ -280,6 +280,14 @@ try {
     check('và byte → 403', tuChoi.byte === 403, tuChoi.byte);
     check('cô thấy ảnh đang ẩn kèm lý do nêu tên bé', tuChoi.co?.tepKe?.[0]?.hienVoiGiaDinh === false
       && /Phạm Gia Hân/.test(tuChoi.co.tepKe[0].lyDo || ''), tuChoi.co?.tepKe);
+    check('tệp là ảnh: lý do nói "Ảnh tạm ẩn"', /^Ảnh tạm ẩn với gia đình vì Phạm Gia Hân/.test(tuChoi.co?.tepKe?.[0]?.lyDo || ''),
+      tuChoi.co?.tepKe?.[0]?.lyDo);
+    // Đ263a: tệp là video thì lời báo nói "video", không nói "ảnh".
+    const vTuChoi = await ghiVaKe({ tep: { video: mp4() }, ke: { kemTep: true, beTrongAnh: ['s3'] } });
+    const vLyDo = (await muc(GV, vTuChoi.q.id))?.tepKe?.[0]?.lyDo || '';
+    check('tệp là video: lý do nói "Video tạm ẩn", vẫn nêu tên bé',
+      vTuChoi.cb.status === 200 && /^Video tạm ẩn với gia đình vì Phạm Gia Hân/.test(vLyDo), vLyDo);
+    check('và gia đình vẫn không nhận video (luật đồng ý không đổi)', (await muc(PH, vTuChoi.q.id))?.tepKe?.length === 0);
     const chuaTraLoi = await thu('s6'); // chưa nộp giấy
     check('bé kia CHƯA TRẢ LỜI → vẫn ẩn', chuaTraLoi.ph?.tepKe?.length === 0 && chuaTraLoi.byte === 403, chuaTraLoi.ph?.tepKe);
     const dongY = await thu('s4');
@@ -306,6 +314,13 @@ try {
       cb.status === 200 && tepCuaQs(q.id)[0]?.daXacNhanBe === 0 && (await muc(PH, q.id))?.tepKe?.length === 0, tepCuaQs(q.id));
     check('byte → 403', (await layByte(`/api/hanhtrinh/ke-tep/${tepCuaQs(q.id)[0]?.id}`, PH)).status === 403);
     check('cô thấy lý do: chưa cho biết trong ảnh có ai', co?.tepKe?.[0]?.hienVoiGiaDinh === false && !!co.tepKe[0].lyDo, co?.tepKe);
+    check('tệp là ảnh: lý do nói "trong ảnh"', /cô chưa cho biết trong ảnh có những bé nào/.test(co?.tepKe?.[0]?.lyDo || ''),
+      co?.tepKe?.[0]?.lyDo);
+    const v = await ghiVaKe({ tep: { video: mp4() }, ke: { kemTep: true } });
+    const vLyDo = (await muc(GV, v.q.id))?.tepKe?.[0]?.lyDo || '';
+    check('tệp là video: lý do nói "trong video", không nói "ảnh tạm ẩn"',
+      v.cb.status === 200 && /^Video tạm ẩn với gia đình: cô chưa cho biết trong video có những bé nào/.test(vLyDo)
+        && /chọn các bé trong video để video hiện/.test(vLyDo), vLyDo);
 
     // Nhóm c2 chưa nhà nào từ chối → ảnh chưa xác nhận vẫn hiện (như album).
     const GV2 = (await login('giaovien2', '123456')).cookie;

@@ -31,7 +31,7 @@
 import { chromium } from 'playwright';
 import {
   dungMayChu, thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, batPhanHe,
-  taoBoDem, CHROMIUM, tatBannerMoiCai, MAU, HOM_NAY, ngay,
+  taoBoDem, CHROMIUM, tatBannerMoiCai, MAU, HOM_NAY, ngay, khaiHocBu,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
@@ -39,6 +39,10 @@ const DIR = thuMucTam('diem-danh-tra-be');
 sinhDuLieu(DIR, { phanHe: true });
 batPhanHe(DIR, ['nhatky', 'thuchup']);
 const mkTam = taoQuanTri(DIR, 'Hieu Truong', 'htruong');
+// Từ Đ263 thứ Bảy, Chủ nhật chỉ là ngày học khi trường khai học bù: chạy vào
+// cuối tuần thì khai hôm nay là ngày học bù cả trường, để bảng rà soát có
+// nghĩa như ngày thường (cùng cách với diem-danh-theo-anh, lich-nghi-truong).
+if ([0, 6].includes(new Date(`${HOM_NAY()}T00:00:00Z`).getUTCDay())) khaiHocBu(DIR, HOM_NAY(), '');
 // KHÔNG dùng 4190: nó nằm trong danh sách "cổng cấm" của fetch chuẩn WHATWG
 // (ManageSieve), Node từ chối với "bad port" còn curl thì không — bài đứng chờ
 // máy chủ "không khởi động được" trong khi máy chủ đã lên. Mất một giờ để ra.
@@ -71,6 +75,12 @@ const browser = await chromium.launch({ executablePath: CHROMIUM });
 const ctx = await tatBannerMoiCai(await browser.newContext({
   viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
 }));
+// Máy chủ chạy với đồng hồ thử (CASA_GIO_THU, Đ263) thì trình duyệt phải cùng
+// "bây giờ" ấy: màn Điểm danh chỉ mời chấm cho hôm nay của điện thoại. Lấy giờ
+// từ chính lib/ngay.js để hai bên theo cùng một luật bật/tắt của biến.
+if (process.env.CASA_GIO_THU) {
+  await ctx.clock.setSystemTime(new Date(`${HOM_NAY()}T${ngay.bayGio()}:00+07:00`));
+}
 const page = await ctx.newPage();
 let loiJs = [];
 page.on('pageerror', e => loiJs.push(e.message));

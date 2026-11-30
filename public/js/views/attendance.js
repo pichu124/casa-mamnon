@@ -76,6 +76,7 @@ App.views.attendance = {
     } catch (e) { so = { students: [], loi: e.message }; }
     this._roster = so.students || [];
     this._raSoat = r;
+    this._ngayHocBu = so.ngayHocBu || null;
     const soBe = this._roster.length;
     const soNhom = new Set(this._roster.map(x => x.student.classId).filter(Boolean)).size;
 
@@ -94,8 +95,13 @@ App.views.attendance = {
         ${App.moduleEnabled('leave') ? `<div class="small mt-8">
           <a href="#/leave/lich-nghi" id="att-lich-nghi">${UI.icon('calendar', 14)} Lịch nghỉ của trường</a>
         </div>` : ''}
+        ${App.moduleEnabled('ngayhoc') ? `<div class="small mt-8">
+          <a href="#/ngayhoc" id="att-ngay-hoc">${UI.icon('calendar', 14)} Ngày học bù &amp; học thứ Bảy</a>
+        </div>` : ''}
         ${this.theMocRaSoat(r)}
       </div>
+      ${this.theNgayHoc()}
+      ${this.theKetQuaChot()}
       ${this.theRaSoatVanPhong(r, ds, tenNhom)}
       ${this.theNgayDaKhoa()}
       <div id="att-nv-o"></div>
@@ -260,16 +266,19 @@ App.views.attendance = {
     // bộ danh sách"*. Trước đây ba nhóm trở xuống thì mở sẵn hết. Chỉ còn mở
     // sẵn khi phạm vi có đúng một nhóm — gập một nhóm duy nhất là bắt bấm thừa.
     const moSan = theoNhom.size <= 1;
+    const tach = this.ngayTach();
     return [...theoNhom.values()]
       .sort((a, b) => a.ten.localeCompare(b.ten, 'vi'))
       .map(n => {
-        const daCham = n.ds.filter(r => r.record).length;
+        const { coHoc, khongHoc } = this.chiaNgayHoc(n.ds, tach);
+        const daCham = coHoc.filter(r => r.record).length;
         return `<details class="card" style="padding:0"${moSan ? ' open' : ''}>
-          <summary style="cursor:pointer;padding:12px 14px;font-weight:700;display:flex;gap:8px;align-items:center">
+          <summary style="cursor:pointer;padding:12px 14px;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <span>${UI.esc(n.ten)}</span>
-            <span class="muted small" style="font-weight:500">${daCham}/${n.ds.length} đã điểm danh</span>
+            <span class="muted small" style="font-weight:500">${coHoc.length
+    ? `${daCham}/${coHoc.length} đã điểm danh` : 'Hôm nay không bé nào học'}</span>
           </summary>
-          <div style="padding:0 14px 8px">${n.ds.map(r => this.rosterRow(r)).join('')}</div>
+          <div style="padding:0 14px 8px">${coHoc.map(r => this.rosterRow(r)).join('')}${this.theBeKhongHoc(khongHoc)}</div>
         </details>`;
       }).join('');
   },
@@ -374,6 +383,7 @@ App.views.attendance = {
         ${r.soTruongNghi ? `<div class="muted small mt-8">
           ${UI.esc(String(r.soTruongNghi))} bé nghỉ theo lịch nghỉ của trường — không cần điểm danh.
         </div>` : ''}
+        ${this.dongKhongPhaiNgayHoc(r, '')}
       </div>`;
     }
     // GẬP SẴN (góp ý 20/10, D1): danh sách dài đẩy cả sổ điểm danh xuống
@@ -404,9 +414,21 @@ App.views.attendance = {
         ${r.soTruongNghi ? `<div class="muted small mt-8">
           ${UI.esc(String(r.soTruongNghi))} bé khác nghỉ theo lịch nghỉ của trường — không cần gọi.
         </div>` : ''}
+        ${this.dongKhongPhaiNgayHoc(r, 'khác ')}
         ${this.nutChotVang(ds.length)}
         </details>
       </div>`;
+  },
+
+  // Bé không có ngày học hôm đó (Đ263): thứ Bảy không đăng ký học, cuối tuần
+  // cơ sở không học bù. Máy chủ đã bỏ các bé ấy khỏi danh sách; dòng này chỉ
+  // nói vì sao danh sách ngắn hơn số bé trên màn — chữ xám, không phải lời nào
+  // về bé (QUY TẮC 2).
+  dongKhongPhaiNgayHoc(r, khac) {
+    if (!r || !r.soKhongPhaiNgayHoc) return '';
+    return `<div class="muted small mt-8" id="att-khong-phai-ngay-hoc">
+      ${UI.esc(String(r.soKhongPhaiNgayHoc))} bé ${khac}hôm nay không học — không cần gọi, sổ không ghi gì cho các bé ấy.
+    </div>`;
   },
 
   // Nút chốt sổ vắng — chỉ cho HÔM NAY, và nằm cuối bảng rà soát: gọi xác nhận
@@ -438,6 +460,9 @@ App.views.attendance = {
         Bé có đơn nghỉ được duyệt sẽ được ghi <b>Nghỉ có phép</b>. Bé đã có dòng điểm danh giữ nguyên.
         Chốt xong mà bé tới lớp và được chụp ảnh thì dòng đó đổi lại thành có mặt.
       </p>
+      ${r.soKhongPhaiNgayHoc ? `<p class="muted small" style="line-height:1.6">
+        ${UI.esc(String(r.soKhongPhaiNgayHoc))} bé hôm nay không học — sổ không ghi gì cho các bé ấy.
+      </p>` : ''}
       <button class="btn primary block mt-14" id="att-chot-dong-y">Chốt sổ vắng</button>
       <button class="btn outline block mt-8" onclick="UI.closeModal()">Quay lại</button>
     `, 'Chốt sổ vắng');
@@ -447,6 +472,9 @@ App.views.attendance = {
           { date: this.date, classId: this.nhomId || undefined });
         UI.closeModal();
         UI.toast(`Đã ghi ${kq.soNghiKhongPhep} bé nghỉ không phép và ${kq.soNghiCoPhep} bé nghỉ có phép`, 'success');
+        // Lời giải thích của máy chủ (trường nghỉ, ngày không học) dài hơn
+        // một thông báo nổi kịp đọc — giữ lại thành thẻ trên màn vừa vẽ lại.
+        this._ketQuaChot = kq.lyDo ? { date: kq.date, lyDo: kq.lyDo } : null;
         App.route();
         App.refreshBadges();
       } catch (e) { UI.toast(e.message || 'Chưa chốt được sổ', 'error'); }
@@ -702,6 +730,8 @@ App.views.attendance = {
     this._roster = data.students;
     this._raSoat = raSoat;
     this._truongNghi = data.truongNghi || null;
+    this._ngayHocBu = data.ngayHocBu || null;
+    const { coHoc, khongHoc } = this.chiaNgayHoc(this._roster, this.ngayTach());
     const tenNhom = this.nhomId
       ? (dsNhom.find(n => n.id === this.nhomId) || {}).name || ''
       : UI.noiTenNhom(dsNhom);
@@ -709,6 +739,8 @@ App.views.attendance = {
     // Thẻ từng bé chỉ dựng cho ngày đang chấm được; ngày đã khoá và nhóm chưa
     // có bé vẫn nằm trong một thẻ chung như trước.
     const theRieng = total && !this.ngayDaKhoa();
+    // Ngày có bé không học (Đ263) thì không mời "Cả nhóm có mặt": đường ấy ghi
+    // cho MỌI bé của nhóm, kể cả bé không ai chờ tới — cô chấm từng bé.
 
     root.innerHTML = `
       ${this.theDauDiemDanh({
@@ -725,14 +757,16 @@ App.views.attendance = {
       })}
       ${this.theOSo()}
       ${this.theTruongNghi()}
+      ${this.theNgayHoc()}
       ${this.theNgayDaKhoa()}
+      ${this.theKetQuaChot()}
       ${this.theRaSoat()}
       <div class="${theRieng ? 'dd-ds' : 'card'}">
         ${total
-          ? this._roster.map(r => this.rosterRow(r)).join('')
+          ? coHoc.map(r => this.rosterRow(r)).join('') + this.theBeKhongHoc(khongHoc)
           : UI.emptyState('🎒', 'Nhóm chưa có bé nào')}
       </div>
-      ${theRieng ? `
+      ${theRieng && !khongHoc.length ? `
       <div class="muted small" style="line-height:1.6;margin:0 2px 8px">
         Hôm nào không chụp ảnh được (máy hỏng, mất mạng ở cổng) thì ghi tay một lượt:
       </div>
@@ -792,10 +826,13 @@ App.views.attendance = {
   theOSo() {
     const dem = (dung) => this._roster.filter(dung).length;
     const cua = (...cacTrangThai) => (x) => !!x.record && cacTrangThai.includes(x.record.status);
+    // Bé không học hôm nay mà chưa có dòng thì không phải "chưa điểm danh" —
+    // không ai chờ bé ấy tới (Đ263).
+    const tach = this.ngayTach();
     const o = [
       ['att-so-toi', 'dd-la', dem(cua('present', 'late')), 'Đã tới lớp'],
       ['att-so-phep', 'dd-duong', dem(cua('absent_excused')), 'Nghỉ có phép'],
-      ['att-so-chua', 'dd-xam', dem(x => !x.record), 'Chưa điểm danh'],
+      ['att-so-chua', 'dd-xam', dem(x => !x.record && !(tach && this.khongHoc(x))), 'Chưa điểm danh'],
       ['att-so-kp', 'dd-cam', dem(cua('absent_unexcused')), 'Nghỉ không phép'],
     ].filter(([id, , n]) => id !== 'att-so-kp' || n > 0);
     return `<div class="dd-o-so${o.length > 3 ? ' dd-o-so-4' : ''}" id="att-o-so">${o.map(([id, mau, n, chu]) => `
@@ -838,9 +875,84 @@ App.views.attendance = {
     </div>`;
   },
 
-  laCuoiTuan(ngay) {
-    const thu = UI.parseDate(ngay).getDay();
-    return thu === 0 || thu === 6;
+  // NGÀY HỌC CỦA TỪNG BÉ (Đ263) — máy chủ nói, màn hình nghe theo.
+  //
+  // Trước đây màn này tự suy "thứ Bảy, Chủ nhật là ngày nghỉ" từ đồng hồ của
+  // điện thoại. Nay có ngày học bù và bé đăng ký học thứ Bảy, nên câu hỏi "hôm
+  // nay bé có học không" chỉ máy chủ trả lời được (`student.ngayHoc` của
+  // /api/attendance/class). Máy chủ đời cũ không gửi trường này thì coi như bé
+  // có học — đúng hành vi cũ.
+  khongHoc(r) {
+    return !!(r && r.ngayHoc && r.ngayHoc.laNgayHoc === false);
+  },
+
+  // Ngày "tách đôi": có bé học, có bé không. Chỉ ngày ấy mới gom bé không học
+  // vào mục gập. Không bé nào học (cuối tuần thường, phân hệ tắt) hay mọi bé
+  // đều học (thứ Hai – thứ Sáu) thì danh sách y như trước.
+  ngayTach() {
+    const ds = this._roster || [];
+    return ds.some(r => this.khongHoc(r)) && ds.some(r => !this.khongHoc(r));
+  },
+
+  chiaNgayHoc(ds, tach) {
+    if (!tach) return { coHoc: ds, khongHoc: [] };
+    return { coHoc: ds.filter(r => !this.khongHoc(r)), khongHoc: ds.filter(r => this.khongHoc(r)) };
+  },
+
+  // BÉ KHÁC CỦA NHÓM — gập sẵn, vẫn chấm được (chủ dự án chốt 30/11): bé không
+  // đăng ký mà vẫn tới thì sổ phải ghi đúng sự thật. Chữ trung tính, không
+  // màu cảnh báo: "không học hôm nay" không phải lời nào về bé (QUY TẮC 2).
+  theBeKhongHoc(ds) {
+    if (!ds || !ds.length) return '';
+    const daCham = ds.filter(r => r.record).length;
+    return `<details class="dd-be-khac" data-be-khac style="margin:8px 0">
+      <summary style="cursor:pointer;padding:10px 4px;font-weight:600;color:var(--text-2)">
+        Bé khác của nhóm — hôm nay không học (${UI.esc(String(ds.length))} bé${daCham ? `, ${UI.esc(String(daCham))} đã chấm` : ''})
+      </summary>
+      <div class="muted small" style="line-height:1.6;margin:0 2px 8px">
+        Các bé này không có ngày học hôm nay nên không ai chờ bé tới. Bé nào vẫn tới trường thì chấm như thường.
+      </div>
+      ${ds.map(r => this.rosterRow(r)).join('')}
+    </details>`;
+  },
+
+  // THẺ NGÀY HỌC KHÁC THƯỜNG (Đ263): ngày học bù của trường / cơ sở, và thứ
+  // Bảy có bé đăng ký học thêm. Nói TRƯỚC khi chấm, như thẻ trường nghỉ.
+  theNgayHoc() {
+    const laHomNay = this.date === UI.todayStr();
+    const ra = [];
+    if (this._ngayHocBu) {
+      ra.push(`<div class="card" id="att-hoc-bu" style="border-left:4px solid var(--primary)">
+        <div class="card-title">${UI.icon('calendar', 16)} ${laHomNay ? 'Hôm nay' : 'Ngày này'} học bù: ${UI.esc(this._ngayHocBu.ten)}</div>
+        <div class="muted small" style="line-height:1.7">
+          Đây là ngày học như ngày thường: điểm danh, rà soát và chốt sổ vắng như mọi ngày.
+        </div>
+      </div>`);
+    }
+    const dot = [...new Set((this._roster || [])
+      .filter(r => r.ngayHoc && r.ngayHoc.laNgayHoc && r.ngayHoc.vi === 'thu-bay')
+      .map(r => r.ngayHoc.ten).filter(Boolean))];
+    if (dot.length) {
+      const soHoc = (this._roster || []).filter(r => !this.khongHoc(r)).length;
+      ra.push(`<div class="card" id="att-thu-bay" style="border-left:4px solid var(--primary)">
+        <div class="card-title">${UI.icon('calendar', 16)} Thứ Bảy — học thêm: ${UI.esc(dot.join(', '))}</div>
+        <div class="muted small" style="line-height:1.7">
+          ${UI.esc(String(soHoc))} bé có ngày học ${laHomNay ? 'hôm nay' : 'ngày này'}. Bé khác của nhóm nằm trong
+          mục gập cuối danh sách — tới trường thì vẫn chấm được.
+        </div>
+      </div>`);
+    }
+    return ra.join('');
+  },
+
+  // Kết quả lượt chốt sổ vừa bấm, kèm nguyên lời giải thích của máy chủ.
+  theKetQuaChot() {
+    const k = this._ketQuaChot;
+    if (!k || k.date !== this.date) return '';
+    return `<div class="card" id="att-ket-qua-chot" style="border-left:4px solid var(--line-strong)">
+      <div class="card-title">${UI.icon('check', 16)} Đã chốt sổ vắng</div>
+      <div class="muted small" style="line-height:1.7">${UI.esc(k.lyDo)}</div>
+    </div>`;
   },
 
   theNgayDaKhoa() {
@@ -879,7 +991,7 @@ App.views.attendance = {
   theRaSoat() {
     const r = this._raSoat || {};
     if (!r.quaGio || !(r.danhSach || []).length) return '';
-    if (this.ngayDaKhoa() || this._truongNghi || this.laCuoiTuan(this.date)) return '';
+    if (this.ngayDaKhoa() || this._truongNghi || r.ngayKhongHoc) return '';
     return `
       <details class="dd-can-goi" id="att-co-can-goi">
         <summary>

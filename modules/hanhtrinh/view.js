@@ -804,6 +804,8 @@ App.views.hanhtrinh = {
     // chỉ hỏi ở nhóm có gia đình đã rút đồng ý chia sẻ ảnh (Đ260i, máy chủ khai
     // `canHoiBeTrongAnh`). Nhóm không ai rút: không hỏi, máy chủ coi như chỉ
     // có bé chính. Chưa biết (chưa chọn bé, mạng lỗi) thì vẫn hỏi.
+    // Tệp là video thì mọi câu chữ nói "video" (Đ263a).
+    const tep = q.laVideo ? 'video' : 'ảnh';
     const canHoi = () => !st.tt || st.tt.canHoiBeTrongAnh !== false;
     const daXacNhan = tepCu && tepCu.daXacNhanBe;
     st.beKhac = daXacNhan ? ((tepCu.beTrongAnh || []).some(b => b.id !== q.studentId) ? 'co' : 'chi') : '';
@@ -816,7 +818,7 @@ App.views.hanhtrinh = {
       const ban = dsBe.filter(b => b.classId === lop && b.id !== st.be);
       const ten = tenCua();
       vung.innerHTML = `
-        <div class="muted small mt-8" style="font-weight:700">Trong ảnh có bé khác không?</div>
+        <div class="muted small mt-8" style="font-weight:700">Trong ${tep} có bé khác không?</div>
         <label class="list-row" style="cursor:pointer">
           <input type="radio" name="ht-be-khac" id="ht-chi-be" value="chi" ${st.beKhac === 'chi' ? 'checked' : ''}
             style="width:20px;height:20px;flex:none;margin-right:10px;accent-color:var(--primary)">
@@ -836,8 +838,8 @@ App.views.hanhtrinh = {
                 <div class="row-main"><div class="row-title">${UI.esc(b.hoTen)}</div></div>
               </label>`).join('') : '<div class="muted small">Nhóm của bé chưa có bé nào khác.</div>'}
           </div>` : ''}
-        <div class="hint">Ảnh có bé khác chỉ hiện với gia đình khi <b>mọi bé trong ảnh</b> đều có đồng ý chia sẻ
-          ảnh với gia đình khác. Chưa có đồng ý thì ảnh tạm ẩn, câu chuyện vẫn tới gia đình.</div>`;
+        <div class="hint">${q.laVideo ? 'Video' : 'Ảnh'} có bé khác chỉ hiện với gia đình khi <b>mọi bé trong ${tep}</b> đều có đồng ý chia sẻ
+          ảnh với gia đình khác. Chưa có đồng ý thì ${tep} tạm ẩn, câu chuyện vẫn tới gia đình.</div>`;
       for (const r of vung.querySelectorAll('[name="ht-be-khac"]')) r.onchange = () => { st.beKhac = r.value; veAnh(); };
       for (const c of vung.querySelectorAll('.ht-be-anh')) {
         c.onchange = () => { if (c.checked) st.beChon.add(c.value); else st.beChon.delete(c.value); };
@@ -932,8 +934,8 @@ App.views.hanhtrinh = {
       if (q.coTep) {
         body.kemTep = $('ht-kem-tep').checked;
         if (body.kemTep && canHoi()) {
-          if (!st.beKhac) return UI.toast('Cô cho biết giúp trong ảnh có bé khác không nhé', 'error');
-          if (st.beKhac === 'co' && !st.beChon.size) return UI.toast('Cô chọn tên các bé có trong ảnh nhé', 'error');
+          if (!st.beKhac) return UI.toast(`Cô cho biết giúp trong ${tep} có bé khác không nhé`, 'error');
+          if (st.beKhac === 'co' && !st.beChon.size) return UI.toast(`Cô chọn tên các bé có trong ${tep} nhé`, 'error');
           body.beTrongAnh = st.beKhac === 'co' ? [...st.beChon] : [];
         }
       }

@@ -74,6 +74,9 @@ App.views.leave = {
       ${d.duocSua ? `<button class="btn outline block mb-8" onclick="App.views.leave.openDot('')">
         ${UI.icon('plus', 16)} Thêm đợt nghỉ
       </button>` : ''}
+      ${App.moduleEnabled('ngayhoc') ? `<div class="small mb-8">
+        <a href="#/ngayhoc" id="ln-ngay-hoc">${UI.icon('calendar', 14)} Ngày học bù &amp; học thứ Bảy</a>
+      </div>` : ''}
       ${hien.length ? `<div class="card">
         ${hien.map(x => `
           <div class="list-row${d.duocSua ? ' clickable' : ''}"

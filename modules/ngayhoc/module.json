@@ -1,0 +1,14 @@
+{
+  "key": "ngayhoc",
+  "name": "Ngày học & thứ Bảy",
+  "desc": "Ngày học bù của cả trường hoặc một cơ sở, và các bé đăng ký học thứ Bảy",
+  "hash": "#/ngayhoc",
+  "view": "ngayhoc",
+  "emoji": "📅",
+  "bg": "linear-gradient(135deg,#7a9cc6,#4f78a8)",
+  "api": ["/api/ngayhoc"],
+  "roles": ["admin"],
+  "defaultEnabled": true,
+  "gopVao": { "view": "attendance", "vai": ["admin"] },
+  "version": "0.1.0"
+}

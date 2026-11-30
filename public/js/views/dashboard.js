@@ -268,7 +268,7 @@ App.views.dashboard = {
           🏖️ <b>Trường nghỉ</b>${d.truongNghi.ten ? ` — ${UI.esc(d.truongNghi.ten)}` : ''}. Không cần điểm danh;
           bé nào vẫn tới thì cô ghi như mọi ngày.</div>` : ''}
         ${d.be.length
-          ? `<div class="be-luoi">${d.be.map(b => this.chipBe(b, d.truongNghi)).join('')}</div>${this.chuThich(d.truongNghi)}`
+          ? `<div class="be-luoi">${d.be.map(b => this.chipBe(b, d.truongNghi)).join('')}</div>${this.chuThich(d.truongNghi, d.be.some(b => this.khongHoc(b)))}`
           : '<div class="muted small" style="padding:6px 0">Nhóm chưa có bé nào.</div>'}
         <div class="hn-viec">${this.nutViec(d)}</div>
         <a class="hn-link" href="#/dashboard/nhom/${UI.maAnToan(d.nhom.id)}">
@@ -294,11 +294,19 @@ App.views.dashboard = {
     return 'var(--line-strong)';
   },
 
+  // Hôm nay không phải ngày học của bé (Đ263: thứ Bảy không đăng ký học,
+  // cuối tuần cơ sở không học bù). Máy chủ đời cũ hay phân hệ Ngày học tắt
+  // thì không có trường này — coi như có học, y như trước.
+  khongHoc(b) {
+    return !!(b && b.ngayHoc && b.ngayHoc.laNgayHoc === false);
+  },
+
   chuCua(b, truongNghi) {
     if (b.diemDanh && UI.ATT_STATUS[b.diemDanh]) {
       return UI.ATT_STATUS[b.diemDanh].label + (b.gioVao ? ` · vào ${b.gioVao}` : '');
     }
     if (truongNghi) return 'Trường nghỉ';
+    if (this.khongHoc(b)) return 'Không học hôm nay';
     if (b.nghiCoPhep) return 'Có đơn nghỉ đã duyệt, cô chưa chấm';
     return 'Chưa điểm danh';
   },
@@ -325,6 +333,8 @@ App.views.dashboard = {
         onclick="App.views.dashboard.moBe('${UI.maAnToan(b.id)}')">
         <span class="be-chip-avatar">${UI.avatar(b.avatar, 34)}<i class="be-dot" style="background:${this.mauCua(b)}"></i></span>
         <span class="be-chip-ten">${UI.esc(this.tenGoi(b.name))}</span>
+        ${!b.diemDanh && this.khongHoc(b) ? `<span class="be-chip-khong-hoc"
+          style="font-size:.6rem;line-height:1.1;text-align:center;color:var(--muted)">Không học hôm nay</span>` : ''}
         <span class="be-chip-dau">${this.dauCua(b)}</span>
       </button>`;
   },
@@ -332,7 +342,7 @@ App.views.dashboard = {
   // Ngày trường nghỉ, chấm xám nghĩa là "Trường nghỉ", không phải "Chưa điểm
   // danh" (R2-L8): chữ ấy trước chỉ nằm ở chú thích khi trỏ chuột, mà điện
   // thoại không có chuột.
-  chuThich(truongNghi = null) {
+  chuThich(truongNghi = null, coBeKhongHoc = false) {
     const muc = [
       ['present', UI.ATT_STATUS.present.label],
       ['late', UI.ATT_STATUS.late.label],
@@ -341,7 +351,8 @@ App.views.dashboard = {
     ];
     return `<div class="hn-chu-thich">${muc.map(([k, ten]) =>
       `<span><i style="background:${this.trangThai(k).color}"></i>${UI.esc(ten)}</span>`).join('')}
-      <span><i style="background:var(--line-strong)"></i>${truongNghi ? 'Trường nghỉ' : 'Chưa điểm danh'}</span>
+      <span><i style="background:var(--line-strong)"></i>${truongNghi ? 'Trường nghỉ'
+    : `Chưa điểm danh${coBeKhongHoc ? ' / không học hôm nay' : ''}`}</span>
       <span>💊 thuốc · ✉️ đơn chờ · 📝 đã ghi nhật ký · 🏠 đã đón về</span>
     </div>`;
   },
@@ -709,7 +720,8 @@ App.views.dashboard = {
       // Phần nào đang tắt thì không hỏi. Mỗi đường một `catch` riêng: thực đơn
       // hỏng không được kéo mất dòng tới lớp, và ngược lại.
       const hoi = (bat, duong) => (bat ? API.get(duong).catch(() => null) : Promise.resolve(null));
-      const [so, kho, thucDon, lich, nk] = await Promise.all([
+      const cuoiTuan = [0, 6].includes(UI.parseDate(ngay).getDay());
+      const [so, kho, thucDon, lich, nk, ngayHoc] = await Promise.all([
         hoi(coDiemDanh, `/api/attendance?${cuaBe}`),
         hoi(coDiemDanh, `/api/attendance/anh?${cuaBe}`),
         hoi(App.moduleEnabled('menu'), `/api/menu?week=0${coSo ? `&campusId=${encodeURIComponent(coSo)}` : ''}`),
@@ -718,6 +730,12 @@ App.views.dashboard = {
         // mục 9), và chỉ của chính con mình (db.canAccessStudent). Bé lớn không
         // có nhật ký thì câu trả lời rỗng, thẻ không có dòng này.
         hoi(App.moduleEnabled('nhatky'), `/api/nhatky?studentId=${encodeURIComponent(be.id)}&ngay=${ngay}`),
+        // Cuối tuần bé có học không (Đ263: đợt học thứ Bảy, ngày học bù). Chỉ
+        // hỏi vào cuối tuần — ngày thường bé nào cũng học. Ô Ngày học không
+        // nằm trong danh sách phân hệ của gia đình, nên hỏi thẳng: phân hệ tắt
+        // thì máy chủ trả 404, lỗi thì null — cả hai về luật cũ.
+        hoi(coDiemDanh && cuoiTuan,
+          `/api/ngayhoc/cua-be?studentId=${encodeURIComponent(be.id)}&tu=${ngay}&den=${ngay}`),
       ]);
       // Gia đình đã đổi con hoặc sang màn khác trong lúc chờ: câu trả lời này
       // là của bé kia, không được vẽ vào thẻ đang hiện.
@@ -725,7 +743,7 @@ App.views.dashboard = {
       // Phần Điểm danh đang bật mà không đọc được sổ thì KHÔNG đoán: viết "cô
       // chưa điểm danh" lúc ấy là nói một điều app không biết. Gỡ thẻ.
       const dong = (coDiemDanh && !Array.isArray(so)) ? []
-        : this.dongHomNay(be, ngay, { so: so || [], kho, thucDon, lich, nk, coSo, coDiemDanh });
+        : this.dongHomNay(be, ngay, { so: so || [], kho, thucDon, lich, nk, coSo, coDiemDanh, ngayHoc });
       if (!dong.length) { goThe(); return; }
       document.querySelector('#ph-hom-nay .ph-the-than').innerHTML = dong.join('');
     } catch (loi) {
@@ -755,11 +773,13 @@ App.views.dashboard = {
     const bua = (((d.thucDon && d.thucDon.menus) || []).find(m => m.date === ngay) || {}).meals || [];
     const mon = bua.filter(b => b && b.type === 'lunch').flatMap(b => b.items || []).map(String).filter(Boolean);
 
-    // Thứ Bảy, Chủ nhật: cả app coi thứ Hai – thứ Sáu là ngày học (đơn xin
-    // nghỉ, lịch nghỉ đều đếm như vậy). Cuối tuần mà viết "cô chưa điểm danh"
-    // là trách cô một việc không ai chờ. Cô có chấm thì dòng vẫn hiện như
-    // thường; không có gì để nói thì thẻ được gỡ.
-    const cuoiTuan = [0, 6].includes(UI.parseDate(ngay).getDay());
+    // Thứ Bảy, Chủ nhật bé không có ngày học thì viết "cô chưa điểm danh" là
+    // trách cô một việc không ai chờ. Cô có chấm thì dòng vẫn hiện như thường;
+    // không có gì để nói thì thẻ được gỡ. Bé đăng ký học thứ Bảy, hay cơ sở
+    // của bé học bù, thì hôm ấy là ngày học như ngày thường (Đ263) — máy chủ
+    // trả lời; không hỏi được thì giữ luật cũ.
+    const khongHocCuoiTuan = [0, 6].includes(UI.parseDate(ngay).getDay())
+      && !((d.ngayHoc && d.ngayHoc.ngay) || []).some(x => x.ngay === ngay && x.laNgayHoc);
 
     const ra = [];
     if (dot) {
@@ -779,7 +799,7 @@ App.views.dashboard = {
       // Ghi chú của một dòng nghỉ (kể cả dòng app tự ghi theo đơn đã duyệt)
       // đứng ngay dưới nhãn, không đội tên "cô nhắn".
       ra.push(this.dongThe({ loai: 'be-nghi', kieu: 'xam', bieuTuong: 'calendar', ten: nhan, phu: r.note || '' }));
-    } else if (d.coDiemDanh && !dot && !cuoiTuan) {
+    } else if (d.coDiemDanh && !dot && !khongHocCuoiTuan) {
       ra.push(this.dongThe({ loai: 'chua', kieu: 'ngo', bieuTuong: 'attendance', ten: 'Cô chưa điểm danh hôm nay' }));
     }
     // Ngày trường nghỉ thì bếp không nấu: món còn nằm trong thực đơn tuần

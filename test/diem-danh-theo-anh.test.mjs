@@ -21,7 +21,7 @@
 //      không thấy bé cơ sở khác. Mục [4].
 //   4. MÀN HÌNH không còn phơi bốn nút tích trên từng dòng; chữ về bé chưa có
 //      dòng nào là chữ xám, không đỏ (QUY TẮC 2). Mục [5].
-import { thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, daDoiMatKhau, dungMayChu, taoBoDem, taoReq, taoLogin, batPhanHe, khoaVaoCoSo, datChucVu, GOC, HOM_NAY, ngay } from './_chung.mjs';
+import { thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, daDoiMatKhau, dungMayChu, taoBoDem, taoReq, taoLogin, batPhanHe, khoaVaoCoSo, datChucVu, GOC, HOM_NAY, ngay, khaiHocBu } from './_chung.mjs';
 import Database from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
@@ -31,6 +31,9 @@ const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('diem-danh-theo-anh');
 sinhDuLieu(DIR);
 batPhanHe(DIR, ['xinphep']);
+// Bài này giả định hôm nay là ngày học. Chạy vào thứ Bảy, Chủ nhật (hoặc với
+// CASA_GIO_THU) thì khai hôm nay là ngày học bù cả trường (Đ263).
+if ([0, 6].includes(new Date(`${HOM_NAY()}T00:00:00Z`).getUTCDay())) khaiHocBu(DIR, HOM_NAY(), '');
 const mkQt = taoQuanTri(DIR, 'Hiệu Trưởng', 'dta_qt');
 const mkVp = taoQuanTri(DIR, 'Văn phòng cơ sở 1', 'dta_vp');
 khoaVaoCoSo(DIR, 'dta_vp', 'cs1');
@@ -53,7 +56,7 @@ const NGAY = HOM_NAY();
   conn.close();
 }
 
-const { BASE, dung } = await dungMayChu({ port: 4613, dir: DIR });
+const { BASE, dung } = await dungMayChu({ port: Number(process.env.TEST_PORT || 4613), dir: DIR });
 const req = taoReq(BASE);
 const login = taoLogin(req);
 

@@ -19,6 +19,8 @@
 // Con số thì đo bằng HIỆU SỐ (trước / sau khi chấm một bé), không ghi cứng —
 // dữ liệu mẫu có thể đã có dòng điểm danh hôm nay, và bài này không được đỏ
 // theo lịch.
+import path from 'path';
+import Database from 'better-sqlite3';
 import {
   thuMucTam, sinhDuLieu, taoQuanTri, daDoiMatKhau, dungMayChu,
   taoBoDem, taoReq, taoLogin, khoaVaoCoSo, datChucVu, batPhanHe, HOM_NAY, MAU,
@@ -45,6 +47,21 @@ const gv = await login('giaovien', '123456');    // cô t1 — nhóm c1 (Chồi 
 const gv3 = await login('giaovien3', '123456');  // cô t3 — phụ hai nhóm c1 + c2
 const ph = await login('phuhuynh', '123456');
 const homNay = HOM_NAY();
+
+// HÔM NAY PHẢI LÀ NGÀY HỌC (Đ263d). Thứ Bảy, Chủ nhật không học bù thì bé không
+// có ngày học: trang chủ không đếm "chưa điểm danh", bếp không nấu suất nào —
+// bài đứng ở "hôm nay" sẽ đỏ vào mọi cuối tuần. Hôm nay rơi vào cuối tuần thì
+// khai nó là ngày HỌC BÙ CẢ TRƯỜNG: ngày học đầy đủ, đúng bối cảnh bài giả định.
+{
+  const t = new Date(`${HOM_NAY()}T00:00:00Z`).getUTCDay();
+  if (t === 0 || t === 6) {
+    const conn = new Database(path.join(DIR, 'school.db'));
+    const luc = new Date().toISOString();
+    conn.prepare(`INSERT OR IGNORE INTO ngayhoc_bu (id, ngay, campusId, ten, ghiChu, nguoiTao, taoLuc, capNhatLuc)
+      VALUES (?, ?, '', 'Học bù (bài thử)', '', NULL, ?, ?)`).run(`hb_thu_${HOM_NAY()}`, HOM_NAY(), luc, luc);
+    conn.close();
+  }
+}
 
 const homNayCua = (cookie, classId) =>
   req('GET', `/api/dashboard/hom-nay${classId ? `?classId=${classId}` : ''}`, { cookie });

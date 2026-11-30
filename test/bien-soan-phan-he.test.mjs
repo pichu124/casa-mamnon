@@ -68,6 +68,7 @@ const PHU = [
     vi_sao_khong_ghi: 'Chỉ ĐỌC dữ liệu của phần khác ra tệp Excel, không có đường ghi nào; '
       + 'đường tải tệp có bài riêng test/xuat-bao-cao.test.mjs.',
   },
+  { ma: 'ngayhoc', ten: 'Ngày học & thứ Bảy', ai: 'văn phòng / ban giám hiệu' },
 ];
 
 // ===========================================================================
@@ -784,6 +785,63 @@ console.log('\n[8c] Nhân sự & chấm công — Nhân sự ghi hồ sơ và ch
   check('cô KHÔNG có danh sách người của trường', await page.locator('[data-mo]').count() === 0);
   check('cô KHÔNG có nút chấm công nào', await page.locator('#ns-ca-truong').count() === 0);
   check('và KHÔNG có ô nhập nào để sửa hồ sơ', await page.locator('#ns-cccd').count() === 0);
+}
+
+// ===========================================================================
+console.log('\n[8d] Ngày học & thứ Bảy — ban giám hiệu khai một ngày học bù, tạo đợt thứ Bảy và tích bé');
+{
+  // Bài chạy theo đồng hồ thật, và máy chủ không nhận khai lịch vào ngày đã
+  // qua — nên mọi ngày ở đây tính từ hôm nay (giờ Việt Nam), không ghi cứng.
+  const homNayVN = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+  const cong = (ngayStr, n) => new Date(Date.parse(`${ngayStr}T00:00:00Z`) + n * 86400000)
+    .toISOString().slice(0, 10);
+  let thuBayToi = cong(homNayVN, 1);
+  while (new Date(`${thuBayToi}T00:00:00Z`).getUTCDay() !== 6) thuBayToi = cong(thuBayToi, 1);
+  const ngayBu = cong(thuBayToi, 7);
+
+  await dangNhap('hieutruong', 'quantri2026');
+  await moMan('#/ngayhoc');
+  check('ban giám hiệu thấy nút thêm ngày học bù', await page.locator('#ngh-them-bu').count() === 1);
+  await page.click('#ngh-them-bu');
+  await page.waitForSelector('#ngh-ten', { timeout: 8000 });
+  await page.fill('#ngh-ten', 'Học bù soạn thử');
+  await page.fill('#ngh-ngay', ngayBu);
+  await page.click('#ngh-luu-bu');
+  await page.waitForTimeout(1200);
+
+  await moMan('#/ngayhoc');
+  const dsBu = await chuTrenMan();
+  check('GHI XONG MỞ LẠI MÀN VẪN THẤY NGÀY HỌC BÙ VỪA KHAI',
+    /Học bù soạn thử/.test(dsBu) && dsBu.includes(ngayBu.split('-').reverse().join('/')), dsBu.slice(0, 300));
+
+  await page.click('#ngh-the [data-the="thu-bay"]');
+  await page.waitForSelector('#ngh-them-dot', { timeout: 8000 });
+  await page.click('#ngh-them-dot');
+  await page.waitForSelector('#ngh-dot-ten', { timeout: 8000 });
+  await page.fill('#ngh-dot-ten', 'Ngoại khoá soạn thử');
+  await page.fill('#ngh-dot-tu', homNayVN);
+  await page.fill('#ngh-dot-den', cong(homNayVN, 28));
+  await page.click('#ngh-luu-dot');
+  await page.waitForSelector('#ngh-so-chon', { timeout: 8000 });
+  check('tạo đợt xong mở thẳng màn tích bé', /#\/ngayhoc\/dot\//.test(page.url()), page.url());
+
+  const beDau = await page.locator('input[data-be]').first().getAttribute('data-be');
+  check('màn đợt có bé để tích', !!beDau, beDau);
+  await page.check(`input[data-be="${beDau}"]`);
+  await page.click('#ngh-luu-be');
+  await page.waitForTimeout(1200);
+
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForSelector('#ngh-so-chon', { timeout: 8000 });
+  check('MỞ LẠI ĐỢT VẪN THẤY BÉ VỪA TÍCH',
+    await page.locator(`input[data-be="${beDau}"]`).isChecked()
+      && /Đã chọn 1 bé/.test(await page.locator('#ngh-so-chon').innerText()),
+    await page.locator('#ngh-so-chon').innerText());
+
+  await moMan('#/ngayhoc/thu-bay');
+  const dsDot = await chuTrenMan();
+  check('danh sách đợt hiện đợt vừa tạo với 1 bé',
+    /Ngoại khoá soạn thử/.test(dsDot) && /1 bé/.test(dsDot), dsDot.slice(0, 300));
 }
 
 check('không có lỗi JavaScript trong suốt quá trình', loiJs.length === 0, loiJs.slice(0, 3));

@@ -19,6 +19,7 @@
 const { requireRole } = require('../../lib/auth');
 const ngay = require('../../lib/ngay');
 const nghiHoc = require('../../lib/nghi-hoc');
+const ngayHoc = require('../../lib/ngay-hoc');
 const csv = require('../../lib/csv');
 const xlsx = require('../../lib/xlsx');
 
@@ -117,10 +118,22 @@ module.exports = (app, { db, modules }) => {
     return u ? `${u.title} ${u.name}` : '';
   }
 
+  // Bé có SUẤT ĂN ở trường ngày đó (Đ263). Thứ Hai – thứ Sáu: cả nhóm, như
+  // trước. Thứ Bảy, Chủ nhật: chỉ khi cơ sở của bé có NGÀY HỌC BÙ — ngày học
+  // đầy đủ, bếp nấu như ngày thường. Thứ Bảy bé học thêm theo đợt thì trường
+  // không nấu (chủ dự án chốt 30/11), nên báo ăn không có suất nào.
+  //
+  // Phân hệ Ngày học tắt thì giữ đúng luật cũ: ngày nào sĩ số cũng là cả nhóm.
+  function coBuaTrongNgay(ds, ngay) {
+    if (ngayHoc.laNgayHocMacDinh(ngay) || !dangBat('ngayhoc')) return ds;
+    const lich = ngayHoc.ngayHocCuaCacBe(ds.map(b => ({ id: b.id, classId: b.classId })), ngay);
+    return ds.filter(b => (lich.get(b.id) || {}).vi === 'hoc-bu');
+  }
+
   // Gom một nhóm cho một ngày. Trả về cả DANH SÁCH TÊN bé nghỉ, không chỉ con
   // số: bếp thì cần số, nhưng người chốt cần nhìn thấy mình đang trừ ai ra.
   function nhomTrongNgay(lop, ngay) {
-    const ds = beCuaNhom(lop.id);
+    const ds = coBuaTrongNgay(beCuaNhom(lop.id), ngay);
     const ids = ds.map(b => b.id);
     const donNghi = nghiCoPhep(ids, ngay);
     const cham = diemDanh(ids, ngay);
@@ -280,6 +293,38 @@ module.exports = (app, { db, modules }) => {
       }
     }
 
+    // CUỐI TUẦN CHỈ NGÀY HỌC BÙ LÀ NGÀY ĂN Ở TRƯỜNG (Đ263, chủ dự án chốt 30/11).
+    //
+    // Phân hệ Ngày học bật thì thứ Bảy, Chủ nhật bếp chỉ nấu cho cơ sở có
+    // NGÀY HỌC BÙ — ngày học đầy đủ, tính như ngày thường. Mọi dòng điểm danh
+    // cuối tuần khác đều có thật trong sổ nhưng không có bữa ăn nào: bé học
+    // thêm theo đợt, bé không đăng ký mà vẫn tới, "Cả nhóm có mặt" ở một nhóm
+    // không ai đăng ký. Những dòng ấy không vào sổ tiền: không phải ngày ăn,
+    // không phải ngày vắng. Cùng luật với báo ăn (`coBuaTrongNgay`) và số ngày
+    // hoàn gợi ý của đơn nghỉ — ba con số cho cùng một ngày phải khớp nhau.
+    //
+    // Phân hệ tắt thì giữ đúng luật cũ: dòng nào cũng tính.
+    const khongAn = new Map();
+    const cuoiTuan = ngayHoc.cacNgay(tu, den).filter(n => !ngayHoc.laNgayHocMacDinh(n));
+    if (ids.length && cuoiTuan.length && dangBat('ngayhoc') && dangBat('diemdanh')) {
+      const lich = ngayHoc.lichNgayHoc(ds.map(b => ({ id: b.id, classId: b.classId })), tu, den);
+      for (const b of ds) {
+        const l = lich.get(b.id) || new Map();
+        khongAn.set(b.id, new Set(cuoiTuan.filter(n => (l.get(n) || {}).vi !== 'hoc-bu')));
+      }
+      const mN = cuoiTuan.map(() => '?').join(',');
+      for (let i = 0; i < ids.length; i += 400) {
+        const lo = ids.slice(i, i + 400);
+        for (const r of db.all('attendance',
+          `SELECT studentId, date, status FROM attendance
+            WHERE studentId IN (${lo.map(() => '?').join(',')}) AND date IN (${mN})`, [...lo, ...cuoiTuan])) {
+          if (!khongAn.get(r.studentId).has(r.date)) continue;
+          const d = dem.get(r.studentId);
+          if (d && d[r.status]) d[r.status] -= 1;
+        }
+      }
+    }
+
     // Đơn nghỉ ĐÃ DUYỆT có hoàn tiền ăn.
     //
     // GẮN VÀO THÁNG CỦA NGÀY BẮT ĐẦU, và nói thẳng ra là như vậy. Văn phòng gõ
@@ -405,6 +450,7 @@ module.exports = (app, { db, modules }) => {
             `SELECT studentId, date FROM attendance
               WHERE studentId IN (${mB}) AND date BETWEEN ? AND ? AND status IN (${mT})`,
             [...lo, som, muon, ...CO_MAT])) {
+            if ((khongAn.get(r.studentId) || new Set()).has(r.date)) continue;
             if (!coMatTrongDon.has(r.studentId)) coMatTrongDon.set(r.studentId, new Set());
             coMatTrongDon.get(r.studentId).add(r.date);
           }
