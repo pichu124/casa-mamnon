@@ -12,7 +12,8 @@
 //       Hình ảnh ghi nhanh.
 //   [3] Hoàn thiện: chọn bé, gắn Cambridge (góc con chỉ hiện ở Montessori),
 //       "Cùng con ở nhà" điền sẵn từ chủ đề tuần, gửi kèm video, bắt buộc
-//       trả lời "Trong ảnh có bé khác không?" → Kể → mục rời danh sách.
+//       trả lời "Trong video có bé khác không?" (tệp là video thì câu hỏi
+//       nói "video" — Đ263a) → Kể → mục rời danh sách.
 //   [4] Gia đình bé thấy video ở tab Cambridge; gia đình bé khác không thấy.
 //   [5] Ảnh có bé chưa đồng ý chia sẻ: màn cô nói lý do bằng chữ trung tính,
 //       gia đình không nhận ảnh. Thu hồi thì mục quay lại Hình ảnh ghi nhanh.
@@ -181,15 +182,30 @@ try {
     await page.waitForTimeout(300);
     check('Cambridge thì không có góc con', await page.locator('#ht-hc-goc').count() === 0);
     check('ô "Gửi kèm ảnh/video cho gia đình" mặc định đã tích', await page.isChecked('#ht-kem-tep'));
-    check('có câu hỏi "Trong ảnh có bé khác không?" kèm lời nhắc đồng ý chia sẻ',
-      /Trong ảnh có bé khác không/.test(await chuCua('#modal-overlay')) && /đồng ý chia sẻ/.test(await chuCua('#modal-overlay')));
-    check('lựa chọn "Chỉ có bé" gọi đúng tên bé', /Chỉ có bé Nguyễn Bảo An/.test(await chuCua('#modal-overlay')));
+    // Chủ dự án duyệt 30/11 (Đ263a): tệp là video thì câu hỏi và lời giải
+    // thích nói "video", không nói "ảnh".
+    const hopVideo = await chuCua('#modal-overlay');
+    check('tệp là video: hỏi "Trong video có bé khác không?" kèm lời nhắc đồng ý chia sẻ',
+      /Trong video có bé khác không\?/.test(hopVideo) && /đồng ý chia sẻ/.test(hopVideo), hopVideo);
+    check('lời giải thích nói về video, không còn câu hỏi về ảnh',
+      /Video có bé khác chỉ hiện với gia đình khi mọi bé trong video/.test(hopVideo)
+        && !/Trong ảnh có bé khác/.test(hopVideo) && !/Ảnh có bé khác/.test(hopVideo), hopVideo);
+    check('lựa chọn "Chỉ có bé" gọi đúng tên bé', /Chỉ có bé Nguyễn Bảo An/.test(hopVideo));
 
     await page.fill('#ht-cc', 'Con hát Hello cùng cả nhóm và vẫy tay chào cô.');
     await page.click('#ht-cong-bo');
     await page.waitForTimeout(900);
-    check('chưa trả lời câu hỏi bé trong ảnh thì CHƯA kể — hộp vẫn mở',
+    check('chưa trả lời câu hỏi bé trong video thì CHƯA kể — hộp vẫn mở',
       await page.locator('#modal-overlay #ht-cong-bo').count() === 1);
+    const baoVideo = (await page.locator('.toast.error').allInnerTexts()).join(' | ');
+    check('lời báo nói "trong video"', /Cô cho biết giúp trong video có bé khác không nhé/.test(baoVideo), baoVideo);
+    await page.check('#ht-co-be-khac');
+    await page.waitForTimeout(300);
+    await page.click('#ht-cong-bo');
+    await page.waitForTimeout(900);
+    const baoChon = (await page.locator('.toast.error').allInnerTexts()).join(' | ');
+    check('chọn "Có bé khác" mà chưa tích ai: lời báo nói "có trong video"',
+      /Cô chọn tên các bé có trong video nhé/.test(baoChon), baoChon);
     check('và máy chủ chưa đổi gì (nháp vẫn là nháp)', (await choKe(GV)).some(m => m.nguon === 'nhap' && m.id === mucVideo?.id));
 
     await page.check('#ht-chi-be');
@@ -247,6 +263,10 @@ try {
     await the.locator('[data-hoan-thien]').click();
     await page.waitForTimeout(1200);
     check('mục đã có bé thì không hỏi lại bé', await page.locator('#ht-hc-be').count() === 0);
+    const hopAnh = await chuCua('#modal-overlay');
+    check('tệp là ảnh: vẫn hỏi "Trong ảnh có bé khác không?", không nói "video"',
+      /Trong ảnh có bé khác không\?/.test(hopAnh) && /Ảnh có bé khác chỉ hiện với gia đình khi mọi bé trong ảnh/.test(hopAnh)
+        && !/video/i.test(hopAnh), hopAnh);
     await page.selectOption('#ht-hc-nhom', 'chu-nhiem');
     await page.waitForTimeout(300);
     await page.selectOption('#ht-hc-goc', 'giac-quan');
