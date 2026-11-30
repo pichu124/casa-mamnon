@@ -164,17 +164,35 @@ function soNgayHocTrongDon(l, tapCoBua) {
   return (tap.get(s.id) || new Set()).size;
 }
 
-// Tập ngày có bữa của mọi bé trong một lô đơn: một lần hỏi lịch cho cả lô,
-// trên khoảng từ ngày đầu sớm nhất tới ngày cuối muộn nhất của các đơn.
+// Tập ngày có bữa của mọi bé trong một lô đơn.
+//
+// Gom đơn thành từng CỤM ngày gần nhau (cách cụm trước quá 31 ngày thì mở cụm
+// mới), mỗi cụm hỏi lịch một lần cho đúng những bé có đơn trong cụm. Một đơn
+// lạc xa — gửi trước nhiều tháng, hay đơn cũ còn chờ — không kéo cả lô thành
+// một khoảng nhiều năm nhân với mọi bé.
+const CACH_CUM = 31 * 86400000;
 function ngayCoBuaCuaLo(ds, beTheoId) {
   const hopLe = ds.filter(l => DATE_RE.test(String(l.fromDate || '')) && DATE_RE.test(String(l.toDate || ''))
     && l.fromDate <= l.toDate && beTheoId.has(l.studentId));
-  if (!hopLe.length) return new Map();
-  const tu = hopLe.reduce((m, l) => (l.fromDate < m ? l.fromDate : m), hopLe[0].fromDate);
-  const den = hopLe.reduce((m, l) => (l.toDate > m ? l.toDate : m), hopLe[0].toDate);
-  const be = [...new Set(hopLe.map(l => l.studentId))].map(id => beTheoId.get(id))
-    .map(s => ({ id: s.id, classId: s.classId }));
-  return ngayHoc.ngayHocTrongKhoang(be, tu, den, NGAY_CO_BUA);
+  const cum = [];
+  for (const l of [...hopLe].sort((a, b) => a.fromDate.localeCompare(b.fromDate))) {
+    const c = cum[cum.length - 1];
+    if (c && Date.parse(`${l.fromDate}T00:00:00Z`) - Date.parse(`${c.den}T00:00:00Z`) <= CACH_CUM) {
+      if (l.toDate > c.den) c.den = l.toDate;
+      c.be.add(l.studentId);
+    } else {
+      cum.push({ tu: l.fromDate, den: l.toDate, be: new Set([l.studentId]) });
+    }
+  }
+  const ra = new Map();
+  for (const c of cum) {
+    const be = [...c.be].map(id => beTheoId.get(id)).map(s => ({ id: s.id, classId: s.classId }));
+    for (const [id, tap] of ngayHoc.ngayHocTrongKhoang(be, c.tu, c.den, NGAY_CO_BUA)) {
+      if (!ra.has(id)) ra.set(id, new Set());
+      for (const n of tap) ra.get(id).add(n);
+    }
+  }
+  return ra;
 }
 
 // ---------------------------------------------------------------------------

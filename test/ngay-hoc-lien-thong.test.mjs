@@ -113,6 +113,9 @@ console.log('\n[A] thứ Ba 01/12/2026 — khai lịch, gửi đơn, soạn th�
   DON.s2 = await gui(c.ph, 's2', '2026-12-04', '2026-12-06');
   DON.s9 = await gui(c.ph7, 's9', '2026-12-05', '2026-12-06');
   check('gia đình gửi được ba đơn', DON.s1 && DON.s2 && DON.s9, DON);
+  // Đơn lạc xa (gửi trước ba tháng) nằm cùng danh sách: lịch được hỏi theo
+  // từng cụm ngày, nên con số của cả hai cụm vẫn phải đúng.
+  DON.xa = await gui(c.ph, 's1', '2027-03-05', '2027-03-08');
 
   const ds = (await req('GET', '/api/leave', { cookie: c.ht })).data || [];
   const don = (id) => ds.find(l => l.id === id) || {};
@@ -128,6 +131,10 @@ console.log('\n[A] thứ Ba 01/12/2026 — khai lịch, gửi đơn, soạn th�
       && goi(DON.s1, '2026-12-06').lyDo === '', goi(DON.s1, '2026-12-06'));
   check('s1: số ngày hoàn tiền ăn gợi ý = 2 (thứ Sáu + Chủ nhật học bù, không tính thứ Bảy học thêm)',
     don(DON.s1).soNgayHocDeXuat === 2, don(DON.s1).soNgayHocDeXuat);
+  check('đơn lạc xa 05–08/03/2027 của s1 (thứ Sáu – thứ Hai, cuối tuần không có gì): gợi ý 2 ngày',
+    don(DON.xa).soNgayHocDeXuat === 2, don(DON.xa).soNgayHocDeXuat);
+  check('s2: số ngày hoàn gợi ý = 2 (thứ Sáu + Chủ nhật học bù cơ sở)', don(DON.s2).soNgayHocDeXuat === 2,
+    don(DON.s2).soNgayHocDeXuat);
   check('s2 (không đăng ký) thứ Bảy 05/12: luật cuối tuần như cũ',
     goi(DON.s2, '2026-12-05').lyDo === 'Thứ Bảy/Chủ Nhật không tính tiền ăn' && goi(DON.s2, '2026-12-05').duocHoan === 'khong',
     goi(DON.s2, '2026-12-05'));
