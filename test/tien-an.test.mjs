@@ -82,6 +82,23 @@ function ngayLui(n) {
 // chắc chắn còn trống — nếu không thì bài test đúng hay sai tuỳ hôm chạy.
 const MAI = new Date(Date.parse(`${HOM_NAY}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
 
+// NGÀY CỦA BÀI NÀY PHẢI LÀ NGÀY HỌC (Đ263d). Thứ Bảy, Chủ nhật không học bù thì
+// bếp không nấu — báo ăn không có suất nào — nên bài đứng ở hôm nay, ngày mai
+// và năm ngày sau sẽ đỏ theo lịch chứ không theo mã. Ngày nào trong số đó rơi
+// vào cuối tuần thì khai nó là ngày HỌC BÙ CẢ TRƯỜNG: ngày học đầy đủ, bếp nấu
+// như ngày thường — đúng bối cảnh các phép kiểm dưới đây vốn giả định.
+{
+  const conn = new Database(path.join(DIR, 'school.db'));
+  for (const n of [0, 1, 5]) {
+    const d = new Date(Date.parse(`${HOM_NAY}T00:00:00Z`) + n * 86400000);
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) continue;
+    const ngay = d.toISOString().slice(0, 10);
+    conn.prepare(`INSERT OR IGNORE INTO ngayhoc_bu (id, ngay, campusId, ten, ghiChu, nguoiTao, taoLuc, capNhatLuc)
+      VALUES (?, ?, '', 'Học bù (bài thử)', '', NULL, ?, ?)`).run(`hb_thu_${ngay}`, ngay, new Date().toISOString(), new Date().toISOString());
+  }
+  conn.close();
+}
+
 // Tải tệp CSV về dưới dạng BYTE, không gọi res.text(): chuẩn giải mã UTF-8 bóc
 // dấu BOM đi, mà BOM đúng là thứ phải canh (Excel trên Windows cần nó).
 async function taiCsv(cookie, query = '') {

@@ -10,6 +10,7 @@
 const db = require('../lib/db');
 const { requireRole } = require('../lib/auth');
 const nghiHoc = require('../lib/nghi-hoc');
+const ngayHoc = require('../lib/ngay-hoc');
 const ngayVN = require('../lib/ngay');
 const modules = require('../lib/modules');
 const henGio = require('../lib/hen-gio');
@@ -142,23 +143,38 @@ function soNgayTrongDon(from, to) {
   return Math.round((b - a) / 86400000) + 1;
 }
 
-// Số ngày ĐI HỌC trong đơn — chỉ là CON SỐ GỢI Ý cho văn phòng bấm một nhát,
-// không phải con số app tự chốt.
+// Số ngày HOÀN TIỀN ĂN gợi ý cho đơn — chỉ là CON SỐ GỢI Ý cho văn phòng bấm
+// một nhát, không phải con số app tự chốt.
 //
-// Nó đếm thứ Hai đến thứ Sáu, khớp với thực đơn của trường (bảng `menus` chỉ
-// có năm ngày mỗi tuần). Nhưng lịch nghỉ lễ, ngày trường có sự kiện, hay tuần
-// trường mở cửa thứ Bảy thì app KHÔNG biết — nên văn phòng sửa lại được, và
-// con số văn phòng gõ mới là con số được lưu.
-function soNgayHocTrongDon(from, to) {
-  const a = Date.parse(`${from}T00:00:00Z`);
-  const b = Date.parse(`${to}T00:00:00Z`);
-  if (Number.isNaN(a) || Number.isNaN(b) || b < a) return 0;
-  let dem = 0;
-  for (let t = a; t <= b; t += 86400000) {
-    const thu = new Date(t).getUTCDay();
-    if (thu >= 1 && thu <= 5) dem += 1;
-  }
-  return dem;
+// Đếm ngày học CÓ BỮA ĂN của chính bé (lib/ngay-hoc.js, Đ263): thứ Hai – thứ
+// Sáu và ngày học bù của cơ sở bé. Thứ Bảy của đợt học thêm theo từng bé không
+// có bữa ăn ở trường, nên không có gì để hoàn (chủ dự án chốt 30/11). Lịch nghỉ
+// lễ hay ngày trường có sự kiện thì app vẫn không trừ ở đây — văn phòng sửa lại
+// được, và con số văn phòng gõ mới là con số được lưu.
+//
+// `tapCoBua` (bản lô của `decorateNhieu`): tập ngày có bữa của bé đã tính sẵn
+// cho cả lô đơn, để danh sách hàng trăm đơn không hỏi lịch từng đơn một.
+const NGAY_CO_BUA = { vi: ['thuong', 'hoc-bu'] };
+function soNgayHocTrongDon(l, tapCoBua) {
+  if (!DATE_RE.test(String(l.fromDate || '')) || !DATE_RE.test(String(l.toDate || ''))) return 0;
+  if (tapCoBua) return [...tapCoBua].filter(n => n >= l.fromDate && n <= l.toDate).length;
+  const s = db.findStudent(l.studentId);
+  if (!s) return ngayHoc.cacNgay(l.fromDate, l.toDate).filter(ngayHoc.laNgayHocMacDinh).length;
+  const tap = ngayHoc.ngayHocTrongKhoang([{ id: s.id, classId: s.classId }], l.fromDate, l.toDate, NGAY_CO_BUA);
+  return (tap.get(s.id) || new Set()).size;
+}
+
+// Tập ngày có bữa của mọi bé trong một lô đơn: một lần hỏi lịch cho cả lô,
+// trên khoảng từ ngày đầu sớm nhất tới ngày cuối muộn nhất của các đơn.
+function ngayCoBuaCuaLo(ds, beTheoId) {
+  const hopLe = ds.filter(l => DATE_RE.test(String(l.fromDate || '')) && DATE_RE.test(String(l.toDate || ''))
+    && l.fromDate <= l.toDate && beTheoId.has(l.studentId));
+  if (!hopLe.length) return new Map();
+  const tu = hopLe.reduce((m, l) => (l.fromDate < m ? l.fromDate : m), hopLe[0].fromDate);
+  const den = hopLe.reduce((m, l) => (l.toDate > m ? l.toDate : m), hopLe[0].toDate);
+  const be = [...new Set(hopLe.map(l => l.studentId))].map(id => beTheoId.get(id))
+    .map(s => ({ id: s.id, classId: s.classId }));
+  return ngayHoc.ngayHocTrongKhoang(be, tu, den, NGAY_CO_BUA);
 }
 
 // ---------------------------------------------------------------------------
@@ -180,6 +196,7 @@ const TOI_DA_LY_DO_NGAY = 200;
 const TU_DONG = 'tu-dong:don-nghi';
 const LY_DO_TRE = 'Gửi đơn sau 7 giờ sáng';
 const LY_DO_CUOI_TUAN = 'Thứ Bảy/Chủ Nhật không tính tiền ăn';
+const LY_DO_THU_BAY = 'Học thứ Bảy — không có bữa ăn ở trường, không hoàn tiền ăn';
 
 function cacNgayTrongDon(from, to) {
   const ra = [];
@@ -188,11 +205,6 @@ function cacNgayTrongDon(from, to) {
   if (Number.isNaN(a) || Number.isNaN(b)) return ra;
   for (let t = a; t <= b; t += 86400000) ra.push(new Date(t).toISOString().slice(0, 10));
   return ra;
-}
-
-function laCuoiTuan(ngay) {
-  const thu = new Date(`${ngay}T00:00:00Z`).getUTCDay();
-  return thu === 0 || thu === 6;
 }
 
 function chuNgay(ngay) {
@@ -213,14 +225,30 @@ function dotNghiTheoNgay(l) {
   return ra;
 }
 
+// Lịch ngày học của bé trong khoảng của đơn: Map<ngay, {vi, ten}> (Đ263).
+function lichCuaDon(l) {
+  const s = db.findStudent(l.studentId);
+  if (!s) {
+    return new Map(cacNgayTrongDon(l.fromDate, l.toDate)
+      .filter(ngayHoc.laNgayHocMacDinh).map(n => [n, { vi: 'thuong', ten: '' }]));
+  }
+  return ngayHoc.lichNgayHoc([{ id: s.id, classId: s.classId }], l.fromDate, l.toDate).get(s.id) || new Map();
+}
+
 // GỢI Ý cho từng ngày — văn phòng sửa được, máy không tự chốt.
 //
-// Thứ tự cố ý: trường nghỉ → cuối tuần → gửi muộn. Ngày trường đóng cửa thì
-// không ai phải xin phép, và tiền ăn ngày đó đã hoàn theo lịch nghỉ — ghi hoàn
-// thêm ở đây là hoàn hai lần. Mốc 7h tính theo giờ Việt Nam của CHÍNH ngày
-// nghỉ: gửi lúc 7h30 sáng 21/10 thì 21/10 muộn, 22/10 thì không.
+// Thứ tự cố ý: trường nghỉ → không phải ngày học của bé → gửi muộn. Ngày
+// trường đóng cửa thì không ai phải xin phép, và tiền ăn ngày đó đã hoàn theo
+// lịch nghỉ — ghi hoàn thêm ở đây là hoàn hai lần. Mốc 7h tính theo giờ Việt
+// Nam của CHÍNH ngày nghỉ: gửi lúc 7h30 sáng 21/10 thì 21/10 muộn, 22/10 thì không.
+//
+// NGÀY HỌC LÀ CỦA TỪNG BÉ (Đ263): thứ Bảy, Chủ nhật bé không học thì như cũ;
+// ngày học bù của cơ sở bé là ngày thường; thứ Bảy bé học thêm theo đợt thì
+// vẫn phải xin phép (luật gửi muộn như ngày thường) nhưng KHÔNG hoàn tiền ăn —
+// hôm đó trường không nấu cho bé.
 function goiYTheoNgay(l) {
   const dot = dotNghiTheoNgay(l);
+  const lich = lichCuaDon(l);
   const guiLuc = Date.parse(l.createdAt);
   return cacNgayTrongDon(l.fromDate, l.toDate).map((ngay) => {
     const k = dot.get(ngay);
@@ -230,9 +258,11 @@ function goiYTheoNgay(l) {
         lyDo: `Trường nghỉ: ${k.ten}${k.hoanTienAn === 'co' ? ' — tiền ăn đã tính theo lịch nghỉ của trường' : ''}`,
       };
     }
-    if (laCuoiTuan(ngay)) return { ngay, coPhep: 'co', duocHoan: 'khong', lyDo: LY_DO_CUOI_TUAN };
+    const hoc = lich.get(ngay);
+    if (!hoc) return { ngay, coPhep: 'co', duocHoan: 'khong', lyDo: LY_DO_CUOI_TUAN };
     const moc7h = Date.parse(`${ngay}T07:00:00Z`) - ngayVN.LECH_PHUT * 60000;
     if (guiLuc > moc7h) return { ngay, coPhep: 'khong', duocHoan: 'khong', lyDo: LY_DO_TRE };
+    if (hoc.vi === 'thu-bay') return { ngay, coPhep: 'co', duocHoan: 'khong', lyDo: LY_DO_THU_BAY };
     return { ngay, coPhep: 'co', duocHoan: 'co', lyDo: '' };
   });
 }
@@ -314,8 +344,9 @@ function ghiChuTheoDong(d) {
 // — nên chạy lại bao nhiêu lần cũng không ghi đôi.
 //
 // KHÔNG BAO GIỜ ĐÈ: sổ đã có dòng cho bé ngày đó (cô chấm, ảnh tới lớp, chốt
-// sổ) thì giữ nguyên và đánh dấu 'da-co' cho văn phòng xem. Cuối tuần và ngày
-// trường nghỉ không sinh dòng: trường đóng cửa, không có gì để điểm danh.
+// sổ) thì giữ nguyên và đánh dấu 'da-co' cho văn phòng xem. Ngày không phải
+// ngày học CỦA BÉ (Đ263: thứ Bảy bé không học thêm, Chủ nhật không học bù) và
+// ngày trường nghỉ không sinh dòng: không có gì để điểm danh.
 function ghiDiemDanhTheoDon(leaveId) {
   if (!modules.dangBat('xinphep') || !modules.dangBat('diemdanh')) return 0;
   const ds = db.all('leave_ngay',
@@ -330,7 +361,8 @@ function ghiDiemDanhTheoDon(leaveId) {
   db.tx(() => {
     for (const d of ds) {
       const s = db.findStudent(d.studentId);
-      if (!s || !s.active || laCuoiTuan(d.ngay)
+      if (!s || !s.active
+        || (!ngayHoc.laNgayHocMacDinh(d.ngay) && !ngayHoc.laNgayHocCuaBe(s.id, d.ngay))
         || nghiHoc.ngayTruongNghi(d.ngay, db.campusOfClass(s.classId) || '')) {
         danhDau(d, 'khong-ghi', '', null);
         continue;
@@ -687,7 +719,7 @@ module.exports = (app) => {
         // Bỏ trống thì lấy con số gợi ý — văn phòng bấm Duyệt một nhát là xong
         // cho trường hợp thường gặp nhất (nghỉ mấy ngày đi học liền nhau).
         ngay = (soNgayHoan === undefined || soNgayHoan === null || soNgayHoan === '')
-          ? soNgayHocTrongDon(rec.fromDate, rec.toDate)
+          ? soNgayHocTrongDon(rec)
           : Number(soNgayHoan);
         if (!Number.isInteger(ngay) || ngay < 1 || ngay > toiDa) {
           return res.status(400).json({
@@ -815,7 +847,7 @@ function decorate(l) {
     // KHÔNG có dòng = chưa duyệt, hoặc duyệt theo một con số (đơn cũ).
     theoNgay: ngay || null,
     soNgayTrongDon: soNgayTrongDon(l.fromDate, l.toDate),
-    soNgayHocDeXuat: soNgayHocTrongDon(l.fromDate, l.toDate),
+    soNgayHocDeXuat: soNgayHocTrongDon(l),
   };
 }
 
@@ -852,6 +884,7 @@ function decorateNhieu(list) {
   const hoan = traTheoId('leave_refund', 'leaveId', ds.map(l => l.id),
     'SELECT * FROM leave_refund WHERE leaveId IN (__IN__)');
   const ngay = theoNgayCuaDon(ds.map(l => l.id));
+  const coBua = ngayCoBuaCuaLo(ds, be);
 
   return ds.map(l => {
     const s = be.get(l.studentId);
@@ -871,7 +904,7 @@ function decorateNhieu(list) {
         : null,
       theoNgay: ngay.get(l.id) || null,
       soNgayTrongDon: soNgayTrongDon(l.fromDate, l.toDate),
-      soNgayHocDeXuat: soNgayHocTrongDon(l.fromDate, l.toDate),
+      soNgayHocDeXuat: soNgayHocTrongDon(l, coBua.get(l.studentId) || (be.has(l.studentId) ? new Set() : null)),
     };
   });
 }
