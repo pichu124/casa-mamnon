@@ -109,7 +109,8 @@ try {
     const tin = (sau.data || []).filter(n => n.laRiengBe && n.loai === 'suc-khoe');
     // Đ260e: lượt SỬA LẠI không báo gia đình lần nữa — một tháng một tin cân đo.
     check('mẹ s1 nhận tin "cô vừa ghi cân đo" — một tin, lượt sửa lại không báo thêm', tin.length === soTinTruoc + 1, `${soTinTruoc} → ${tin.length}`);
-    check('tin trỏ về màn Sức khoẻ', tin[0] && tin[0].hash === '#/health', tin[0] && tin[0].hash);
+    // Đ262b: địa chỉ mang mã bé — nhà hai con chạm tin là vào Sức khoẻ của đúng bé.
+    check('tin trỏ về màn Sức khoẻ của đúng bé', tin[0] && tin[0].hash === '#/health/s1', tin[0] && tin[0].hash);
 
     const mai = new Date(Date.parse(`${NGAY}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
     const tuongLai = await req('POST', '/api/health/can-do-nhom', { cookie: co.cookie, body: { classId: 'c1', date: mai, danhSach: [{ studentId: 's1', height: 99 }] } });
