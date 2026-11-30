@@ -584,10 +584,24 @@ module.exports = (app) => {
       `SELECT * FROM attendance WHERE date = ? AND studentId IN (${students.map(() => '?').join(',')})`,
       [ngay, ...students.map(s => s.id)])) daCo.set(r.studentId, r);
 
+    // NGÀY TÁCH (Đ263): thứ Bảy có đợt học thêm, nhóm có bé học và bé không học
+    // — "cả nhóm" là các bé CÓ HỌC hôm nay, không phải mọi bé trong danh sách.
+    // Bé không học vẫn chấm được từng em (đường /mark, quyết định 30/11). Ngày
+    // không bé nào học (cuối tuần chưa khai gì, phân hệ tắt) giữ hành vi cũ.
+    let boQua = new Set();
+    if (!ngayHoc.laNgayHocMacDinh(ngay)) {
+      const lich = ngayHoc.ngayHocCuaCacBe(students, ngay);
+      const coHoc = students.filter(s => (lich.get(s.id) || {}).laNgayHoc);
+      if (coHoc.length && coHoc.length < students.length) {
+        boQua = new Set(students.filter(s => !(lich.get(s.id) || {}).laNgayHoc).map(s => s.id));
+      }
+    }
+
     let soDaGhi = 0;
     let soGiuNguyen = 0;
     db.tx(() => {
       for (const s of students) {
+        if (boQua.has(s.id)) continue;
         const cu = daCo.get(s.id);
         if (cu && !ghiDe) { soGiuNguyen += 1; continue; }
         const rec = cu || {
@@ -607,7 +621,7 @@ module.exports = (app) => {
       }
     });
 
-    res.json({ ok: true, date: ngay, status: trangThai, soDaGhi, soGiuNguyen });
+    res.json({ ok: true, date: ngay, status: trangThai, soDaGhi, soGiuNguyen, soKhongHoc: boQua.size });
   });
 
   // =========================================================================

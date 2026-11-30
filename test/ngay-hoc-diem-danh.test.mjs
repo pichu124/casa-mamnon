@@ -172,6 +172,16 @@ try {
     check('chốt lần hai không ghi thêm gì, cùng số bé không học',
       lai.status === 200 && lai.data.danhSach.length === 0 && lai.data.soKhongPhaiNgayHoc === TONG - 4, lai.data);
 
+    // "Cả nhóm có mặt" ngày tách: chỉ các bé CÓ HỌC hôm nay (Đ263, rà soát Đ263e).
+    const caNhom = await req('POST', '/api/attendance/mark-all',
+      { cookie: c.co, body: { date: '2026-12-05', classId: 'c1', status: 'present' } });
+    check('"Cả nhóm có mặt" thứ Bảy: bỏ qua ba bé không học (s4, s5, s6), giữ dòng s1, s3',
+      caNhom.status === 200 && caNhom.data.soKhongHoc === 3 && caNhom.data.soDaGhi === 0
+        && caNhom.data.soGiuNguyen === 2, caNhom.data);
+    check('… sổ 05/12 vẫn đúng bốn dòng — s5, s6 không bị ghi có mặt',
+      [...dongCuaNgay('2026-12-05').keys()].sort().join(',') === ['s1', 's3', 's4', BE_CS2].sort().join(','),
+      [...dongCuaNgay('2026-12-05').keys()]);
+
     // Ngày đã qua: thứ Bảy 28/11 (s1, s3 và bé cơ sở 2 đã đăng ký từ đầu đợt).
     const qua = await raSoat(c.bgh, '?date=2026-11-28');
     check('rà soát thứ Bảy đã qua 28/11: chỉ bé đã đăng ký',
