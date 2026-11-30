@@ -229,6 +229,33 @@ export function taoBeRaTruong(dir, classId, soLuong, leftAt, tienTo = 'cu') {
   `, [classId, String(soLuong), leftAt, tienTo]);
 }
 
+// Khai một NGÀY HỌC BÙ (Đ263) cho cả trường (`campusId` rỗng) hoặc một cơ sở.
+//
+// Từ Đ263 chốt sổ vắng và rà soát chỉ áp cho bé CÓ NGÀY HỌC hôm đó. Bài nào
+// dựng trên "hôm nay" mà hôm nay rơi vào thứ Bảy, Chủ nhật — chạy thật vào
+// cuối tuần, hoặc chạy với đồng hồ thử `CASA_GIO_THU` — thì gọi hàm này để
+// hôm nay thành ngày học, đúng bối cảnh bài ấy vốn giả định.
+//
+// Viết thẳng vào bảng, TRƯỚC khi dựng máy chủ, cùng lý do như `datChucVu`:
+// đi qua `/api/ngayhoc/hoc-bu` thì bài nào cũng phải đăng nhập thêm một tài
+// khoản ban giám hiệu chỉ để dựng bối cảnh. Đường API có bài canh riêng
+// (`test/ngay-hoc.test.mjs`). Gọi hai lần cùng ngày, cùng cơ sở thì lần sau
+// không làm gì.
+//
+// Dữ liệu mẫu không kèm phân hệ (`sinhDuLieu(dir)`) chưa có bảng của phân hệ
+// nào — máy chủ dựng chúng lúc khởi động. Nên chạy trước đúng `schema.sql` của
+// phân hệ (toàn `CREATE ... IF NOT EXISTS`), không chép định nghĩa bảng ra đây.
+export function khaiHocBu(dir, ngay, campusId = '') {
+  chayTrenCsdl(dir, `
+    db.exec(require('fs').readFileSync('modules/ngayhoc/schema.sql', 'utf8'));
+    const [ngay, cs] = process.argv.slice(2);
+    const luc = new Date().toISOString();
+    db.prepare(\`INSERT OR IGNORE INTO ngayhoc_bu (id, ngay, campusId, ten, ghiChu, nguoiTao, taoLuc, capNhatLuc)
+                VALUES (?, ?, ?, 'Học bù (bài kiểm thử)', '', NULL, ?, ?)\`)
+      .run('nhb-thu-' + ngay + '-' + (cs || 'ca-truong'), ngay, cs, luc, luc);
+  `, [ngay, campusId]);
+}
+
 // Chạy một đoạn mã ngắn trên cơ sở dữ liệu tạm, ngoài tiến trình bài kiểm thử.
 //
 // Dùng `execFileSync` chứ KHÔNG dựng chuỗi lệnh cho shell: đoạn mã nhiều dòng đi
