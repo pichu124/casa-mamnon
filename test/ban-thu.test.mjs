@@ -78,7 +78,11 @@ console.log('\n[2] ĐỦ CÁC PHÂN HỆ MẦM NON PHẢI BẬT — đọc thẳ
   // 9 → 10 ở Đ152 (thêm phân hệ Nhân sự & chấm công).
   // 10 → 11 ở Đ239c (thêm phân hệ Xuất báo cáo, góp ý 16/10 mục 2).
   // 11 → 10 ở Đ252 (gỡ mã phân hệ Đón trả bé, chủ dự án duyệt 12/11).
-  const SO_CAM_THEM = 10;
+  // 10 → 11 ở Đ263 (thêm phân hệ Ngày học & thứ Bảy, chủ dự án duyệt 30/11).
+  //   Nó `defaultEnabled: true`, nên `scripts/ban-thu.js` bật nó như mọi phân
+  //   hệ mầm non khác mà không cần biết tên — phép kiểm "đều bật" ngay dưới
+  //   là thứ chứng minh điều đó, không phải con số này.
+  const SO_CAM_THEM = 11;
   const camThem = modules.moRong().map(m => m.key);
   check(`kho mã có đúng ${SO_CAM_THEM} phân hệ cắm thêm`, camThem.length === SO_CAM_THEM, camThem);
 
