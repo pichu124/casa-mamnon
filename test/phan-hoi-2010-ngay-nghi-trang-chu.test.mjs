@@ -35,6 +35,21 @@ const NGAY = HOM_NAY();
 }
 
 const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 7211), dir: DIR });
+// HÔM NAY PHẢI LÀ NGÀY HỌC (Đ263d). Thứ Bảy, Chủ nhật không học bù thì bé không
+// có ngày học và trang chủ không đếm "chưa điểm danh" — bài đứng ở "hôm nay" sẽ
+// đỏ vào mọi cuối tuần. Hôm nay rơi vào cuối tuần thì khai nó là ngày HỌC BÙ CẢ
+// TRƯỜNG: ngày học đầy đủ, đúng bối cảnh bài giả định. (Bảng của phân hệ Ngày
+// học có sau khi máy chủ lên lần đầu.)
+{
+  const t = new Date(`${NGAY}T00:00:00Z`).getUTCDay();
+  if (t === 0 || t === 6) {
+    const c = new Database(path.join(DIR, 'school.db'));
+    const luc = new Date().toISOString();
+    c.prepare(`INSERT OR IGNORE INTO ngayhoc_bu (id, ngay, campusId, ten, ghiChu, nguoiTao, taoLuc, capNhatLuc)
+      VALUES (?, ?, '', 'Học bù (bài thử)', '', NULL, ?, ?)`).run(`hb_thu_${NGAY}`, NGAY, luc, luc);
+    c.close();
+  }
+}
 const req = taoReq(sv.BASE);
 const login = taoLogin(req);
 async function vao(u, m) {

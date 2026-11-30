@@ -26,6 +26,7 @@ const { requireRole } = require('../../lib/auth');
 const ngay = require('../../lib/ngay');
 const xlsx = require('../../lib/xlsx');
 const nghiHoc = require('../../lib/nghi-hoc');
+const ngayHoc = require('../../lib/ngay-hoc');
 const ndg = require('../../lib/nhan-danh-gia');
 const nhomCo = require('../../lib/nhom-co');
 
@@ -132,16 +133,6 @@ function ngayThat(s) {
   const t = Date.parse(`${s}T00:00:00Z`);
   return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s;
 }
-// Ngày thứ Hai – thứ Sáu trong [tu, den].
-function ngayThuong(tu, den) {
-  const ra = [];
-  for (let t = Date.parse(`${tu}T00:00:00Z`); t <= Date.parse(`${den}T00:00:00Z`); t += 86400000) {
-    const thu = new Date(t).getUTCDay();
-    if (thu >= 1 && thu <= 5) ra.push(new Date(t).toISOString().slice(0, 10));
-  }
-  return ra;
-}
-
 // Truy vấn theo lô 400 mã — giới hạn số tham số của SQLite.
 function theoLo(ids, hoi) {
   const ra = [];
@@ -535,13 +526,19 @@ module.exports = (app, { db, modules }) => {
   // Tổng hợp mỗi bé một dòng + lưới ngày.
   //
   // "Chưa điểm danh" là việc của SỔ (ngày học mà sổ chưa có dòng nào), không
-  // phải điều gì về đứa trẻ. Chỉ đếm thứ Hai – thứ Sáu, tới hôm nay, kể từ
-  // ngày bé được nhận vào app, trước ngày bé nghỉ / bảo lưu (từ hôm ấy bé đã
-  // rời danh sách điểm danh của cô), và không tính ngày trường nghỉ của cơ sở bé.
-  // Ngày cuối tuần mà sổ có ghi thì vẫn hiện trên lưới và vẫn được đếm.
+  // phải điều gì về đứa trẻ. Chỉ đếm NGÀY HỌC CỦA TỪNG BÉ (lib/ngay-hoc.js,
+  // Đ263: thứ Hai – thứ Sáu, ngày học bù của cơ sở bé, thứ Bảy bé học thêm),
+  // tới hôm nay, kể từ ngày bé được nhận vào app, trước ngày bé nghỉ / bảo lưu
+  // (từ hôm ấy bé đã rời danh sách điểm danh của cô), và không tính ngày trường
+  // nghỉ của cơ sở bé. Ngày cuối tuần mà sổ có ghi thì vẫn hiện trên lưới và
+  // vẫn được đếm. Ô của ngày không phải ngày học của bé ghi "–", không bỏ trống
+  // như chưa điểm danh.
   function bangTrangThaiBe(dsBe, ghi, k, tenNhom, nghiCuaBe) {
     const homNay = ngay.homNay();
-    const ngayDem = k.tu <= homNay ? ngayThuong(k.tu, k.den < homNay ? k.den : homNay) : [];
+    const ngayHocCua = k.tu <= homNay
+      ? ngayHoc.ngayHocTrongKhoang(dsBe.map(b => ({ id: b.id, classId: b.classId })), k.tu, k.den < homNay ? k.den : homNay)
+      : new Map();
+    const ngayDem = [...new Set([...ngayHocCua.values()].flatMap(t => [...t]))];
     const nghiTheoCoSo = new Map();
     const ngayNghi = (b) => {
       const cs = db.campusOfClass(b.classId) || '';
@@ -562,7 +559,8 @@ module.exports = (app, { db, modules }) => {
       const roi = nghiCuaBe.get(b.id) || { tu: '' };
       const tuNgayBe = b.createdAt ? ngay.ngayCua(Date.parse(b.createdAt)) : '';
       const dem = TRANG_THAI_BE.map(([ma]) => [...cua.values()].filter(st => st === ma).length);
-      const chua = ngayDem.filter(ng => !cua.has(ng) && !nghi.has(ng) && (!tuNgayBe || ng >= tuNgayBe)
+      const hoc = ngayHocCua.get(b.id) || new Set();
+      const chua = [...hoc].filter(ng => !cua.has(ng) && !nghi.has(ng) && (!tuNgayBe || ng >= tuNgayBe)
         && (!roi.tu || ng < roi.tu)).length;
       const dau = [b.code || '', b.name, tenNhom.get(b.classId) || ''];
       tongHop.push([...dau, ...dem.map(String), String(chua), roi.chu || '']);
@@ -570,14 +568,16 @@ module.exports = (app, { db, modules }) => {
         const st = cua.get(ng);
         if (st) return (TRANG_THAI_BE.find(x => x[0] === st) || ['', '', st])[2];
         if (roi.tu && ng >= roi.tu) return roi.baoLuu ? 'BL' : 'ĐN';
-        return nghi.has(ng) ? 'TN' : '';
+        if (nghi.has(ng)) return 'TN';
+        return ng <= homNay && !hoc.has(ng) ? '–' : '';
       }), roi.chu || '']);
     }
-    tongHop.push([], ['Ghi chú', `Từ ${dmy(k.tu)} đến ${dmy(k.den)}. "Chưa điểm danh" đếm ngày thứ Hai – thứ Sáu `
+    tongHop.push([], ['Ghi chú', `Từ ${dmy(k.tu)} đến ${dmy(k.den)}. "Chưa điểm danh" đếm ngày học của bé `
+      + '(thứ Hai – thứ Sáu, ngày học bù, thứ Bảy bé đăng ký học) '
       + 'tới hôm nay mà sổ điểm danh chưa có dòng nào cho bé; không tính ngày trường nghỉ, '
       + 'không tính từ ngày bé bảo lưu hoặc nghỉ học (cột Ghi chú).']);
     luoi.push([], ['Ký hiệu', 'C = Có mặt · M = Đến muộn · P = Nghỉ có phép · K = Nghỉ không phép · '
-      + 'TN = Trường nghỉ · BL = Bảo lưu · ĐN = Đã nghỉ học · ô trống = chưa điểm danh']);
+      + 'TN = Trường nghỉ · BL = Bảo lưu · ĐN = Đã nghỉ học · – = không phải ngày học của bé · ô trống = chưa điểm danh']);
     return [
       { ten: 'Tổng hợp', dongTieuDe: true, cot: [12, 28, 16, 10, 10, 12, 14, 14, 22], hang: tongHop },
       { ten: 'Theo ngày', dongTieuDe: true, cot: [12, 28, 16, ...cotNgay.map(() => 6), 22], hang: luoi },
