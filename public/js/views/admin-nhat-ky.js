@@ -199,6 +199,11 @@ Object.assign(App.views.admin, {
       'baocaohoctap-thu-hoi': 'Thu hồi báo cáo đã gửi',
       'baocaohoctap-mo-ban': 'Mở lại một bản báo cáo',
       'baocaohoctap-mo-khoa-o': 'Mở khoá một ô trong báo cáo',
+      'baocaohoctap-tao-mau': 'Tạo mẫu báo cáo học tập',
+      'baocaohoctap-sua-mau': 'Sửa mẫu báo cáo học tập',
+      'baocaohoctap-mau-ban-moi': 'Lưu mẫu báo cáo thành bản mới',
+      'baocaohoctap-mau-excel': 'Tải tệp Excel mẫu báo cáo',
+      'baocaohoctap-nap-excel-mau': 'Nạp mẫu báo cáo từ Excel',
 
       // Cambridge
       'cambridge-tao': 'Tạo bài Cambridge',
