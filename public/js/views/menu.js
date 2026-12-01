@@ -396,22 +396,38 @@ App.views.menu = {
             </div>
           </div>`).join('') || '<div class="muted small">Không có ngày nào có món trong tệp.</div>'}
       </div>
-      ${soDoi ? `<button class="btn primary block mt-14" id="mn-xl-luu">${UI.icon('check', 18)} Lưu ${soDoi} ngày vào thực đơn</button>`
+      ${soDoi ? `<button class="btn primary block mt-14" id="mn-xl-luu">${UI.icon('check', 18)} Lưu ${soDoi} ngày vào thực đơn</button>
+      <button class="btn block mt-8" id="mn-xl-luu-gui">${UI.icon('send', 18)} Lưu và gửi cho phụ huynh</button>
+      <div class="muted small mt-8">“Lưu” chưa báo gia đình. “Lưu và gửi cho phụ huynh” gửi mỗi nhà một tin.</div>`
     : (ds.length ? '<div class="muted small mt-14" id="mn-xl-khong-doi">Tệp giống hệt thực đơn đang có — không có ngày nào cần lưu.</div>' : '')}
     `, 'Xem trước thực đơn từ tệp Excel');
-    const luu = document.getElementById('mn-xl-luu');
-    if (luu) luu.onclick = async () => {
+    // Hai nút như thẻ Thực đơn tuần (chủ dự án 01/12): "Lưu" không báo gia
+    // đình, "Lưu và gửi cho phụ huynh" mới báo.
+    const nut = ['mn-xl-luu', 'mn-xl-luu-gui'].map(id => document.getElementById(id)).filter(Boolean);
+    const luuTep = async (gui) => {
       // Lưu từ tệp vẽ lại cả màn — đang soạn cả tuần dở thì hỏi trước, như mọi
       // đường rời màn soạn khác (vòng rà Đ232).
       if (!this.boSoanNeuDongY()) return;
-      luu.disabled = true;
+      nut.forEach(b => { b.disabled = true; });
       try {
-        const r = await API.post('/api/menu/nap-excel', { ...than, luu: true });
+        const r = await API.post('/api/menu/nap-excel', { ...than, luu: true, ...(gui ? { guiPhuHuynh: true } : {}) });
         UI.closeModal();
-        UI.toast(`Đã lưu thực đơn ${r.daGhi ?? r.daLuu} ngày`, 'success');
+        const luu = `Đã lưu thực đơn ${r.daGhi ?? r.daLuu} ngày`;
+        const tin = gui && r.guiTin ? this.LY_DO_GUI[r.guiTin.lyDo] || '' : '';
+        UI.toast(tin ? `${luu}. ${tin}` : luu, 'success');
         this.load();
-      } catch (err) { luu.disabled = false; UI.toast(err.message, 'error'); }
+      } catch (err) { nut.forEach(b => { b.disabled = false; }); UI.toast(err.message, 'error'); }
     };
+    nut.forEach(b => { b.onclick = () => luuTep(b.id === 'mn-xl-luu-gui'); });
+  },
+
+  // Kết quả gửi tin thực đơn cho gia đình (thẻ Thực đơn tuần và nạp Excel).
+  LY_DO_GUI: {
+    'da-gui': 'Đã gửi tin thực đơn cho gia đình',
+    'khong-doi': 'Gia đình đã nhận đúng thực đơn này rồi, không gửi lại',
+    xa: 'Gia đình chưa mở được tuần này — thứ Sáu trước tuần đó app tự báo',
+    trong: 'Tuần chưa có món nào nên chưa gửi tin',
+    'chua-gui-duoc': 'Chưa gửi được tin cho gia đình (vừa gửi xong, hoặc mạng chập chờn) — đợi một phút rồi thử lại',
   },
 
   // ---- Tệp thực đơn cả tuần (Đ160 — TD-04) ----
@@ -814,13 +830,7 @@ App.views.menu = {
       const luu = kq.daLuu
         ? `Đã lưu thực đơn cho ${kq.daLuu} ngày${giong ? ` — ${giong}` : ''}`
         : (giong ? `Không có gì đổi: ${giong}` : 'Chưa có ngày nào được gõ món, nên chưa lưu gì');
-      const LY_DO = {
-        'da-gui': 'Đã gửi tin thực đơn tuần cho gia đình',
-        'khong-doi': 'Gia đình đã nhận đúng thực đơn này rồi, không gửi lại',
-        xa: 'Gia đình chưa mở được tuần này — thứ Sáu trước tuần đó app tự báo',
-        trong: 'Tuần chưa có món nào nên chưa gửi tin',
-        'chua-gui-duoc': 'Chưa gửi được tin cho gia đình (hôm nay đã gửi đúng tin này, hoặc mạng chập chờn) — thử lại sau',
-      };
+      const LY_DO = { ...this.LY_DO_GUI, 'da-gui': 'Đã gửi tin thực đơn tuần cho gia đình' };
       const tin = gui && kq.guiTin ? LY_DO[kq.guiTin.lyDo] || '' : '';
       const ok = kq.daLuu || giong || (kq.guiTin && kq.guiTin.lyDo === 'da-gui');
       UI.toast(tin ? `${luu}. ${tin}` : luu, ok ? 'success' : 'error');
