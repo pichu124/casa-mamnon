@@ -22,12 +22,14 @@ import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, daDoiMatKhau, dungMayChu,
   taoBoDem, taoReq, taoLogin, datChucVu,
 } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 
 const require_ = createRequire(import.meta.url);
 const Database = require_('better-sqlite3');
 
 const DIR = thuMucTam('anh-be-ra-truong');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 
 // Bối cảnh, dựng TRƯỚC khi máy chủ chạy:
 //   • s1 (con chị p1, nhóm c1) đã rời trường 2 tháng trước — còn trong hạn 12

@@ -34,6 +34,7 @@ import {
   thuMucTam, donThuMucTam, sinhDuLieu, dungMayChu, taoBoDem, taoReq, taoLogin,
   batPhanHe, CHROMIUM, tatBannerMoiCai,
 } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 
@@ -52,6 +53,7 @@ if (!coFf) {
 
 const DIR = thuMucTam('video-doc-gd');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 batPhanHe(DIR, ['album', 'hanhtrinh']);
 fs.mkdirSync(DIR, { recursive: true });
 

@@ -18,10 +18,12 @@ import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
   batPhanHe, khoaVaoCoSo, datChucVu, CHROMIUM, tatBannerMoiCai,
 } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('ph2010-album-ai-cung-dang-gd');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 batPhanHe(DIR, ['album']);
 const mkVP = taoQuanTri(DIR, 'Văn Phòng Cơ Sở 1', 'aag_vp');
 khoaVaoCoSo(DIR, 'aag_vp', 'cs1');

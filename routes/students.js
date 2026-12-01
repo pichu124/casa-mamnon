@@ -435,6 +435,14 @@ module.exports = (app) => {
     if (!Object.keys(nhan).length) {
       return res.status(400).json({ error: 'Không có mục nào để rút lại' });
     }
+    // Đ264e (chủ dự án 01/12): công tắc cấp trường tắt thì mục chia sẻ ảnh
+    // không còn lựa chọn rút — cùng luật với đường của văn phòng.
+    if ('chiaSeGiaDinh' in nhan && !db.choRutChiaSeAnh()) {
+      return res.status(400).json({
+        error: 'Trường đang để mọi gia đình đồng ý chia sẻ ảnh theo giấy nhập học. '
+          + 'Gia đình cần trao đổi thêm về ảnh của con thì liên hệ văn phòng nhà trường nhé.',
+      });
+    }
 
     const ket = db.datDongY(be.id, nhan);
     // Ghi rõ CHÍNH GIA ĐÌNH tự rút, không phải văn phòng sửa hộ — khi có khiếu

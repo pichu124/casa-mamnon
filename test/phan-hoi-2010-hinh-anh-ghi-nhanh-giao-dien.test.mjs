@@ -24,10 +24,12 @@ import {
   batPhanHe, CHROMIUM, tatBannerMoiCai,
   goCoNuocNgoaiMau,
 } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('ph2010-hinh-anh-ghi-nhanh-gd');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 batPhanHe(DIR, ['hanhtrinh', 'thuchup', 'album', 'tkb']);
 // Từ Đ242F dữ liệu mẫu có cô nước ngoài khai vai ở mọi nhóm, nên phần Cambridge
 // thuộc cô ấy. Bài này đi luồng của cô phụ trách ghi cả ba chương trình — đúng

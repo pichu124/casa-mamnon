@@ -889,10 +889,14 @@ Vẫn nhận bé này?`)) {
 
   async suaHocSinh(studentId) {
     const l = this._lopDangXem || {};
-    const [students, d] = await Promise.all([
+    const [students, d, cdAnh] = await Promise.all([
       API.get(`/api/admin/students?classId=${encodeURIComponent(l.classId || '')}&keCaNghi=1`),
       API.get('/api/admin/overview'),
+      // Đ264e: trường có cho gia đình xin rút chia sẻ ảnh không. Đọc hỏng thì
+      // coi như KHÔNG — mục ② chỉ hiện chữ, không gửi đi, phần còn lại vẫn lưu.
+      API.get('/api/admin/chia-se-anh').catch(() => null),
     ]);
+    const choRutAnh = !!(cdAnh && cdAnh.choRutChiaSeAnh);
     const s = students.find(x => x.id === studentId);
     if (!s) return UI.toast('Không tìm thấy bé này', 'error');
     const lop = d.classes || [];
@@ -964,9 +968,11 @@ Vẫn nhận bé này?`)) {
       <div class="field"><label>Đồng ý của gia đình (theo giấy nhập học)</label>
         <div class="muted small" style="line-height:1.6;margin-bottom:8px">
           Giấy nhập học đã gồm ba mục này, nên mọi bé mặc định <b>Đồng ý</b>. Gia đình xin rút mục
-          nào thì chọn "Gia đình xin rút" ở mục đó. Mục <b>chia sẻ ảnh</b> quyết định ảnh của bé
+          nào thì chọn "Gia đình xin rút" ở mục đó. ${choRutAnh
+    ? `Mục <b>chia sẻ ảnh</b> quyết định ảnh của bé
           có hiện với các gia đình khác trong nhóm hay không — <b>lọc thật ở máy chủ</b>,
-          không phải chỉ ẩn trên màn hình.
+          không phải chỉ ẩn trên màn hình.`
+    : 'Riêng mục <b>chia sẻ ảnh</b>: trường đang để mọi gia đình đồng ý chia sẻ ảnh theo giấy nhập học.'}
         </div>
         ${[['dy-hoso', 'hoSoHocTap', '① Trường giữ hồ sơ học tập của con',
           'Gia đình xin rút: dừng hồ sơ học tập của con'],
@@ -975,6 +981,15 @@ Vẫn nhận bé này?`)) {
            ['dy-tt', 'truyenThong', '③ Dùng ảnh cho truyền thông / tuyển sinh',
              'Gia đình xin rút: không dùng ảnh của con cho truyền thông']]
           .map(([id, khoa, nhan, rut]) => {
+            // Đ264e: công tắc tắt thì mục ② không có ô chọn — và vì không có
+            // ô `.ad-dongy` nên lúc lưu không gửi mục này đi, giá trị đang lưu
+            // (kể cả lời rút cũ) giữ nguyên cho ngày trường bật lại.
+            if (khoa === 'chiaSeGiaDinh' && !choRutAnh) {
+              return `<div style="margin-bottom:8px" id="ad-${UI.esc(id)}-chu">
+                <div class="small" style="margin-bottom:4px">${UI.esc(nhan)}</div>
+                <div class="small"><b>Đồng ý theo giấy nhập học</b> — trường đang để mọi gia đình đồng ý chia sẻ ảnh theo giấy nhập học.</div>
+              </div>`;
+            }
             const v = (s.dongY || {})[khoa];
             return `<div style="margin-bottom:8px">
               <div class="small" style="margin-bottom:4px">${UI.esc(nhan)}</div>
@@ -989,9 +1004,10 @@ Vẫn nhận bé này?`)) {
           <input id="ad-dy-nguoiky" value="${UI.esc((s.dongY || {}).nguoiKy || '')}" placeholder="Người ký giấy">
           <input id="ad-dy-ngayky" type="date" value="${UI.esc((s.dongY || {}).ngayKy || '')}">
         </div>
-        <div class="hint">Gia đình rút lại lúc nào cũng được, và có hiệu lực ngay: chọn "Gia đình xin rút"
+        <div class="hint">Gia đình rút lại lúc nào cũng được, và có hiệu lực ngay${choRutAnh
+    ? `: chọn "Gia đình xin rút"
         ở mục chia sẻ ảnh là ảnh có mặt bé thôi hiện với nhà khác, và cô của nhóm sẽ được hỏi
-        "Trong ảnh có bé khác không?" mỗi lần kể kèm ảnh. Riêng mục <b>hồ sơ học tập</b>: gia đình
+        "Trong ảnh có bé khác không?" mỗi lần kể kèm ảnh` : ''}. Riêng mục <b>hồ sơ học tập</b>: gia đình
         xin rút thì trường ngưng ghi quan sát, kế hoạch và báo cáo mới cho bé — phần đã ghi vẫn giữ
         nguyên, và nhật ký ngày vẫn chạy như thường.</div>
       </div>

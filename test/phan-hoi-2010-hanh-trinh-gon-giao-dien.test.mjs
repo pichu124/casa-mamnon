@@ -16,10 +16,12 @@ import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
   batPhanHe, CHROMIUM, tatBannerMoiCai,
 } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('ph2010-hanh-trinh-gon-gd');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 batPhanHe(DIR, ['hanhtrinh', 'album']);
 const mkQT = taoQuanTri(DIR, 'Hiệu Trưởng', 'htg_qt');
 const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 5242), dir: DIR });

@@ -24,11 +24,13 @@ import Database from 'better-sqlite3';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin, batPhanHe,
 } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 const PORT = Number(process.env.TEST_PORT || 5350);
 const DIR = thuMucTam('phan-hoi-1811-dong-y-anh');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 batPhanHe(DIR, ['hanhtrinh']);
 const mkVP = taoQuanTri(DIR, 'Văn phòng', 'dy_vp');
 const CSDL = path.join(DIR, 'school.db');
