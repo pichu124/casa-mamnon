@@ -100,6 +100,9 @@ try {
   check('màn soạn mẫu không tràn ngang', tn.ok, tn);
   for (let i = 0; i < 5; i++) await page.fill(`#tt-mon-${i}-2`, `Cơm mẫu GD T${i + 2}\nCanh bí`);
   await page.click('#td-luu-tuan');
+  // Thẻ mẫu đang mở rộng đã mang [data-the-mau] từ lúc "Thêm" — đợi đúng lời báo "Đã lưu",
+  // không thì đọc trúng lời báo "Đã thêm" còn trên màn (đua nhau trên máy CI chậm).
+  await page.waitForSelector('.toast:has-text("Đã lưu")', { timeout: 8000 }).catch(() => {});
   await page.waitForSelector('[data-the-mau]', { timeout: 8000 });
   check('lưu xong báo đã lưu', /Đã lưu Thực đơn 1/.test(await toastCuoi()), thongBao);
   const the = await page.locator('[data-the-mau]').innerText();
