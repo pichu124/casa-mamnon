@@ -40,6 +40,49 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
 
+### Đ266 — mẫu báo cáo học tập kiểu Google Form, nạp Excel (01/12/2026)
+
+Chủ dự án 01/12: *"Tab mẫu báo cáo: cho phép quản lý cơ sở và hiệu trưởng tải mẫu báo
+cáo bằng Excel lên… sửa lại với giao diện khác dễ dùng hơn… như khi làm Google Form: câu
+trả lời ngắn, đoạn văn dài, hay lựa chọn"*. Quyết định 01/12: (1) lựa chọn do người soạn
+tự đặt, máy chủ chặn chữ chê / xếp loại bé; (2) mẫu **giữ dùng chung cả trường** (chủ dự án
+đổi lại sau khi chọn "riêng từng cơ sở"); (3) sửa câu hỏi của mẫu đã có báo cáo dùng thì
+**lưu thành bản mới**.
+
+- **Bốn loại câu** (`baocaohoctap_dong.kieu`): `ngan` "Trả lời ngắn" (một dòng ≤ 200), `chu`
+  "Trả lời dài", `chon` "Lựa chọn" (2–10 lựa chọn ở bảng mới `baocaohoctap_dong_chon`, câu trả
+  lời ở `baocaohoctap_o.chu`, phải nằm trong danh sách), `muc` "Thang mức độ" (NA…M như cũ).
+  Nhãn "Đoạn văn" hiện là **"Trả lời dài"**: bài `goi-ten` cấm cụm ấy (chữ bậc tiểu học);
+  tệp Excel ghi "Đoạn văn" vẫn nhận. Muốn đúng chữ "Đoạn văn" phải sửa goi-ten — chờ chủ
+  dự án.
+- **Chặn chữ chê / xếp loại** (QUY TẮC 2, 4): so trên chữ đã bỏ dấu (danh sách viết không
+  dấu để mã nguồn không chép chữ bị bộ canh cấm); nhãn xếp loại so nguyên nhãn ("Khá tự
+  tin" vẫn qua). Màn soạn nhắc trước. Lựa chọn hiện màu trung tính (gia đình: nhãn xám).
+  QUY TẮC 5: ô Lựa chọn đã chọn là một nhận định → phải có việc ở lớp / ở nhà.
+- **Bản mới khi mẫu đã dùng:** đổi danh sách câu hỏi (phần, chữ, loại, lựa chọn, thứ tự)
+  của mẫu có ≥ 1 bản báo cáo → mẫu mới, mẫu cũ tắt, liên kết ở `baocaohoctap_mau_thay`;
+  báo cáo đã viết giữ mauId cũ nên câu hỏi và câu trả lời không đổi. Đổi tên / tuổi /
+  bật-tắt / góc kế hoạch thì sửa tại chỗ như cũ.
+- **Excel:** `GET /api/baocaohoctap/mau-excel[?id=]`, `POST /api/baocaohoctap/mau/nap-excel`
+  (xem trước, `luu: true`; hàng lỗi chặn thì không lưu cả tệp; trần 3 MB). Quyền soạn: chốt
+  `chiNguoiSoanMau` (quản trị chưa đặt chức vụ, hiệu trưởng, quản lý cơ sở); văn phòng cơ sở
+  vẫn 403. Nhật ký có nhãn tiếng Việt.
+- **Giao diện:** trình soạn trong thân thẻ (thẻ câu hỏi, ↑ ↓, nhân bản, xoá, "Thêm câu hỏi",
+  "Tuỳ chọn thêm" chứa góc kế hoạch, "Bản cũ" gập). Bài cũ `bien-soan-phan-he` [8b] đổi bước
+  gõ `#bm-dong` thành thao tác trên thẻ câu hỏi (phép kiểm giữ nguyên). Vòng rà đối kháng:
+  không chặn; đã thêm "chưa thực hiện được", "chưa tốt", thang "Giỏi / Khá / Trung bình".
+- Bài mới: `mau-bao-cao-loai-cau` (90), `mau-bao-cao-soan-giao-dien` (49). Hướng dẫn thử thêm
+  dòng 3.44 (221 dòng). `public/sw.js` v154.
+
+**Cổng cuối (01/12):** `CHECK_FULL=1 ./scripts/check.sh` **218 tệp / 12.090 phép, 0 đỏ**;
+`npm run test:giao-dien` **81 tệp / 3.380 phép, 0 đỏ**.
+
+**Còn mở:** (1) chữ "Đoạn văn" (xem trên); (2) bản cũ đã bị thay vẫn bật lại được — cô sẽ
+thấy hai mẫu cùng tên; (3) `POST /ban` kiểm trùng theo mauId: gọi API trực tiếp có thể mở
+bản thứ hai cho cùng bé cùng kỳ bằng bản mẫu mới (giao diện không đi đường này); (4) lỗi
+giải nén tệp Excel hỏng có thể lộ chữ tiếng Anh sau "Không đọc được tệp:" — chung với thực
+đơn, sửa ở `lib/xlsx.js` thì phải vá cả hai kho (docs/LOI-NEN-CHUNG.md).
+
 ### Đ265 — thực đơn: gửi lại trong ngày, nạp Excel có hai nút (01/12/2026)
 
 Chủ dự án 01/12 (sau khi gộp Đ264): *"sửa gửi lại thực đơn, Excel cũng có hai nút"* —
@@ -1855,3 +1898,4 @@ khung bảy tiết 35 phút đều là chữ và khung ĐÚNG.
 | 30/11/2026 | **Đ263 — NGÀY HỌC & THỨ BẢY (phân hệ `ngayhoc`) VÀ CHỮ "VIDEO".** Ngày học bù theo cả trường / cơ sở (có thực đơn, tiền ăn, ngày công) và đợt học thứ Bảy theo từng bé (không tiền ăn); một nguồn sự thật `lib/ngay-hoc.js` (cơ sở theo từng ngày, giữ lịch sử khi chuyển cơ sở); chốt sổ / rà soát / "Cả nhóm có mặt" / đơn nghỉ / tiền ăn / báo ăn / xuất báo cáo / trang chủ / ngày công / thực đơn đọc nguồn đó; màn `#/ngayhoc`; đồng hồ thử `CASA_GIO_THU`; câu "Trong video có bé khác không?". `public/sw.js` v151. Bài mới 6 tệp. **Cổng cuối:** 211 tệp / 11.779 phép, 0 đỏ; giao diện 75 tệp / 3.220 phép, 0 đỏ. Còn mở: khung “Đ263” đầu tệp. | Đ263 |
 | 01/12/2026 | **Đ264 — PHẢN HỒI TRƯỜNG 01/12: NĂM ĐƠN VỊ (Đ264a–e).** Quyết định chủ dự án 01/12: công tắc cho gia đình rút chia sẻ ảnh mặc định tắt; tin toàn trường chỉ ban giám hiệu ghim, cơ sở ghim / thu hồi tin nhóm của mình; thực đơn ba thẻ, "Lưu" không gửi; bữa sữa chiều đã có ở "Bữa ăn theo cơ sở". **a** gửi duyệt kế hoạch của bé ghi người bấm gửi làm người lập (quản lý đặt sẵn kế hoạch chung vẫn duyệt được bản cô gửi), bản quản trị gửi báo người duyệt khác, duyệt / gửi lại báo cô cùng phần, gia đình nhận tin duyệt mở Hành trình đúng bé (`kehoachbe_bao_gia_dinh`). **b** nút ghim chỉ hiện khi máy chủ báo `ghimDuoc`, tin toàn trường nói rõ ai ghim, nhật ký có tên tiếng Việt cho ghim / bỏ ghim. **c** thực đơn ba thẻ (lưới gõ ngay, kho mẫu mở rộng, dự kiến theo tháng `/api/menu/du-kien-thang`), "Lưu và gửi cho phụ huynh" mỗi nhà một tin, không gửi trùng (`menu_tuan_da_gui`). **d** máy chủ nén CRF 18 video vốn nhỏ, nhật ký ghi Mb/s, Album / Ghi nhanh chỉ cách quay rõ nét và nhắc khi đoạn phim chất lượng thấp. **e** công tắc `choRutChiaSeAnh` (`settings` khoá `'chia-se-anh'`, `/api/admin/chia-se-anh`, thẻ "Ảnh chung của nhóm"), lời rút cũ giữ nguyên. Hai bài sửa vì sang tháng 12 (`ngay-hoc-lien-thong`, `moc-ra-soat-tru-hoan`). `public/sw.js` v152. Bài mới 9 tệp. **Cổng cuối:** `CHECK_FULL=1 ./scripts/check.sh` 216 tệp / 11.977 phép, 0 đỏ; `npm run test:giao-dien` 79 tệp / 3.320 phép, 0 đỏ. Còn mở: khung “Đ264” đầu tệp. | Đ264 |
 | 01/12/2026 | **Đ265 — THỰC ĐƠN: GỬI LẠI TRONG NGÀY, NẠP EXCEL HAI NÚT.** Chủ dự án 01/12. `tieuDeGuiLai` (routes/menu.js): món đã đổi mà hôm nay đã có tin cùng tiêu đề thì tin mới ghi "(lúc HH:MM)" — không còn "Chưa gửi được… thử lại sau". Nạp Excel: "Lưu N ngày vào thực đơn" không báo, "Lưu và gửi cho phụ huynh" (`guiPhuHuynh`) gửi theo tuần qua `guiTinTuan`, mỗi nhà một tin, trả `guiTin`. `public/sw.js` v153. Bài mới 2 tệp. **Cổng cuối:** 217 tệp / 12.000 phép; giao diện 80 tệp / 3.331 phép, 0 đỏ. | Đ265 |
+| 01/12/2026 | **Đ266 — MẪU BÁO CÁO HỌC TẬP KIỂU GOOGLE FORM, NẠP EXCEL.** Chủ dự án 01/12. Bốn loại câu (`ngan` Trả lời ngắn, `chu` Trả lời dài, `chon` Lựa chọn — bảng `baocaohoctap_dong_chon`, `muc` Thang mức độ); chặn chữ chê / xếp loại trong lựa chọn (so không dấu); mẫu dùng chung cả trường, hiệu trưởng + quản lý cơ sở soạn (`chiNguoiSoanMau`); sửa câu hỏi của mẫu đã dùng → bản mới (`baocaohoctap_mau_thay`), báo cáo cũ giữ nguyên; `GET /mau-excel`, `POST /mau/nap-excel`. Trình soạn thẻ câu hỏi thay ô `#bm-dong`. `public/sw.js` v154. Bài mới 2 tệp; hướng dẫn thử 3.44. **Cổng cuối:** 218 tệp / 12.090 phép; giao diện 81 tệp / 3.380 phép, 0 đỏ. | Đ266 |
