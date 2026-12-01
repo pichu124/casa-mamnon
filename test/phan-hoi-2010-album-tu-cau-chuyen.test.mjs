@@ -12,6 +12,7 @@ import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
   batPhanHe, khoaVaoCoSo, datChucVu,
 } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 import path from 'path';
 import { createRequire } from 'module';
 
@@ -20,6 +21,7 @@ const Database = createRequire(import.meta.url)('better-sqlite3');
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('ph2010-album-tu-cau-chuyen');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 batPhanHe(DIR, ['hanhtrinh', 'album']);
 const mkHT = taoQuanTri(DIR, 'Hiệu Trưởng', 'tc_ht');
 datChucVu(DIR, 'tc_ht', 'hieu-truong');

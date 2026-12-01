@@ -24,10 +24,12 @@ import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu,
   taoBoDem, taoReq, taoLogin, GOC,
 } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('album-pham-vi');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 const mkQT = taoQuanTri(DIR, 'Hiệu Trưởng H', 'h_qt');
 
 const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 4801), dir: DIR });

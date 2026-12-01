@@ -291,6 +291,21 @@ export function goCoNuocNgoaiMau(dir, cacNhom = ['c1', 'c2', 'c3', 'c4']) {
   `, cacNhom);
 }
 
+// BẬT CÔNG TẮC "CHO GIA ĐÌNH XIN RÚT CHIA SẺ ẢNH" (Đ264e).
+//
+// Chủ dự án 01/12 bỏ tuỳ chọn rút ② — công tắc cấp trường mặc định TẮT, và khi
+// tắt thì luật ảnh nhóm coi mọi bé là đồng ý. Luật rút đồng ý cũ vẫn còn
+// nguyên phía sau công tắc, nên các bài canh luật ấy BẬT công tắc ở đầu bài
+// rồi canh y như trước: không nới một phép kiểm nào.
+//
+// Viết thẳng vào bảng, TRƯỚC khi dựng máy chủ — cùng khoá với `db.choRutChiaSeAnh`.
+export function batChoRutChiaSeAnh(dir) {
+  chayTrenCsdl(dir, `
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('chia-se-anh', ?)")
+      .run(JSON.stringify({ choRutChiaSeAnh: true }));
+  `);
+}
+
 // MÃ NGUỒN MÀN QUẢN TRỊ, GỘP ĐỦ MỌI TỆP.
 //
 // 02/11 (chủ dự án duyệt): màn Quản trị tách nhiều tệp — `admin.js` là lõi,

@@ -32,11 +32,13 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { thuMucTam, donThuMucTam, sinhDuLieu, taoBoDem, GOC } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 
 const require2 = createRequire(import.meta.url);
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('album-hieu-nang');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 
 // Bọc `prepare` TRƯỚC khi nạp lib/db.js — nó nhớ câu lệnh đã dựng.
 const Database = require2('better-sqlite3');

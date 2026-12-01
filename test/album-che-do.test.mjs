@@ -15,12 +15,14 @@
 //   3. Ảnh của câu chuyện Hành trình về album: chép sang, gắn thẻ bé, không
 //      chép đôi, chỉ vào album của đúng nhóm bé và do cô phụ trách nhóm.
 import { thuMucTam, sinhDuLieu, dungMayChu, taoBoDem, taoReq, taoLogin, batPhanHe, GOC } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 import fs from 'fs';
 import path from 'path';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('album-che-do');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 batPhanHe(DIR, ['hanhtrinh', 'thuchup', 'thongbao']);
 
 const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 4645), dir: DIR });

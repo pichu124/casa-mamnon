@@ -20,10 +20,12 @@ import { thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, 
 import fs from 'fs';
 import path from 'path';
 import { GOC } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('cambridge');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 batPhanHe(DIR, ['cambridge']);
 const mk1 = taoQuanTri(DIR, 'Hiệu Trưởng', 'hieutruong');
 const mk3 = taoQuanTri(DIR, 'Quản lý CS2', 'quanlycs2');

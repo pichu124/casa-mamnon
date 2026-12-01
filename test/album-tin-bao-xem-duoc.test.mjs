@@ -21,10 +21,12 @@ import { spawnSync } from 'child_process';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, daDoiMatKhau, dungMayChu, taoBoDem, taoReq, taoLogin,
 } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('album-tin-bao-xem-duoc');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 const mkQt = taoQuanTri(DIR, 'Hiệu Trưởng', 'atb_qt');
 daDoiMatKhau(DIR, 'atb_qt');
 const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 7505), dir: DIR });

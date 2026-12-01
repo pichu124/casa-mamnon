@@ -27,6 +27,7 @@ import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import { GOC, thuMucTam, donThuMucTam } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 
 const PORT = Number(process.env.TEST_PORT || 3305);
 const BASE = `http://localhost:${PORT}`;
@@ -44,6 +45,7 @@ for (let i = 0; i < 60; i++) {
   await new Promise(r => setTimeout(r, 250));
   try { if ((await fetch(BASE + '/healthz')).ok) break; } catch {}
 }
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường (máy chủ đọc công tắc mỗi lượt)
 
 async function req(method, path, { body, cookie } = {}) {
   const res = await fetch(BASE + path, {
