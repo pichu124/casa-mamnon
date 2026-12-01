@@ -40,6 +40,28 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
 
+### Đ265 — thực đơn: gửi lại trong ngày, nạp Excel có hai nút (01/12/2026)
+
+Chủ dự án 01/12 (sau khi gộp Đ264): *"sửa gửi lại thực đơn, Excel cũng có hai nút"* —
+đóng mục (1) và (2) "Còn mở" của Đ264.
+
+- **Gửi lại trong cùng ngày.** `guiMoiNhaMotTin` chặn tin cùng tiêu đề, cùng nhóm,
+  trong cùng ngày, nên "Lưu và gửi cho phụ huynh" lần thứ ba trong ngày (món đã đổi)
+  bị báo "Chưa gửi được… thử lại sau". Sửa ở `routes/menu.js` (không đụng
+  `lib/thong-bao.js`): hàm `tieuDeGuiLai` — chỉ gọi khi vân tay tuần đã khác bản gia
+  đình đã nhận — thấy hôm nay đã có tin cùng tiêu đề cho một trong các nhóm thì tin
+  mới ghi thêm "(lúc HH:MM)". Món không đổi vẫn "khong-doi"; bấm hai lần trong cùng
+  một phút vẫn bị chặn như cũ.
+- **Nạp Excel có hai nút.** Hộp xem trước: "Lưu N ngày vào thực đơn" (không báo) và
+  "Lưu và gửi cho phụ huynh" (`guiPhuHuynh: true`, mỗi nhà một tin, ghi nhật ký
+  `menu-gui-tuan`). `POST /api/menu/nap-excel` trả thêm khoá `guiTin` (`da-gui` |
+  `khong-doi` | `xa` | `chua-gui-duoc`). App cũ không gửi cờ thì chỉ lưu; thứ Sáu vẫn
+  tự báo tuần sau. `public/sw.js` v153.
+- Bài mới: `thuc-don-gui-lai` (18 phép; trên mã cũ đỏ 11), `thuc-don-excel-hai-nut-giao-dien`
+  (11 phép). Hướng dẫn thử: sửa 7.2 (bước 8), 7.3, 7.18 và B6; vẫn 220 dòng / 80 việc.
+
+**Cổng cuối (01/12):** ‹số cổng cuối›
+
 ### Đ264 — phản hồi trường 01/12 (01/12/2026)
 
 Năm phiếu trường gửi ngày 01/12 (máy thử v151), năm đơn vị a–e, mỗi đơn vị một
@@ -131,11 +153,8 @@ trong `test/_chung.mjs`), không nới phép nào. **Hai bài sửa vì sang th�
 
 **Cổng cuối (01/12):** `CHECK_FULL=1 ./scripts/check.sh` **216 tệp / 11.977 phép, 0 đỏ**; `npm run test:giao-dien` **79 tệp / 3.320 phép, 0 đỏ**.
 
-**Còn mở:** (1) nạp Excel thực đơn tuần vẫn tự gửi tin (chỉ ngày đổi, tuần gia đình
-mở được) — ngược tinh thần "người soạn chọn"; chờ chủ dự án quyết có thêm "Lưu và
-gửi" trong hộp xem trước không; (2) gửi tin thực đơn lần hai cùng ngày bị chặn trùng
-tiêu đề (`guiMoiNhaMotTin`), màn báo "Chưa gửi được tin… thử lại sau", hôm sau mới
-gửi được; (3) bài `goi-ten` không bắt mã nhật ký chọn bằng toán tử ba ngôi — còn ≥ 9
+**Còn mở:** (1) ~~nạp Excel thực đơn tuần vẫn tự gửi tin~~ — xong ở Đ265; (2) ~~gửi
+tin thực đơn lần hai cùng ngày bị chặn trùng tiêu đề~~ — xong ở Đ265; (3) bài `goi-ten` không bắt mã nhật ký chọn bằng toán tử ba ngôi — còn ≥ 9
 lời gọi (routes/modules.js:46, routes/attendance.js:1501,
 modules/kehoachbe/routes.js:1170, modules/hocphi/routes.js:1021/1071/1111/1140,
 modules/baocaohoctap/routes.js:552), chưa kiểm đã có tên tiếng Việt chưa; (4)
@@ -1829,3 +1848,4 @@ khung bảy tiết 35 phút đều là chữ và khung ĐÚNG.
 | 30/11/2026 | **Đ262 — SỬA THEO KẾT QUẢ THỬ TRÊN ĐIỆN THOẠI THẬT (27/11, 11/13 đạt).** **a** ô xem trước video iPhone dùng ảnh bìa máy chủ (`/api/albums/video/:id/bia`), máy chủ xoay tường minh theo ma trận + `-display_rotation 0` + dòng nhật ký chiều, ô video `contain`, tin album chỉ tới nhà xem được + lời báo cô, tin Hành trình mở đúng bé. **b** chạm tin một lần là vào (màn Thông báo không vẽ đè; service worker focus rồi nhắn trang đổi màn, `App.ngheMoManTuTinDay`), tin về bé mang mã bé (tới lớp mở thẳng ảnh, cân đo, xin nghỉ, nhật ký, báo cáo, liên hệ khẩn, lịch nhóm). `public/sw.js` v150. Bài mới 5 tệp. **Cổng cuối:** 207 tệp / 11.543 phép, 0 đỏ; giao diện 73 tệp / 3.115 phép, 0 đỏ. Còn mở (A19 chưa xác nhận nguyên nhân, lệnh chẩn đoán VPS): khung “Đ262” đầu tệp. | Đ262 |
 | 30/11/2026 | **Đ263 — NGÀY HỌC & THỨ BẢY (phân hệ `ngayhoc`) VÀ CHỮ "VIDEO".** Ngày học bù theo cả trường / cơ sở (có thực đơn, tiền ăn, ngày công) và đợt học thứ Bảy theo từng bé (không tiền ăn); một nguồn sự thật `lib/ngay-hoc.js` (cơ sở theo từng ngày, giữ lịch sử khi chuyển cơ sở); chốt sổ / rà soát / "Cả nhóm có mặt" / đơn nghỉ / tiền ăn / báo ăn / xuất báo cáo / trang chủ / ngày công / thực đơn đọc nguồn đó; màn `#/ngayhoc`; đồng hồ thử `CASA_GIO_THU`; câu "Trong video có bé khác không?". `public/sw.js` v151. Bài mới 6 tệp. **Cổng cuối:** 211 tệp / 11.779 phép, 0 đỏ; giao diện 75 tệp / 3.220 phép, 0 đỏ. Còn mở: khung “Đ263” đầu tệp. | Đ263 |
 | 01/12/2026 | **Đ264 — PHẢN HỒI TRƯỜNG 01/12: NĂM ĐƠN VỊ (Đ264a–e).** Quyết định chủ dự án 01/12: công tắc cho gia đình rút chia sẻ ảnh mặc định tắt; tin toàn trường chỉ ban giám hiệu ghim, cơ sở ghim / thu hồi tin nhóm của mình; thực đơn ba thẻ, "Lưu" không gửi; bữa sữa chiều đã có ở "Bữa ăn theo cơ sở". **a** gửi duyệt kế hoạch của bé ghi người bấm gửi làm người lập (quản lý đặt sẵn kế hoạch chung vẫn duyệt được bản cô gửi), bản quản trị gửi báo người duyệt khác, duyệt / gửi lại báo cô cùng phần, gia đình nhận tin duyệt mở Hành trình đúng bé (`kehoachbe_bao_gia_dinh`). **b** nút ghim chỉ hiện khi máy chủ báo `ghimDuoc`, tin toàn trường nói rõ ai ghim, nhật ký có tên tiếng Việt cho ghim / bỏ ghim. **c** thực đơn ba thẻ (lưới gõ ngay, kho mẫu mở rộng, dự kiến theo tháng `/api/menu/du-kien-thang`), "Lưu và gửi cho phụ huynh" mỗi nhà một tin, không gửi trùng (`menu_tuan_da_gui`). **d** máy chủ nén CRF 18 video vốn nhỏ, nhật ký ghi Mb/s, Album / Ghi nhanh chỉ cách quay rõ nét và nhắc khi đoạn phim chất lượng thấp. **e** công tắc `choRutChiaSeAnh` (`settings` khoá `'chia-se-anh'`, `/api/admin/chia-se-anh`, thẻ "Ảnh chung của nhóm"), lời rút cũ giữ nguyên. Hai bài sửa vì sang tháng 12 (`ngay-hoc-lien-thong`, `moc-ra-soat-tru-hoan`). `public/sw.js` v152. Bài mới 9 tệp. **Cổng cuối:** `CHECK_FULL=1 ./scripts/check.sh` 216 tệp / 11.977 phép, 0 đỏ; `npm run test:giao-dien` 79 tệp / 3.320 phép, 0 đỏ. Còn mở: khung “Đ264” đầu tệp. | Đ264 |
+| 01/12/2026 | **Đ265 — THỰC ĐƠN: GỬI LẠI TRONG NGÀY, NẠP EXCEL HAI NÚT.** Chủ dự án 01/12. `tieuDeGuiLai` (routes/menu.js): món đã đổi mà hôm nay đã có tin cùng tiêu đề thì tin mới ghi "(lúc HH:MM)" — không còn "Chưa gửi được… thử lại sau". Nạp Excel: "Lưu N ngày vào thực đơn" không báo, "Lưu và gửi cho phụ huynh" (`guiPhuHuynh`) báo mỗi nhà một tin, trả `guiTin`. `public/sw.js` v153. Bài mới 2 tệp. **Cổng cuối:** ‹số cổng cuối›. | Đ265 |
