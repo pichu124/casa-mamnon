@@ -596,7 +596,14 @@ console.log('\n[8b] Báo cáo học tập — nhà trường soạn mẫu, cô s
   await page.fill('#bm-ten', 'Báo cáo tháng thử');
   await page.fill('#bm-tu', '0');
   await page.fill('#bm-den', '240');
-  await page.fill('#bm-dong', 'I. KỸ NĂNG TỰ PHỤC VỤ | Lưu ý | chu\nII. PHÁT TRIỂN NHẬN THỨC | Giác quan | muc');
+  // Đ266 (chủ dự án duyệt đổi giao diện 01/12): trình soạn kiểu Google Form thay
+  // ô gõ "Mục lớn | Tiêu đề | chu" — vẫn đúng hai câu ấy, gõ qua từng thẻ câu hỏi.
+  await page.locator('.bm-the').nth(0).locator('.bm-tieu-de').fill('Lưu ý');
+  await page.locator('.bm-the').nth(0).locator('.bm-nhom').fill('I. KỸ NĂNG TỰ PHỤC VỤ');
+  await page.click('#bm-them-cau');
+  await page.locator('.bm-the').nth(1).locator('.bm-tieu-de').fill('Giác quan');
+  await page.locator('.bm-the').nth(1).locator('.bm-nhom').fill('II. PHÁT TRIỂN NHẬN THỨC');
+  await page.locator('.bm-the').nth(1).locator('.bm-kieu').selectOption('muc');
   await page.click('#bm-luu');
   await page.waitForTimeout(1500);
 

@@ -56,6 +56,7 @@ const henGio = require('../../lib/hen-gio');
 const huyHieu = require('../../lib/huy-hieu');
 const baoNT = require('../../lib/bao-nha-truong');
 const tbnv = require('../../lib/thong-bao-nv');
+const xlsx = require('../../lib/xlsx');
 
 const NGAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const THANG_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -159,7 +160,98 @@ const NHAN_DINH_TRONG_CHU = [
 ];
 const coNhanDinhTrongChu = (chu) => NHAN_DINH_TRONG_CHU.some(re => re.test(String(chu || '')));
 
-const KIEU_DONG = ['chu', 'muc'];
+const KIEU_DONG = ['chu', 'muc', 'ngan', 'chon'];
+
+// BỐN LOẠI CÂU HỎI NHƯ GOOGLE FORM (Đ266) — thứ tự hiện trên màn soạn mẫu và
+// chữ trong cột "Loại câu hỏi" của tệp Excel. Ô chữ nhiều dòng gọi là "Trả lời
+// dài" (đôi với "Trả lời ngắn"): tên kiểu Google Form là chữ của bậc tiểu học
+// mà `test:goi-ten` canh; tệp Excel ghi tên ấy vẫn được nhận (KIEU_THEO_CHU).
+const KIEU_CAU = [
+  ['ngan', 'Trả lời ngắn'],
+  ['chu', 'Trả lời dài'],
+  ['chon', 'Lựa chọn'],
+  ['muc', 'Thang mức độ'],
+];
+const TEN_KIEU = Object.fromEntries(KIEU_CAU);
+const LUA_CHON_GOI_Y = ['Đã làm được', 'Đang tập', 'Cần thực hành thêm'];
+const TOI_DA_NGAN = 200;
+const TOI_DA_LUA_CHON = 10;
+const DAI_NHAT_LUA_CHON = 60;
+
+// Bỏ dấu, chữ thường, chỉ giữ chữ và số — để so khớp chữ người dùng gõ.
+function boDau(s) {
+  return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+// LỰA CHỌN KHÔNG ĐƯỢC LÀ MỘT LỜI CHÊ BÉ (QUY TẮC 2, chủ dự án 01/12).
+//
+// Người soạn đặt lựa chọn tự do, và đường ngắn nhất luôn là chép lại thang của
+// tờ giấy cũ — mức dưới cùng của nó là một chữ thất bại. Máy chủ chặn, màn
+// soạn nhắc trước.
+//
+// VIẾT KHÔNG DẤU, so trên chữ đã bỏ dấu: bắt được cả khi người soạn gõ không
+// dấu, và mã nguồn không phải chép lại đúng những chữ mà `test:quy-tac-2` cấm.
+const CHU_CHE_KHONG_DAU = [
+  'chua dat', 'khong dat', 'chua hoan thanh', 'khong hoan thanh', 'that bai',
+  'thieu sot', 'tut hau', 'cham hon ban', 'khong lam duoc', 'chua lam duoc', 'yeu kem',
+  // Vòng rà Đ266: thang giấy hay gặp ở mầm non.
+  'chua thuc hien duoc', 'khong thuc hien duoc', 'chua tot', 'khong tot',
+];
+// Cả lựa chọn chỉ là một bậc xếp loại kiểu học bạ (QUY TẮC 4 — không xếp loại
+// bé): so NGUYÊN NHÃN, không so một phần ("Khá tự tin" vẫn qua).
+const NHAN_XEP_LOAI_KHONG_DAU = ['gioi', 'kha', 'kha gioi', 'trung binh', 'xuat sac', 'tot', 'kha tot'];
+// Hai chữ đơn trùng mặt chữ với chữ thường ngày khi bỏ dấu ("yêu thích",
+// "kem"). Chữ chê mang DẤU SẮC (U+0301 sau khi tách dấu); gõ không dấu thì
+// không phân biệt được nên chặn luôn.
+const CHU_CHE_DAU_SAC = ['yeu', 'kem'];
+function laChuThatBai(s) {
+  if (NHAN_XEP_LOAI_KHONG_DAU.includes(boDau(s))) return true;
+  const t = ` ${boDau(s)} `;
+  if (CHU_CHE_KHONG_DAU.some(c => t.includes(` ${c} `))) return true;
+  return String(s == null ? '' : s).normalize('NFD').toLowerCase().split(/[^a-z\u0300-\u036f]+/)
+    .some(w => {
+      const goc = w.replace(/[\u0300-\u036f]/g, '');
+      return CHU_CHE_DAU_SAC.includes(goc) && (w === goc || w.includes('\u0301'));
+    });
+}
+
+// Danh sách lựa chọn của một câu "Lựa chọn": bỏ ô trống, rồi kiểm số lượng,
+// độ dài, trùng nhau và chữ chê. Trả { luaChon } hoặc { loi }.
+function lamSachLuaChon(vao, tieuDe) {
+  const ds = (Array.isArray(vao) ? vao : [])
+    .map(x => String(x == null ? '' : x).replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (ds.length < 2) return { loi: `Câu "${tieuDe}" là câu Lựa chọn — cần ít nhất 2 lựa chọn` };
+  if (ds.length > TOI_DA_LUA_CHON) return { loi: `Câu "${tieuDe}" có quá ${TOI_DA_LUA_CHON} lựa chọn` };
+  const dai = ds.find(x => x.length > DAI_NHAT_LUA_CHON);
+  if (dai) return { loi: `Lựa chọn "${dai.slice(0, 30)}…" dài quá ${DAI_NHAT_LUA_CHON} ký tự — viết gọn lại giúp nhé` };
+  const da = new Set();
+  for (const x of ds) {
+    if (da.has(boDau(x))) return { loi: `Câu "${tieuDe}" có hai lựa chọn trùng nhau: "${x}"` };
+    da.add(boDau(x));
+  }
+  const che = ds.find(laChuThatBai);
+  if (che) {
+    return { loi: `Lựa chọn "${che}" ở câu "${tieuDe}" nghe như lời chê hay xếp loại bé — mỗi bé đi theo nhịp riêng. `
+      + 'Thử chữ tả việc bé làm, ví dụ "Đã làm được", "Đang tập" hoặc "Cần thực hành thêm".' };
+  }
+  return { luaChon: ds };
+}
+
+function docLuaChon(s) {
+  try {
+    const v = JSON.parse(String(s || '[]'));
+    return Array.isArray(v) ? v.map(String) : [];
+  } catch (_) { return []; }
+}
+
+// Ai soạn mẫu (Đ266): ban giám hiệu và quản lý cơ sở. Mẫu là của CẢ TRƯỜNG —
+// quản lý cơ sở sửa thì ba cơ sở cùng đổi. Quản trị chưa đặt chức vụ giữ như
+// hôm nay (cùng nếp `duyetBaoCaoDuoc`). Văn phòng cơ sở không vào phân hệ này
+// (tầng chức vụ chặn từ cửa API); chốt ở đây chặn nốt mọi chức vụ khác.
+const CHUC_VU_SOAN_MAU = ['hieu-truong', 'quanly-coso'];
+
+const TOI_DA_TEP_EXCEL = 3 * 1024 * 1024;
 
 const TOI_DA_O = 2000;
 const TOI_DA_TONG_HOP = 4000;
@@ -194,13 +286,38 @@ module.exports = (app, { db, modules }) => {
     return db.first('baocaohoctap_mau', 'SELECT * FROM baocaohoctap_mau WHERE id = ?', [id]);
   }
 
+  // Mỗi dòng kèm `luaChon` (Đ266): danh sách lựa chọn của dòng "Lựa chọn",
+  // mảng rỗng với mọi loại khác.
   function dongCuaMau(mauId) {
-    return db.all('baocaohoctap_dong',
+    const ds = db.all('baocaohoctap_dong',
       'SELECT * FROM baocaohoctap_dong WHERE mauId = ? ORDER BY thuTu, rowid', [mauId]);
+    const lc = new Map(db.all('baocaohoctap_dong_chon',
+      `SELECT c.dongId, c.luaChon FROM baocaohoctap_dong_chon c
+         JOIN baocaohoctap_dong d ON d.id = c.dongId WHERE d.mauId = ?`, [mauId]).map(r => [r.dongId, r.luaChon]));
+    return ds.map(d => ({ ...d, luaChon: d.kieu === 'chon' ? docLuaChon(lc.get(d.id)) : [] }));
   }
 
-  function goiMau(m) {
-    return m && { ...m, active: !!m.active, loaiTen: (LOAI.find(l => l[0] === m.loai) || [])[1] || m.loai };
+  // Mẫu đã bị thay bằng bản mới thì kèm `thayBang` (mã bản mới).
+  function thayBangCua(mauId) {
+    const r = db.first('baocaohoctap_mau_thay', 'SELECT mauMoi FROM baocaohoctap_mau_thay WHERE mauCu = ?', [mauId]);
+    return r ? r.mauMoi : null;
+  }
+
+  function goiMau(m, thayBang) {
+    return m && {
+      ...m, active: !!m.active, loaiTen: (LOAI.find(l => l[0] === m.loai) || [])[1] || m.loai,
+      thayBang: thayBang === undefined ? thayBangCua(m.id) : thayBang,
+    };
+  }
+
+  function soanMauDuoc(user) {
+    if (!user || user.role !== 'admin') return false;
+    const cv = db.chucVu(user);
+    return cv === null || CHUC_VU_SOAN_MAU.includes(cv);
+  }
+  function chiNguoiSoanMau(req, res, next) {
+    if (soanMauDuoc(req.user)) return next();
+    return res.status(403).json({ error: 'Soạn mẫu báo cáo là việc của ban giám hiệu hoặc quản lý cơ sở' });
   }
 
   // Bảng chiều cao / cân nặng, lấy từ phân hệ Sức khoẻ.
@@ -395,7 +512,7 @@ module.exports = (app, { db, modules }) => {
         return {
           id: d.id, nhom: d.nhom, nhomEn: d.nhomEn,
           tieuDe: d.tieuDe, tieuDeEn: d.tieuDeEn,
-          kieu: d.kieu, gocLinhVuc: d.gocLinhVuc,
+          kieu: d.kieu, gocLinhVuc: d.gocLinhVuc, luaChon: d.luaChon,
           // Dòng này thuộc chương trình nào (Đ195, việc 19) — thêm một khoá
           // bên cạnh, `gocLinhVuc` giữ nguyên nên bản app cũ không đổi gì.
           chuongTrinh: chuongTrinhCuaGoc(d.gocLinhVuc),
@@ -432,6 +549,9 @@ module.exports = (app, { db, modules }) => {
   // ------------------------------------------------------------------- MẪU
 
   // Danh sách mẫu. Cô cần đọc để soạn, nên không giới hạn ở vai quản trị.
+  //
+  // Kèm bốn loại câu hỏi, lựa chọn gợi ý và tên các góc kế hoạch (Đ266) để
+  // màn soạn mẫu không phải tự kể lại lần nữa.
   app.get('/api/baocaohoctap/mau', (req, res) => {
     const loai = String(req.query.loai || '');
     const dk = [];
@@ -444,25 +564,94 @@ module.exports = (app, { db, modules }) => {
     const where = dk.length ? `WHERE ${dk.join(' AND ')}` : '';
     const ds = db.all('baocaohoctap_mau',
       `SELECT * FROM baocaohoctap_mau ${where} ORDER BY loai, tuThang, ten LIMIT ${GIOI_HAN_DANH_SACH}`, th);
-    res.json({ loai: LOAI.map(([ma, ten]) => ({ ma, ten })), muc: MUC.map(([ma, ten, chuCai]) => ({ ma, ten, chuCai })), mau: ds.map(goiMau) });
+    const thay = new Map(db.all('baocaohoctap_mau_thay', 'SELECT mauCu, mauMoi FROM baocaohoctap_mau_thay')
+      .map(r => [r.mauCu, r.mauMoi]));
+    res.json({
+      loai: LOAI.map(([ma, ten]) => ({ ma, ten })),
+      muc: MUC.map(([ma, ten, chuCai]) => ({ ma, ten, chuCai })),
+      mau: ds.map(m => goiMau(m, thay.get(m.id) || null)),
+      kieuCau: KIEU_CAU.map(([ma, ten]) => ({ ma, ten })),
+      luaChonGoiY: LUA_CHON_GOI_Y,
+      goc: Object.entries(TEN_GOC).map(([ma, ten]) => ({ ma, ten })),
+    });
   });
 
   app.get('/api/baocaohoctap/mau/:id', (req, res) => {
     const m = layMau(req.params.id);
     if (!m) return res.status(404).json({ error: 'Không tìm thấy mẫu báo cáo này' });
-    res.json({ mau: goiMau(m), dong: dongCuaMau(m.id) });
+    res.json({ mau: { ...goiMau(m), soBan: soBanDung(m.id) }, dong: dongCuaMau(m.id) });
   });
+
+  function soBanDung(mauId) {
+    return db.count('SELECT COUNT(*) AS n FROM baocaohoctap_ban WHERE mauId = ?', [mauId]);
+  }
+
+  // "Danh sách câu hỏi" của một mẫu, để biết lượt sửa có đổi câu hỏi không.
+  // Góc kế hoạch và chữ tiếng Anh KHÔNG tính: chúng không đổi điều cô đã trả
+  // lời, nên sửa tại chỗ như trước.
+  const chuKyCauHoi = (ds) => JSON.stringify(ds.map(d => [
+    String(d.nhom || ''), d.tieuDe, d.kieu, d.kieu === 'chon' ? (d.luaChon || []) : [],
+  ]));
+
+  // Ghi danh sách dòng của một mẫu.
+  //
+  // `giuMa`: GIỮ NGUYÊN `id` CỦA DÒNG CÒN NHẬN RA ĐƯỢC. Mọi Ô đã điền của mọi
+  // bản báo cáo — kể cả bản ĐÃ GỬI GIA ĐÌNH — trỏ vào dòng mẫu theo `dongId`
+  // (bảng baocaohoctap_o). Bản cũ xoá-tạo lại TOÀN BỘ dòng với id mới, nên chỉ
+  // cần văn phòng sửa một chữ trong mẫu là mọi bản đã soạn hiện ra trắng trơn:
+  // ô vẫn nằm trong bảng nhưng trỏ vào những id không còn tồn tại. Nhận lại
+  // dòng cũ theo TIÊU ĐỀ (mỗi dòng cũ chỉ được nhận một lần); dòng đổi hẳn tiêu
+  // đề là một tiêu chí khác — nhận id mới.
+  //
+  // Ô TIẾNG ANH (nhomEn, tieuDeEn) chỉ bị thay khi lượt gửi CÓ mang giá trị:
+  // hộp thoại sửa mẫu không chở hai cột này, nên "không gửi" nghĩa là "không
+  // đụng tới" — cùng luật với luuHoSoBe. Trước bản vá, mỗi lần bấm Lưu mẫu là
+  // hai cột tiếng Anh của MỌI dòng bị xoá trắng vĩnh viễn. Bản mới (Đ266) cũng
+  // mang theo chữ tiếng Anh của dòng cũ cùng tên.
+  function ghiDong(mauId, sach, cuDong, giuMa) {
+    const daNhan = new Set();
+    const timDongCu = (d) => {
+      // So CẢ NHÓM lẫn tiêu đề: hai mẫu sẵn có đều mang hai dòng cùng tên
+      // "Lưu ý" ở hai nhóm khác nhau. Chỉ so tiêu đề thì xoá / kéo một nhóm
+      // là dòng "Lưu ý" của nhóm kia nhận nhầm id — mọi ô đã điền của bản
+      // báo cáo đã gửi chạy sang tiêu chí khác, lặng lẽ.
+      const i = cuDong.findIndex((o, k) => !daNhan.has(k)
+        && o.tieuDe === d.tieuDe && String(o.nhom || '') === String(d.nhom || ''));
+      if (i === -1) return null;
+      daNhan.add(i);
+      return cuDong[i];
+    };
+    if (giuMa) {
+      db.run(`DELETE FROM baocaohoctap_dong_chon
+               WHERE dongId IN (SELECT id FROM baocaohoctap_dong WHERE mauId = ?)`, [mauId]);
+      db.run('DELETE FROM baocaohoctap_dong WHERE mauId = ?', [mauId]);
+    }
+    sach.forEach((d, i) => {
+      const dongCu = timDongCu(d);
+      const { luaChon, ...cot } = d;
+      const id = giuMa && dongCu ? dongCu.id : db.nextId('bcd');
+      db.insert('baocaohoctap_dong', {
+        id, mauId, ...cot,
+        nhomEn: cot.nhomEn || (dongCu ? dongCu.nhomEn : ''),
+        tieuDeEn: cot.tieuDeEn || (dongCu ? dongCu.tieuDeEn : ''),
+        thuTu: i,
+      });
+      if (cot.kieu === 'chon') db.insert('baocaohoctap_dong_chon', { dongId: id, luaChon: JSON.stringify(luaChon) });
+    });
+  }
 
   // Tạo hoặc sửa mẫu — việc của nhà trường, không phải của cô đứng lớp.
   //
   // Gửi cả mẫu lẫn danh sách dòng trong MỘT lượt: sửa mẫu là việc ngồi soạn
   // một lượt cho xong, không phải thêm từng dòng một qua từng lượt bấm.
-  function luuMau(req, res, cu) {
-    const b = req.body || {};
+  //
+  // Trả { status, body } để hai đường (soạn trên màn hình, nạp Excel) dùng chung.
+  function ghiMau(user, b, cu) {
+    const loi = (error) => ({ status: 400, body: { error } });
     const loai = String(b.loai || (cu && cu.loai) || '');
-    if (!MA_LOAI.includes(loai)) return res.status(400).json({ error: 'Loại báo cáo không hợp lệ' });
+    if (!MA_LOAI.includes(loai)) return loi('Loại báo cáo không hợp lệ');
     const ten = b.ten === undefined && cu ? cu.ten : chuoi(b.ten, TOI_DA_TEN);
-    if (!ten) return res.status(400).json({ error: 'Mẫu báo cáo cần có tên' });
+    if (!ten) return loi('Mẫu báo cáo cần có tên');
     // SỬA MỘT Ô THÌ CHỈ ĐỔI Ô ẤY.
     //
     // Bản đầu bắt mọi lượt PUT phải gửi lại đủ lứa tuổi, nên sửa mỗi tên mẫu
@@ -471,29 +660,45 @@ module.exports = (app, { db, modules }) => {
     const denThang = b.denThang === undefined && cu ? cu.denThang : Number(b.denThang);
     if (!Number.isInteger(tuThang) || !Number.isInteger(denThang)
       || tuThang < 0 || denThang > 240 || tuThang >= denThang) {
-      return res.status(400).json({ error: 'Lứa tuổi của mẫu chưa hợp lệ (tính bằng tháng, từ nhỏ tới lớn)' });
+      return loi('Lứa tuổi của mẫu chưa hợp lệ (tính bằng tháng, từ nhỏ tới lớn)');
     }
 
     const dongVao = Array.isArray(b.dong) ? b.dong : null;
-    if (dongVao && dongVao.length > TOI_DA_DONG_MOI_MAU) {
-      return res.status(400).json({ error: `Một mẫu tối đa ${TOI_DA_DONG_MOI_MAU} dòng` });
-    }
+    if (dongVao && dongVao.length > TOI_DA_DONG_MOI_MAU) return loi(`Một mẫu tối đa ${TOI_DA_DONG_MOI_MAU} dòng`);
     const sach = [];
     for (const d of (dongVao || [])) {
       const tieuDe = chuoi(d && d.tieuDe, TOI_DA_TEN);
       if (!tieuDe) continue;
       const kieu = KIEU_DONG.includes(String(d.kieu || '')) ? String(d.kieu) : 'chu';
+      let luaChon = [];
+      if (kieu === 'chon') {
+        const lc = lamSachLuaChon(d.luaChon, tieuDe);
+        if (lc.loi) return loi(lc.loi);
+        luaChon = lc.luaChon;
+      }
       sach.push({
         nhom: chuoi(d.nhom, TOI_DA_TEN), nhomEn: chuoi(d.nhomEn, TOI_DA_TEN),
         tieuDe, tieuDeEn: chuoi(d.tieuDeEn, TOI_DA_TEN),
-        kieu, gocLinhVuc: chuoi(d.gocLinhVuc, 60),
+        kieu, gocLinhVuc: chuoi(d.gocLinhVuc, 60), luaChon,
       });
     }
 
+    // SỬA MẪU ĐÃ CÓ BÁO CÁO DÙNG → LƯU THÀNH BẢN MỚI (Đ266, chủ dự án 01/12).
+    //
+    // Báo cáo chỉ nhớ `mauId`. Đổi câu hỏi tại chỗ thì mọi bản đã viết, kể cả
+    // bản gia đình đang giữ, hiện theo câu hỏi mới. Chỉ khi DANH SÁCH CÂU HỎI
+    // đổi; đổi tên, tuổi, bật-tắt thì vẫn sửa tại chỗ. Mẫu chưa ai dùng thì
+    // sửa thẳng như trước.
+    const cuDong = cu ? dongCuaMau(cu.id) : [];
+    const banMoi = !!cu && !!dongVao && chuKyCauHoi(cuDong) !== chuKyCauHoi(sach) && soBanDung(cu.id) > 0;
+    if (banMoi && thayBangCua(cu.id)) {
+      return loi('Mẫu này đã có bản mới. Sửa câu hỏi ở bản mới giúp nhé — bản này giữ nguyên cho các báo cáo đã viết.');
+    }
+
     const luc = ngay.bayGio();
-    const id = cu ? cu.id : db.nextId('bcm');
+    const id = cu && !banMoi ? cu.id : db.nextId('bcm');
     db.tx(() => {
-      if (cu) {
+      if (cu && !banMoi) {
         db.update('baocaohoctap_mau', id, {
           loai, ten, tuThang, denThang,
           active: b.active === undefined ? cu.active : (b.active ? 1 : 0),
@@ -505,61 +710,170 @@ module.exports = (app, { db, modules }) => {
           active: b.active === false ? 0 : 1, taoLuc: luc, capNhatLuc: luc,
         });
       }
+      if (banMoi) {
+        db.update('baocaohoctap_mau', cu.id, { active: 0, capNhatLuc: luc });
+        db.upsert('baocaohoctap_mau_thay', { mauCu: cu.id, mauMoi: id, luc }, ['mauCu']);
+      }
       // Chỉ thay danh sách dòng khi lượt gửi CÓ mang danh sách lên. Sửa mỗi
       // tên mẫu mà cũng xoá sạch dòng thì một lần bấm nhầm là mất cả mẫu.
-      //
-      // VÀ GIỮ NGUYÊN `id` CỦA DÒNG CÒN NHẬN RA ĐƯỢC. Mọi Ô đã điền của mọi
-      // bản báo cáo — kể cả bản ĐÃ GỬI GIA ĐÌNH — trỏ vào dòng mẫu theo
-      // `dongId` (bảng baocaohoctap_o). Bản cũ xoá-tạo lại TOÀN BỘ dòng với id
-      // mới, nên chỉ cần văn phòng sửa một chữ trong mẫu là mọi bản đã soạn
-      // hiện ra trắng trơn: ô vẫn nằm trong bảng nhưng trỏ vào những id không
-      // còn tồn tại. Nhận lại dòng cũ theo TIÊU ĐỀ (mỗi dòng cũ chỉ được nhận
-      // một lần); dòng đổi hẳn tiêu đề là một tiêu chí khác — nhận id mới, các
-      // ô cũ của nó thành mồ côi đúng nghĩa (tiêu chí đó không còn trong mẫu).
-      //
-      // Ô TIẾNG ANH (nhomEn, tieuDeEn) chỉ bị thay khi lượt gửi CÓ mang giá
-      // trị: hộp thoại sửa mẫu hiện tại không chở hai cột này, nên "không gửi"
-      // nghĩa là "không đụng tới" — cùng luật với luuHoSoBe. Trước bản vá, mỗi
-      // lần bấm Lưu mẫu là hai cột tiếng Anh của MỌI dòng bị xoá trắng vĩnh viễn.
-      if (dongVao) {
-        const cuDong = cu ? dongCuaMau(id) : [];
-        const daNhan = new Set();
-        const timDongCu = (d) => {
-          // So CẢ NHÓM lẫn tiêu đề: hai mẫu sẵn có đều mang hai dòng cùng tên
-          // "Lưu ý" ở hai nhóm khác nhau. Chỉ so tiêu đề thì xoá / kéo một nhóm
-          // là dòng "Lưu ý" của nhóm kia nhận nhầm id — mọi ô đã điền của bản
-          // báo cáo đã gửi chạy sang tiêu chí khác, lặng lẽ.
-          const i = cuDong.findIndex((o, k) => !daNhan.has(k)
-            && o.tieuDe === d.tieuDe && String(o.nhom || '') === String(d.nhom || ''));
-          if (i === -1) return null;
-          daNhan.add(i);
-          return cuDong[i];
-        };
-        db.run('DELETE FROM baocaohoctap_dong WHERE mauId = ?', [id]);
-        sach.forEach((d, i) => {
-          const dongCu = timDongCu(d);
-          db.insert('baocaohoctap_dong', {
-            id: dongCu ? dongCu.id : db.nextId('bcd'),
-            mauId: id,
-            ...d,
-            nhomEn: d.nhomEn || (dongCu ? dongCu.nhomEn : ''),
-            tieuDeEn: d.tieuDeEn || (dongCu ? dongCu.tieuDeEn : ''),
-            thuTu: i,
-          });
-        });
-      }
+      if (dongVao) ghiDong(id, sach, cuDong, !banMoi);
     });
-    db.audit(req.user.id, cu ? 'baocaohoctap-sua-mau' : 'baocaohoctap-tao-mau', id, { loai, ten, soDong: dongVao ? sach.length : undefined });
+    if (banMoi) db.audit(user.id, 'baocaohoctap-mau-ban-moi', id, { mauCu: cu.id, ten, soDong: sach.length });
+    else db.audit(user.id, cu ? 'baocaohoctap-sua-mau' : 'baocaohoctap-tao-mau', id, { loai, ten, soDong: dongVao ? sach.length : undefined });
     const m = layMau(id);
-    res.json({ ok: true, mau: goiMau(m), dong: dongCuaMau(id) });
+    return { status: 200, body: { ok: true, mau: goiMau(m), dong: dongCuaMau(id), ...(banMoi ? { banMoi: true, mauCu: cu.id } : {}) } };
   }
 
-  app.post('/api/baocaohoctap/mau', requireRole('admin'), (req, res) => luuMau(req, res, null));
+  const traVe = (res, kq) => res.status(kq.status).json(kq.body);
 
-  app.put('/api/baocaohoctap/mau/:id', requireRole('admin'), (req, res) => {
+  app.post('/api/baocaohoctap/mau', requireRole('admin'), chiNguoiSoanMau,
+    (req, res) => traVe(res, ghiMau(req.user, req.body || {}, null)));
+
+  app.put('/api/baocaohoctap/mau/:id', requireRole('admin'), chiNguoiSoanMau, (req, res) => {
     const cu = layMau(req.params.id);
     if (!cu) return res.status(404).json({ error: 'Không tìm thấy mẫu báo cáo này' });
-    return luuMau(req, res, cu);
+    return traVe(res, ghiMau(req.user, req.body || {}, cu));
+  });
+
+  // ------------------------------------------------- MẪU QUA TỆP EXCEL (Đ266)
+  //
+  // Cùng nếp với thực đơn: tải tệp mẫu (trống có ví dụ, hoặc của một mẫu đang
+  // có), điền, nạp lên — máy chủ cho XEM TRƯỚC rồi mới lưu (`luu: true`). Lưu
+  // đi qua đúng `ghiMau`, nên luật lựa chọn và luật "lưu thành bản mới" là một.
+  const COT_EXCEL = ['Phần', 'Câu hỏi', 'Loại câu hỏi', 'Các lựa chọn (cách nhau bằng dấu ;)', 'Góc kế hoạch (để trống được)'];
+  const VI_DU_EXCEL = [
+    ['I. TỰ PHỤC VỤ', 'Một điều con thích nhất ở lớp', 'Trả lời ngắn', '', ''],
+    ['I. TỰ PHỤC VỤ', 'Cô kể về bữa ăn của con', 'Trả lời dài', '', ''],
+    ['II. VẬN ĐỘNG', 'Tự xúc cơm', 'Lựa chọn', LUA_CHON_GOI_Y.join('; '), ''],
+    ['III. NHẬN THỨC', 'Giác quan', 'Thang mức độ', '', TEN_GOC['giac-quan']],
+  ];
+  const KIEU_THEO_CHU = {
+    'tra loi ngan': 'ngan', ngan: 'ngan',
+    // Tên cũ trong quyết định 01/12 và tên Google Form vẫn nhận khi nạp tệp.
+    'tra loi dai': 'chu', 'doan van': 'chu', doan: 'chu', 'doan ke': 'chu', chu: 'chu',
+    'lua chon': 'chon', chon: 'chon',
+    'thang muc do': 'muc', 'muc do': 'muc', thang: 'muc', muc: 'muc',
+  };
+
+  app.get('/api/baocaohoctap/mau-excel', requireRole('admin'), chiNguoiSoanMau, (req, res) => {
+    const maMau = String(req.query.id || '');
+    const m = maMau ? layMau(maMau) : null;
+    if (maMau && !m) return res.status(404).json({ error: 'Không tìm thấy mẫu báo cáo này' });
+    const hang = [COT_EXCEL, ...(m
+      ? dongCuaMau(m.id).map(d => [d.nhom, d.tieuDe, TEN_KIEU[d.kieu] || TEN_KIEU.chu, d.luaChon.join('; '), TEN_GOC[d.gocLinhVuc] || ''])
+      : VI_DU_EXCEL)];
+    const huongDan = [
+      [m ? `MẪU BÁO CÁO "${m.ten}" — dùng chung cả trường` : 'TỆP MẪU BÁO CÁO HỌC TẬP — dùng chung cả trường'],
+      ['1. Mỗi hàng ở trang "Mẫu báo cáo" là một câu hỏi. Hàng nào để trống thì app bỏ qua.'],
+      ['2. Cột "Phần": tên phần lớn, ví dụ "I. TỰ PHỤC VỤ". Các câu cùng phần đứng liền nhau.'],
+      ['3. Cột "Loại câu hỏi" ghi đúng một trong bốn loại: Trả lời ngắn (một dòng), Trả lời dài (cô kể lại điều đã thấy), '
+        + 'Lựa chọn (cô chọn một trong các lựa chọn), Thang mức độ (NA · N · W · S · M).'],
+      [`4. Câu "Lựa chọn": ghi các lựa chọn cách nhau bằng dấu chấm phẩy, ít nhất 2, nhiều nhất ${TOI_DA_LUA_CHON}, `
+        + `mỗi lựa chọn không quá ${DAI_NHAT_LUA_CHON} ký tự. Gợi ý: ${LUA_CHON_GOI_Y.join('; ')}.`],
+      ['5. Lựa chọn nói về việc bé đang làm, không dùng chữ chê bé — app không nhận những chữ ấy và sẽ chỉ ra hàng cần sửa.'],
+      [`6. Cột "Góc kế hoạch" để trống được. Nếu ghi, dùng một trong: ${Object.values(TEN_GOC).join(', ')}.`],
+      ['7. Điền xong: lưu tệp (giữ dạng .xlsx), vào app → Báo cáo học tập → Mẫu báo cáo → "Nạp từ Excel". App cho xem trước rồi mới lưu.'],
+      ['8. Mẫu đã có báo cáo dùng mà đổi câu hỏi thì app lưu thành bản mới; báo cáo đã viết giữ nguyên.'],
+    ];
+    const buf = xlsx.ghi([
+      { ten: 'Mẫu báo cáo', dongTieuDe: true, cot: [26, 44, 16, 44, 26], hang },
+      { ten: 'Hướng dẫn', cot: [110], hang: huongDan },
+    ]);
+    db.audit(req.user.id, 'baocaohoctap-mau-excel', m ? m.id : null, {});
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Mau-bao-cao${m ? `-${m.id}` : ''}.xlsx"`);
+    res.send(buf);
+  });
+
+  // Đọc tệp đã điền → { cauHoi, canhBao } hoặc { loi }. KHÔNG ghi gì.
+  // `canhBao[].chan`: hàng lỗi phải sửa trước khi lưu (loại lạ, lựa chọn sai);
+  // còn lại chỉ là lời nhắc (hàng thiếu câu hỏi, góc lạ).
+  function docMauExcel(buf) {
+    const bang = xlsx.doc(buf);
+    const thuTu = [...bang.filter(b => b.ten === 'Mẫu báo cáo'), ...bang.filter(b => b.ten !== 'Mẫu báo cáo')];
+    let trang = null; let dau = -1;
+    for (const b of thuTu) {
+      for (let r = 0; r < Math.min(6, b.hang.length) && !trang; r++) {
+        if ((b.hang[r] || []).some(x => boDau(x).startsWith('cau hoi'))) { trang = b; dau = r; }
+      }
+      if (trang) break;
+    }
+    if (!trang) return { loi: 'Tệp không có cột "Câu hỏi". Tải tệp mẫu của app về rồi điền vào đó nhé.' };
+    const cot = {};
+    (trang.hang[dau] || []).forEach((x, i) => {
+      const t = boDau(x);
+      if (t.startsWith('cau hoi') && cot.cau === undefined) cot.cau = i;
+      else if (t.startsWith('phan') && cot.phan === undefined) cot.phan = i;
+      else if (t.startsWith('loai') && cot.loai === undefined) cot.loai = i;
+      else if (t.includes('lua chon') && cot.luaChon === undefined) cot.luaChon = i;
+      else if (t.startsWith('goc') && cot.goc === undefined) cot.goc = i;
+    });
+    const o = (h, k) => (cot[k] === undefined ? '' : String(h[cot[k]] == null ? '' : h[cot[k]]).trim());
+    const gocTheoChu = new Map();
+    for (const [ma, ten] of Object.entries(TEN_GOC)) { gocTheoChu.set(boDau(ma), ma); gocTheoChu.set(boDau(ten), ma); }
+    const cauHoi = []; const canhBao = [];
+    for (let r = dau + 1; r < trang.hang.length; r++) {
+      const h = trang.hang[r] || [];
+      const hangSo = r + 1;
+      if (!h.some(x => String(x == null ? '' : x).trim())) continue;
+      const tieuDe = chuoi(o(h, 'cau'), TOI_DA_TEN);
+      if (!tieuDe) { canhBao.push({ hang: hangSo, chan: false, loi: `Hàng ${hangSo} có chữ nhưng chưa có câu hỏi — app bỏ qua hàng này.` }); continue; }
+      const chuLoai = o(h, 'loai');
+      const kieu = chuLoai ? KIEU_THEO_CHU[boDau(chuLoai)] : 'chu';
+      if (!kieu) {
+        canhBao.push({ hang: hangSo, chan: true,
+          loi: `Hàng ${hangSo}: loại câu hỏi "${chuLoai}" app chưa hiểu — ghi một trong bốn loại: ${KIEU_CAU.map(k => k[1]).join(', ')}.` });
+        continue;
+      }
+      let luaChon = [];
+      if (kieu === 'chon') {
+        const lc = lamSachLuaChon(o(h, 'luaChon').split(/[;\n]/), tieuDe);
+        if (lc.loi) { canhBao.push({ hang: hangSo, chan: true, loi: `Hàng ${hangSo}: ${lc.loi}` }); continue; }
+        luaChon = lc.luaChon;
+      }
+      let gocLinhVuc = '';
+      const chuGoc = o(h, 'goc');
+      if (chuGoc) {
+        gocLinhVuc = gocTheoChu.get(boDau(chuGoc)) || '';
+        if (!gocLinhVuc) canhBao.push({ hang: hangSo, chan: false, loi: `Hàng ${hangSo}: góc kế hoạch "${chuGoc}" app chưa biết — để trống.` });
+      }
+      if (cauHoi.length >= TOI_DA_DONG_MOI_MAU) return { loi: `Một mẫu tối đa ${TOI_DA_DONG_MOI_MAU} câu hỏi` };
+      cauHoi.push({
+        hang: hangSo, nhom: chuoi(o(h, 'phan'), TOI_DA_TEN), tieuDe, kieu, kieuTen: TEN_KIEU[kieu],
+        luaChon, gocLinhVuc, tenGoc: TEN_GOC[gocLinhVuc] || '',
+      });
+    }
+    return { cauHoi, canhBao };
+  }
+
+  app.post('/api/baocaohoctap/mau/nap-excel', requireRole('admin'), chiNguoiSoanMau, (req, res) => {
+    const b = req.body || {};
+    const cu = b.mauId ? layMau(String(b.mauId)) : null;
+    if (b.mauId && !cu) return res.status(404).json({ error: 'Không tìm thấy mẫu báo cáo này' });
+    const k = /^data:[^;,]*;base64,(.+)$/s.exec(String(b.tep || ''));
+    if (!k) return res.status(400).json({ error: 'Chưa nhận được tệp Excel' });
+    const buf = Buffer.from(k[1], 'base64');
+    if (buf.length > TOI_DA_TEP_EXCEL) return res.status(400).json({ error: 'Tệp quá lớn — tệp mẫu báo cáo chỉ vài chục KB' });
+    let kq;
+    try { kq = docMauExcel(buf); } catch (err) {
+      return res.status(400).json({ error: `Không đọc được tệp: ${err.message}. Mở bằng Excel rồi lưu lại dạng .xlsx thử nhé.` });
+    }
+    if (kq.loi) return res.status(400).json({ error: kq.loi });
+    const hangLoi = kq.canhBao.filter(c => c.chan).map(c => c.hang);
+    if (!b.luu) return res.json({ cauHoi: kq.cauHoi, canhBao: kq.canhBao, soLoi: hangLoi.length, mauId: cu ? cu.id : null });
+    if (hangLoi.length) {
+      return res.status(400).json({ error: `Tệp còn ${hangLoi.length} hàng cần sửa (hàng ${hangLoi.join(', ')}) — sửa trong tệp rồi nạp lại nhé.` });
+    }
+    if (!kq.cauHoi.length) return res.status(400).json({ error: 'Tệp chưa có câu hỏi nào để lưu' });
+    const goi = { dong: kq.cauHoi };
+    for (const t of ['ten', 'loai', 'tuThang', 'denThang']) {
+      if (b[t] !== undefined && b[t] !== '' && b[t] !== null) goi[t] = b[t];
+    }
+    const ra = ghiMau(req.user, goi, cu);
+    if (ra.status === 200) {
+      db.audit(req.user.id, 'baocaohoctap-nap-excel-mau', ra.body.mau.id, { soCau: kq.cauHoi.length, banMoi: ra.body.banMoi || undefined });
+    }
+    return traVe(res, ra);
   });
 
   // -------------------------------------------------------- SỔ CỦA MỘT NHÓM
@@ -914,7 +1228,17 @@ module.exports = (app, { db, modules }) => {
     for (const x of vao) {
       const d = dong.get(String(x && x.dongId || ''));
       if (!d) continue;                        // dòng lạ: bỏ qua, không báo lỗi cả lượt
-      const chu = d.kieu === 'chu' ? chuoi(x.chu, TOI_DA_O) : '';
+      let chu = '';
+      if (d.kieu === 'chu') chu = chuoi(x.chu, TOI_DA_O);
+      // Trả lời ngắn: MỘT dòng — xuống dòng thành dấu cách.
+      if (d.kieu === 'ngan') chu = String(x.chu == null ? '' : x.chu).replace(/\s+/g, ' ').trim().slice(0, TOI_DA_NGAN);
+      // Lựa chọn: đúng một chữ trong danh sách của dòng, hoặc để trống.
+      if (d.kieu === 'chon') {
+        chu = String(x.chu == null ? '' : x.chu).trim();
+        if (chu && !d.luaChon.includes(chu)) {
+          return res.status(400).json({ error: `Câu "${d.tieuDe}": chữ đã chọn không có trong các lựa chọn của mẫu` });
+        }
+      }
       let muc = '';
       if (d.kieu === 'muc') {
         muc = String(x.muc || '');
@@ -1027,7 +1351,13 @@ module.exports = (app, { db, modules }) => {
       `SELECT COUNT(*) AS n FROM baocaohoctap_o WHERE banId = ? AND muc IN (${
         DA_QUAN_SAT_THAY.map(() => '?').join(',')})`,
       [ban.id, ...DA_QUAN_SAT_THAY]);
-    const coNhanDinh = soODaThay > 0 || db.all('baocaohoctap_o',
+    // Ô "Lựa chọn" đã chọn (Đ266) cũng là một nhận định: cô xếp việc bé làm
+    // vào một trong các lựa chọn của mẫu.
+    const dongChon = dongCuaMau(ban.mauId).filter(d => d.kieu === 'chon').map(d => d.id);
+    const soOChon = dongChon.length ? db.count(
+      `SELECT COUNT(*) AS n FROM baocaohoctap_o WHERE banId = ? AND chu != '' AND dongId IN (${dongChon.map(() => '?').join(',')})`,
+      [ban.id, ...dongChon]) : 0;
+    const coNhanDinh = soODaThay > 0 || soOChon > 0 || db.all('baocaohoctap_o',
       "SELECT chu FROM baocaohoctap_o WHERE banId = ? AND chu != ''", [ban.id]).some(x => coNhanDinhTrongChu(x.chu));
     if (coNhanDinh
       && !String(ban.oLopLamGi || '').trim() && !String(ban.oNhaChoiGi || '').trim()) {
