@@ -31,7 +31,17 @@ const xlsx = createRequire(import.meta.url)(path.join(GOC, 'lib', 'xlsx.js'));
 const { check, tongKet } = taoBoDem();
 const PORT = Number(process.env.TEST_PORT || 7680);
 const DIR = thuMucTam('ngay-hoc-lien-thong');
-sinhDuLieu(DIR);
+// Dữ liệu mẫu dựng theo ĐỒNG HỒ CỐ ĐỊNH 25/11 (như ngay-hoc-diem-danh): lịch
+// điểm danh mẫu là ~20 ngày thường gần "hôm nay", nên dựng theo giờ thật thì từ
+// 01/12/2026 có thêm dòng điểm danh trong tháng 12 — đúng tháng bài này đếm
+// tiền ăn — và bài đỏ theo lịch chứ không theo mã.
+{
+  const cu = process.env.CASA_GIO_THU;
+  process.env.CASA_GIO_THU = '2026-11-25T09:00';
+  try { sinhDuLieu(DIR); } finally {
+    if (cu === undefined) delete process.env.CASA_GIO_THU; else process.env.CASA_GIO_THU = cu;
+  }
+}
 batPhanHe(DIR, ['tienan', 'xuatbaocao', 'nhansu']);
 const MK = {
   ht: taoQuanTri(DIR, 'Ban Giám Hiệu', 'bgh'),
