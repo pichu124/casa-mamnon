@@ -427,7 +427,8 @@ App.views.menu = {
     'khong-doi': 'Gia đình đã nhận đúng thực đơn này rồi, không gửi lại',
     xa: 'Gia đình chưa mở được tuần này — thứ Sáu trước tuần đó app tự báo',
     trong: 'Tuần chưa có món nào nên chưa gửi tin',
-    'chua-gui-duoc': 'Chưa gửi được tin cho gia đình (vừa gửi xong, hoặc mạng chập chờn) — đợi một phút rồi thử lại',
+    'chua-gui-duoc': 'Chưa gửi được tin cho gia đình (mạng chập chờn) — thử lại sau ít phút',
+    'da-qua': 'Tuần trong tệp đã qua nên không gửi tin cho gia đình',
   },
 
   // ---- Tệp thực đơn cả tuần (Đ160 — TD-04) ----

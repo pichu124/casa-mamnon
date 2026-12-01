@@ -11,7 +11,8 @@
 //   • Món đổi rồi thì gửi lại được trong cùng ngày; tin mới ghi kèm giờ gửi.
 //     Món không đổi thì vẫn không gửi ("khong-doi").
 //   • Nạp Excel không kèm `guiPhuHuynh` = "Lưu": không gửi tin. Kèm
-//     `guiPhuHuynh: true` = "Lưu và gửi": mỗi nhà một tin, trả `guiTin`.
+//     `guiPhuHuynh: true` = "Lưu và gửi": gửi THEO TUẦN như thẻ Thực đơn tuần
+//     (cùng tiêu đề, cùng vân tay), mỗi nhà một tin, trả `guiTin`.
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import Database from 'better-sqlite3';
@@ -97,36 +98,53 @@ try {
   }
 
   // =========================================================================
-  console.log('\n[2] Nạp Excel: "Lưu" không gửi, "Lưu và gửi" gửi mỗi nhà một tin');
+  console.log('\n[2] Nạp Excel: "Lưu" không gửi, "Lưu và gửi" gửi theo tuần, mỗi nhà một tin');
   {
     const truoc = (await tinThucDon()).length;
+    const tieuDeTuan = `Thực đơn tuần từ ${ddmm(tuan(1))} đã cập nhật`;
+    const nap = (tep, k, gui) => req('POST', '/api/menu/nap-excel', { cookie: QT, body: {
+      campusId: 'cs1', tep, tuan: tuan(k), luu: true, ...(gui ? { guiPhuHuynh: true } : {}) } });
     const tep1 = await tepTuan(QT, 1, 'cs1', doiThuSau('Bún Excel một'));
-    const luu = await req('POST', '/api/menu/nap-excel', { cookie: QT, body: { campusId: 'cs1', tep: tep1, tuan: tuan(1), luu: true } });
+    const luu = await nap(tep1, 1, false);
     check('"Lưu" (không kèm cờ gửi): ghi được một ngày', luu.status === 200 && luu.data.daGhi === 1, luu.data);
     check('…KHÔNG gửi tin cho gia đình, không trả guiTin', (await tinThucDon()).length === truoc && !('guiTin' in luu.data), luu.data);
 
-    const tep2 = await tepTuan(QT, 1, 'cs1', doiThuSau('Bún Excel hai'));
-    const gui = await req('POST', '/api/menu/nap-excel', { cookie: QT, body: { campusId: 'cs1', tep: tep2, tuan: tuan(1), luu: true, guiPhuHuynh: true } });
-    check('"Lưu và gửi": ghi được và báo đã gửi', gui.status === 200 && gui.data.daGhi === 1 && gui.data.guiTin && gui.data.guiTin.lyDo === 'da-gui', gui.data);
+    const gui = await nap(tep1, 1, true);
+    check('nạp lại đúng tệp đó, bấm "Lưu và gửi": không ghi gì nhưng VẪN gửi (gia đình chưa nhận bản này)',
+      gui.status === 200 && gui.data.daGhi === 0 && gui.data.guiTin && gui.data.guiTin.lyDo === 'da-gui' && gui.data.guiTin.soTuan === 1, gui.data);
     const ds = await tinThucDon();
-    const tieuDe = `Thực đơn từ ${ddmm(ngayCua(1)[4])} đến ${ddmm(ngayCua(1)[4])} đã có`;
-    check('nhà hai con nhận đúng MỘT tin mới, đúng tiêu đề', ds.length === truoc + 1 && ds.some(n => n.title === tieuDe), ds.map(n => n.title));
+    const moi = ds.filter(n => n.title.startsWith(tieuDeTuan));
+    check('tin theo TUẦN ("Thực đơn tuần từ … đã cập nhật"), không phải tin vài ngày',
+      ds.length === truoc + 1 && !ds.some(n => /^Thực đơn từ /.test(n.title)), ds.map(n => n.title));
+    check('nhà hai con nhận đúng MỘT tin mới, kèm giờ (hôm nay tuần này đã có tin cùng tên)',
+      moi.length === 3 && moi.filter(n => /\(lúc \d{2}:\d{2}/.test(n.title)).length === 2, moi.map(n => n.title));
 
-    const lai = await req('POST', '/api/menu/nap-excel', { cookie: QT, body: { campusId: 'cs1', tep: tep2, tuan: tuan(1), luu: true, guiPhuHuynh: true } });
-    check('nạp lại đúng tệp đó kèm "gửi": không ghi gì, không gửi ("khong-doi")',
-      lai.data.daGhi === 0 && lai.data.guiTin && lai.data.guiTin.lyDo === 'khong-doi' && (await tinThucDon()).length === truoc + 1, lai.data);
+    const lai = await nap(tep1, 1, true);
+    check('bấm "Lưu và gửi" lần nữa: không gửi ("khong-doi")',
+      lai.data.guiTin && lai.data.guiTin.lyDo === 'khong-doi' && (await tinThucDon()).length === truoc + 1, lai.data);
+    const the = await req('PUT', '/api/menu/tuan', { cookie: QT, body: {
+      campusId: 'cs1', guiPhuHuynh: true,
+      ngay: (await req('GET', `/api/menu?tuan=${tuan(1)}&campusId=cs1`, { cookie: QT })).data.menus
+        .filter(m => ngayCua(1).includes(m.date)).map(m => ({ date: m.date, meals: m.meals })) } });
+    check('thẻ tuần "Lưu và gửi" không đổi gì sau đó: cũng "khong-doi" (cùng một vân tay cả tuần)',
+      the.data.guiTin && the.data.guiTin.lyDo === 'khong-doi', the.data);
 
     const tep3 = await tepTuan(QT, 1, 'cs1', doiThuSau('Bún Excel ba'));
-    const ba = await req('POST', '/api/menu/nap-excel', { cookie: QT, body: { campusId: 'cs1', tep: tep3, tuan: tuan(1), luu: true, guiPhuHuynh: true } });
+    const ba = await nap(tep3, 1, true);
     const ds3 = await tinThucDon();
-    check('đổi món rồi nạp kèm "gửi" lần nữa trong cùng ngày: gửi được, tin kèm giờ',
-      ba.data.guiTin && ba.data.guiTin.lyDo === 'da-gui' && ds3.length === truoc + 2
-        && ds3.some(n => n.title.startsWith(`${tieuDe} (lúc `)), [ba.data, ds3.map(n => n.title)]);
+    check('đổi món rồi nạp kèm "gửi" lần nữa trong cùng ngày: gửi được, thêm đúng một tin',
+      ba.data.daGhi === 1 && ba.data.guiTin && ba.data.guiTin.lyDo === 'da-gui' && ds3.length === truoc + 2, [ba.data, ds3.map(n => n.title)]);
+    check('…bốn tin "đã cập nhật" hôm nay mang bốn tiêu đề khác nhau',
+      new Set(ds3.filter(n => n.title.startsWith(tieuDeTuan)).map(n => n.title)).size === 4, ds3.map(n => n.title));
 
     const xa = await tepTuan(QT, 3, 'cs1', doiThuSau('Bún tuần xa'));
-    const nx = await req('POST', '/api/menu/nap-excel', { cookie: QT, body: { campusId: 'cs1', tep: xa, tuan: tuan(3), luu: true, guiPhuHuynh: true } });
+    const nx = await nap(xa, 3, true);
     check('tuần +3 kèm "gửi": lưu được nhưng chưa gửi (gia đình chưa mở được tuần đó)',
       nx.data.daGhi === 1 && nx.data.guiTin && nx.data.guiTin.lyDo === 'xa' && (await tinThucDon()).length === truoc + 2, nx.data);
+    const qua = await tepTuan(QT, -1, 'cs1', doiThuSau('Bún tuần trước'));
+    const nq = await nap(qua, -1, true);
+    check('tuần trước kèm "gửi": báo "da-qua", không gửi tin',
+      nq.status === 200 && nq.data.guiTin && nq.data.guiTin.lyDo === 'da-qua' && (await tinThucDon()).length === truoc + 2, nq.data);
 
     const nk = doc("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'menu-gui-tuan'")[0].n;
     check('nhật ký thao tác: mỗi lượt gửi thật một dòng (3 từ thẻ tuần + 2 từ Excel)', nk === 5, nk);
