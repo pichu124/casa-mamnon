@@ -174,7 +174,8 @@ try {
     const t2 = cong(HOM, -((new Date(`${HOM}T00:00:00Z`).getUTCDay() + 6) % 7));
     const t2Sau = cong(t2, 7);
     const ddmm = (x) => `${x.slice(8, 10)}/${x.slice(5, 7)}`;
-    const luu = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1',
+    // Đ264c: báo gia đình qua nút "Lưu và gửi cho phụ huynh" (`guiPhuHuynh: true`).
+    const luu = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', guiPhuHuynh: true,
       ngay: [{ date: t2Sau, meals: [{ type: 'lunch', label: 'Bữa trưa', time: '11:20', items: ['Cơm gà Đ261e'] }] }] } });
     check('đối chứng — văn phòng lưu thực đơn tuần sau của cơ sở 1', luu.status === 200 && luu.data.daLuu === 1, luu.data);
     const tieuDe = `Thực đơn tuần từ ${ddmm(t2Sau)} đã có`;

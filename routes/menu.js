@@ -663,6 +663,8 @@ function danhDauDaBao(campusId, cacNgay) {
     for (const thuHai of new Set(cacNgay.map(mau.thuHaiCua))) {
       for (const cs of phamVi) {
         db.run('INSERT OR IGNORE INTO menu_mau_bao (campusId, thuHai, baoLuc) VALUES (?, ?, ?)', [cs, thuHai, luc]);
+        // Thực đơn gia đình vừa được báo trông thế nào (Đ264c): bấm gửi lại mà không đổi gì thì không gửi.
+        mau.ghiDaGui(cs, thuHai);
       }
     }
   } catch (err) {
@@ -689,6 +691,47 @@ function nhomCuaBep(campusId) {
   return campusId
     ? db.all('class_campus', 'SELECT classId FROM class_campus WHERE campusId = ?', [campusId]).map(r => r.classId)
     : db.classes().map(c => c.id);
+}
+
+// "LƯU VÀ GỬI CHO PHỤ HUYNH" (Đ264c). Góp ý 01/12: *"Bổ sung nút lưu và gửi cho
+// phụ huynh."* Lưu thường KHÔNG báo nữa — người soạn chọn lúc nào gia đình nhận
+// tin. Tuần sau chưa ai báo thì việc hẹn giờ thứ Sáu vẫn báo như cũ.
+//
+// Mỗi nhà một tin (Đ261e). Không gửi khi: tuần gia đình chưa mở được (chỉ tuần
+// này, tuần sau), tuần chưa có món, hay gia đình đã được báo đúng thực đơn này
+// rồi (vân tay `menu_tuan_da_gui`). Đã báo mà nay đổi món thì tin ghi "đã cập
+// nhật". Trả { daGui, lyDo }: 'da-gui' | 'xa' | 'trong' | 'khong-doi' | 'chua-gui-duoc'.
+function tinGiaDinhCua(campusId, thuHai) {
+  const truoc = mau.tinDaGui(campusId, thuHai);
+  const bao = db.first('menu_mau_bao', 'SELECT baoLuc FROM menu_mau_bao WHERE campusId = ? AND thuHai = ?', [campusId || '', thuHai]);
+  return {
+    guiDuoc: trongTamBao(thuHai),
+    daGui: !!(truoc || bao),
+    guiLuc: (truoc && truoc.guiLuc) || (bao && bao.baoLuc) || null,
+    daDoiSauKhiGui: !!truoc && truoc.vanTay !== mau.vanTayTuan(campusId, thuHai),
+  };
+}
+
+function guiTinTuan(campusId, thuHai, nguoiGui) {
+  if (!trongTamBao(thuHai)) return { daGui: 0, lyDo: 'xa' };
+  const thuSau = congNgay(thuHai, 4);
+  const coMon = thucDonCua(campusId, thuHai, congNgay(thuHai, 6))
+    .some(m => (m.date <= thuSau || laNgayCoThucDon(campusId, m.date)) && mau.coMon(m.meals));
+  if (!coMon) return { daGui: 0, lyDo: 'trong' };
+  const truoc = mau.tinDaGui(campusId, thuHai);
+  if (truoc && truoc.vanTay === mau.vanTayTuan(campusId, thuHai)) return { daGui: 0, lyDo: 'khong-doi' };
+  const daBao = !!db.first('menu_mau_bao', 'SELECT thuHai FROM menu_mau_bao WHERE campusId = ? AND thuHai = ?', [campusId || '', thuHai]);
+  const daGui = tb.guiMoiNhaMotTin(nhomCuaBep(campusId), {
+    title: `Thực đơn tuần từ ${ddmm(thuHai)} ${daBao ? 'đã cập nhật' : 'đã có'}`,
+    body: daBao ? 'Nhà bếp vừa sửa thực đơn tuần. Mở Thực đơn để xem từng ngày con ăn gì.'
+      : 'Nhà bếp vừa đăng thực đơn tuần. Mở Thực đơn để xem từng ngày con ăn gì.',
+    category: 'Khác', createdBy: nguoiGui, hash: lienKetTuan(thuHai),
+  });
+  // guiMoiNhaMotTin nuốt lỗi và trả rỗng (kể cả khi hôm nay đã gửi đúng tin
+  // này): chưa gửi thì chưa ghi dấu, bấm lại sau được.
+  if (!daGui.length) return { daGui: 0, lyDo: 'chua-gui-duoc' };
+  danhDauDaBao(campusId, [thuHai]);
+  return { daGui: daGui.length, lyDo: 'da-gui' };
 }
 
 module.exports = (app) => {
@@ -734,6 +777,9 @@ module.exports = (app) => {
       // không phải dữ liệu của một đứa trẻ nào.
       tep: tepCuaTuan(from, campusId),
       taiTepDuoc: !!(req.user && req.user.role === 'admin'),
+      // Người soạn (Đ264c): tuần này gia đình đã được báo chưa, và từ lần báo
+      // tới giờ món có đổi không — để biết có cần bấm "Lưu và gửi" nữa không.
+      ...(req.user && req.user.role === 'admin' ? { tinGiaDinh: tinGiaDinhCua(campusId, from) } : {}),
     });
   });
 
@@ -915,6 +961,32 @@ module.exports = (app) => {
     if (kq.loi) return res.status(400).json({ error: kq.loi });
     db.audit(req.user.id, 'menu-lich-huy', l.id, { campusId: l.campusId || null });
     res.json({ ok: true });
+  });
+
+  // ---- Thực đơn dự kiến theo THÁNG (Đ264c): mỗi tuần của tháng một mẫu ----
+  // Cùng quyền với lịch xoay: quản trị trong phạm vi bếp mình.
+  app.get('/api/menu/du-kien-thang', requireRole('admin'), (req, res) => {
+    const quyen = coSoDuocGhi(req.user, String(req.query.campusId || ''));
+    if (!quyen.ok) return res.status(403).json({ error: quyen.loi });
+    const thang = req.query.thang ? mau.thangHopLe(req.query.thang) : ngay.homNay().slice(0, 7);
+    if (!thang) return res.status(400).json({ error: 'Tháng chưa hợp lệ, ví dụ đúng: 2026-12' });
+    res.json({
+      campusId: quyen.campusId || null, thang,
+      tuan: mau.duKienThang(quyen.campusId, thang),
+      mau: mau.dsMau(quyen.campusId).map(ganMa),
+    });
+  });
+
+  app.put('/api/menu/du-kien-thang', requireRole('admin'), (req, res) => {
+    const b = req.body || {};
+    const quyen = coSoDuocGhi(req.user, String(b.campusId || ''));
+    if (!quyen.ok) return res.status(403).json({ error: quyen.loi });
+    const thang = mau.thangHopLe(b.thang);
+    if (!thang) return res.status(400).json({ error: 'Tháng chưa hợp lệ, ví dụ đúng: 2026-12' });
+    const kq = mau.datThang(quyen.campusId, thang, b.tuan, req.user.id);
+    if (kq.loi) return res.status(400).json({ error: kq.loi });
+    db.audit(req.user.id, 'menu-du-kien-thang', quyen.campusId || null, { thang, campusId: quyen.campusId || null });
+    res.json({ campusId: quyen.campusId || null, thang, tuan: kq.tuan });
   });
 
   // SOẠN CẢ TUẦN TRONG MỘT LẦN LƯU.
@@ -1151,28 +1223,20 @@ module.exports = (app) => {
       }
     });
     db.audit(req.user.id, 'menu-update-tuan', campusId || null, { soNgay: sach.length, campusId });
-    // BÁO GIA ĐÌNH (Đ137): "mọi update của nhà trường như thực đơn… cần có
-    // thông báo tới phụ huynh". Gửi cho mọi nhóm ăn bếp này, MỖI NHÀ MỘT TIN
-    // (Đ261e); cùng tuần cùng ngày thì chỉ một lần (chống lặp ở lib/thong-bao.js).
-    // Chỉ những ngày thật sự đổi món (`sach`) và gia đình mở được (`trongTamBao`)
-    // — thứ Bảy, Chủ nhật thì chỉ ngày học bù, ngày khác màn gia đình không hiện (Đ263).
-    const baoNgay = sach.map(x => x.date).filter(d => trongTamBao(d) && laNgayCoThucDon(campusId, d)).sort();
-    if (baoNgay.length) {
-      const tu = baoNgay[0];
-      const daGui = tb.guiMoiNhaMotTin(nhomCuaBep(campusId), {
-        title: `Thực đơn tuần từ ${tu.slice(8, 10)}/${tu.slice(5, 7)} đã có`,
-        body: 'Nhà bếp vừa đăng thực đơn tuần. Mở Thực đơn để xem từng ngày con ăn gì.',
-        category: 'Khác', createdBy: req.user.id,
-        // Bấm vào tiếng chuông trên điện thoại là mở thẳng màn Thực đơn, chứ
-        // không đổ gia đình vào danh sách thông báo rồi bắt tìm tiếp (Đ194) —
-        // ở đúng tuần của tin (Đ261e).
-        hash: lienKetTuan(tu),
-      });
-      if (daGui.length) danhDauDaBao(campusId, baoNgay);
+    // LƯU KHÔNG TỰ BÁO GIA ĐÌNH NỮA (Đ264c, chủ dự án đổi 01/12). Trước đây mọi
+    // lần lưu ngày trong tuần này / tuần sau là gửi tin (Đ137, Đ261e); nay người
+    // soạn chọn nút "Lưu và gửi cho phụ huynh" (`guiPhuHuynh: true`). Tuần sau
+    // chưa ai báo thì việc hẹn giờ thứ Sáu vẫn báo.
+    let guiTin;
+    if ((req.body || {}).guiPhuHuynh === true) {
+      const thuHai = mau.thuHaiCua(ds.map(x => String((x || {}).date || '')).sort()[0]);
+      guiTin = guiTinTuan(campusId, thuHai, req.user.id);
+      if (guiTin.daGui) db.audit(req.user.id, 'menu-gui-tuan', campusId || null, { thuHai, campusId });
     }
     // `giongMau`: ngày giống món đang kế thừa (mẫu, bản dùng chung); `khongDoi`
-    // (Đ261e, khoá thêm): mọi ngày giống hệt bản đang có, không ghi.
-    res.json({ daLuu: sach.length, ngay: sach.map(x => x.date), campusId: campusId || null, giongMau, khongDoi });
+    // (Đ261e, khoá thêm): mọi ngày giống hệt bản đang có, không ghi; `guiTin`
+    // (Đ264c, chỉ khi xin gửi): kết quả gửi tin cho gia đình.
+    res.json({ daLuu: sach.length, ngay: sach.map(x => x.date), campusId: campusId || null, giongMau, khongDoi, ...(guiTin ? { guiTin } : {}) });
   });
 
   // Quản trị soạn/sửa thực đơn một ngày. Mỗi ngày một bản ghi, ghi đè cả ngày.

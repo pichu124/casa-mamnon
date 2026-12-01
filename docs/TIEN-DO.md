@@ -12,6 +12,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Góp ý của trường 20/10 (Đ241): từng mục, đợt làm, việc chờ quyết** → `docs/PHAN-HOI-TRUONG-2010.md`
 - **Góp ý của trường 18/11 (Đ260a–m): làm gì, còn mở gì** → dòng Đ260 cuối nhật ký commit, và khung “Đ260 — việc còn mở” ngay dưới đây
 - **Kiểm thử thay trường 26/11 (Đ261a–g): sửa gì, còn mở gì** → khung “Đ261” ngay dưới đây, dòng Đ261 cuối nhật ký commit; việc chủ dự án làm trên VPS → `docs/DUA-VAO-DUNG.md`
+- **Phản hồi trường 01/12 (Đ264a–e): quyết định chủ dự án, sửa gì, còn mở gì** → khung “Đ264” ngay dưới đây, dòng Đ264 cuối nhật ký commit
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -38,6 +39,119 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > `dontra_*` và ảnh trong `uploads/` của máy đã chạy bản cũ không bị đụng tới, vẫn
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
+
+### Đ264 — phản hồi trường 01/12 (01/12/2026)
+
+Năm phiếu trường gửi ngày 01/12 (máy thử v151), năm đơn vị a–e, mỗi đơn vị một
+worktree rồi gộp về nhánh. **Quyết định của chủ dự án 01/12:** (1) bỏ tuỳ chọn cho
+gia đình rút chia sẻ ảnh: công tắc `choRutChiaSeAnh` **mặc định TẮT**, chỉ ban giám
+hiệu toàn trường bật được ở Quản trị → Tính năng, thẻ "Ảnh chung của nhóm"; (2) tin
+**toàn trường** giữ như hiện nay, chỉ ban giám hiệu ghim; quản lý / văn phòng cơ sở
+ghim và thu hồi tin **nhóm** của cơ sở mình; (3) thực đơn đúng ba thẻ, "Lưu" không
+gửi, có thêm "Lưu và gửi cho phụ huynh"; (4) phiếu 4 bữa sữa chiều: đã có ở Nhật ký
+→ "Bữa ăn theo cơ sở" (Đ260g), không làm thêm.
+
+- **a — kế hoạch của bé: quản lý duyệt được bản cô gửi** (phiếu 1, phiếu 5). Gốc:
+  cột `coLap` của một phần kế hoạch giữ **người lưu đầu tiên**, và `gui-duyet` chép
+  lại nguyên giá trị đó; quản lý đã chạm vào bản trước ("Đặt cả nhóm", "Chép tháng
+  trước", lưu giúp một bé) thì bị coi là người lập mãi, luật chống tự duyệt chặn
+  quản lý dù cô đã sửa và tự bấm gửi. Sửa: gửi duyệt ghi **người bấm gửi** làm người
+  lập. Quản lý tự gửi vẫn bị chặn, câu 403 nêu phần, tên bé, tên người gửi; màn duyệt
+  ghi "Phần này do chính anh/chị gửi duyệt — nhờ một quản lý khác duyệt giúp.". Bản
+  do tài khoản quản trị gửi nay cũng báo người duyệt khác (trước đây `role !==
+  'admin'` bỏ cả lượt); duyệt / gửi lại báo cả các cô cùng phần (`ctCuaCo`); duyệt
+  xong gia đình nhận MỘT tin `ke-hoach` mỗi bé mỗi lượt ("Kế hoạch tháng … của <bé>
+  đã được duyệt", mở `#/hanhtrinh/<mã bé>`), mỗi (kế hoạch, chương trình) chỉ báo
+  một lần — bảng `kehoachbe_bao_gia_dinh`; gửi lại, tháng đã qua, Hành trình tắt thì
+  không báo. Phần đã gửi duyệt TRƯỚC bản vá vẫn mang người lưu đầu tiên: cô "Rút
+  lại" rồi "Gửi duyệt" lại là quản lý duyệt được.
+- **b — ghim / thu hồi thông báo của cơ sở** (phiếu 2). Máy chủ vốn đã cho quản lý
+  / văn phòng cơ sở ghim, bỏ ghim, thu hồi mọi tin nhóm trong cơ sở mình (cả tin cô
+  gửi; thu hồi chỉ ẩn, dữ liệu giữ). Gốc lỗi ở màn hình: nút ghim vẽ theo `role ===
+  'admin'`, nên văn phòng mở tin TOÀN TRƯỜNG vẫn thấy "📌 Ghim lên đầu", bấm thì 403
+  — đúng bước B15 của bản thử nhanh (tin mẫu nt1, nt2, nt4 đều toàn trường). Sửa:
+  danh sách trả cờ `ghimDuoc` (cùng các chốt PUT đang hỏi), nút chỉ vẽ khi có cờ;
+  quản trị mở tin toàn trường không ghim được thì đọc câu "Thông báo toàn trường do
+  ban giám hiệu ghim. Cơ sở ghim được thông báo của các nhóm trong cơ sở mình.".
+  Nhật ký có tên tiếng Việt cho `notification-pin` / `notification-unpin` (trước
+  hiện mã tiếng Anh; goi-ten không bắt vì mã chọn bằng toán tử ba ngôi — đã tách
+  thành hai lời gọi).
+- **c — thực đơn ba thẻ** (phiếu 3). "Thực đơn tuần": lưới gõ ngay, món lấy sẵn
+  từ thực đơn dự kiến, nhãn từng ngày "Theo Thực đơn N" / "Theo bản dùng chung" /
+  "Đã chỉnh riêng tuần này" / "Chưa có món", nút ‹ › sang tuần bất kỳ, Excel tuần
+  và tệp đính kèm dưới lưới; bỏ nút "Soạn cả tuần" và hộp sửa từng ngày. "Kho thực
+  đơn mẫu": bấm tên mẫu mở rộng lưới 5 ngày trong thẻ ("Lưu thực đơn mẫu", "Thu
+  gọn"), nạp Excel vào mẫu. "Thực đơn dự kiến": chọn tháng, mỗi tuần một mẫu, "Tự
+  điền xoay vòng", xem trước, "Mở tuần"; lịch xoay dài hạn cũ gấp cuối thẻ (đường
+  mới `GET/PUT /api/menu/du-kien-thang`). **Luật báo đổi:** `PUT /api/menu/tuan` không
+  tự gửi tin nữa ("Lưu"); kèm `guiPhuHuynh: true` ("Lưu và gửi cho phụ huynh") thì
+  gửi mỗi nhà một tin, không gửi khi tuần gia đình chưa mở được, tuần trống, hay
+  món y hệt lần báo trước (vân tay ở bảng `menu_tuan_da_gui`); đổi món sau lần báo
+  thì tin ghi "đã cập nhật"; tiêu đề mang ngày thứ Hai của tuần. Thứ Sáu vẫn tự báo
+  tuần sau nếu chưa ai gửi. Trên máy tính (≥ 1100px) đủ 5 ngày một hàng (`.luoi-5`).
+- **d — video quay ngay trong app bị mờ** (R1, iPhone). Gốc (đọc mã WebKit, chưa đo
+  trên iPhone thật): máy ảnh mở từ ô chọn tệp (`WKFileUploadPanel` → `_showCamera`)
+  không đặt `videoQuality`, mặc định Medium (~480x360, ~1 Mb/s); chọn từ thư viện ảnh
+  thì ra bản gốc 1080p/4K. Máy chủ còn nén lại tệp vốn đã nhỏ ở CRF 23, bitrate rơi
+  còn khoảng một nửa. Sửa: tệp có cạnh ngắn ≤ 720 nén CRF 18 (maxrate, trần dung
+  lượng, bộ lọc xoay giữ nguyên); dòng `[nen-video] lượt …` ghi thêm Mb/s vào/ra và
+  CRF. Album: lời gợi ý dưới nút chọn chỉ cách quay bằng ứng dụng Camera rồi chọn từ
+  thư viện ảnh (bỏ câu mời quay trực tiếp). Album và Ghi nhanh: video có cạnh ngắn
+  dưới 720 thì nhắc "Đoạn phim này điện thoại quay ở chất lượng thấp nên xem sẽ hơi
+  mờ…".
+- **e — công tắc "cho gia đình xin rút chia sẻ ảnh", mặc định tắt** (quyết định 1).
+  Bảng `settings` khoá `'chia-se-anh'`, giá trị `{choRutChiaSeAnh}`; không có dòng =
+  TẮT; không nhớ tạm. `lib/db.js` chỉ thêm `choRutChiaSeAnh`, `datChoRutChiaSeAnh`,
+  `chiaSeGiaDinhHieuLuc` (commit riêng). Khi tắt: `coBeTuChoiChiaSe(TungHoc)` trả
+  false (hết câu hỏi "Trong ảnh / video có bé khác không?", hết lời nhắc gắn tên, tin
+  album đi như nhóm không ai rút), bộ lọc ảnh coi mục ② là đồng ý; máy chủ trả 400
+  khi ghi ② = rút (cả đường văn phòng lẫn `PUT /api/dong-y`); màn Sửa hồ sơ bé không
+  có ô chọn mục ②. **Không UPDATE/DELETE `student_consent`**: lời rút đã ghi giữ
+  nguyên, bật lại là có hiệu lực lại. API `GET/PUT /api/admin/chia-se-anh` (mọi quản
+  trị đọc, chỉ ban giám hiệu toàn trường đổi; nhật ký `chia-se-anh-cong-tac`).
+
+**Bài mới** (đã đăng ký): `phan-hoi-0112-ke-hoach-duyet` (34), `thong-bao-quyen-co-so`
+(56), `thong-bao-quyen-co-so-giao-dien` (25), `thuc-don-luu-gui` (52),
+`thuc-don-ba-the-giao-dien` (44), `nen-video-nguon-nho` (10),
+`video-quay-truc-tiep-giao-dien` (16), `rut-chia-se-anh-cong-tac` (43),
+`rut-chia-se-anh-cong-tac-giao-dien` (23). **Bài cũ đã sửa theo hành vi chủ dự án
+duyệt:** `nhap-hoc-giao-dien` (~:150, chọn tin có `ghimDuoc` — văn phòng không còn nút
+trên tin toàn trường); thực đơn — `thuc-don-mau`, `thuc-don-bao-mot-lan`,
+`phan-hoi-2611-thuc-don`, `ngay-hoc-lien-thong`, `phan-hoi-2611-giao-dien` (lưu kèm
+`guiPhuHuynh: true`, tiêu đề tin theo thứ Hai), `bien-soan-giao-dien`,
+`thuc-don-hoc-bu-giao-dien`, `ra-soat-0710-bo-sung-giao-dien`, `thuc-don-mau-giao-dien`,
+`thuc-don` [8] (lưới gõ ngay, không còn "Soạn cả tuần" / hộp từng ngày),
+`thuc-don-co-so` (đếm lời gọi tuần 3 → 2, phép "không viết thẳng URL" giữ nguyên);
+ảnh — 18 bài canh luật rút ② chỉ thêm `batChoRutChiaSeAnh(DIR)` ở đầu bài (helper mới
+trong `test/_chung.mjs`), không nới phép nào. **Hai bài sửa vì sang tháng 12:**
+`ngay-hoc-lien-thong` dựng dữ liệu mẫu theo đồng hồ cố định (`CASA_GIO_THU`
+2026-11-25T09:00 — dữ liệu dựng theo giờ thật có thêm dòng điểm danh trong tháng bài
+đếm); `moc-ra-soat-tru-hoan` dựng đơn hoàn trên ba ngày thường đầu tháng thay cho
+05–07 cố định (05, 06/12/2026 là cuối tuần). `public/sw.js` v152.
+
+**Cổng cuối (01/12):** `CHECK_FULL=1 ./scripts/check.sh` **216 tệp / 11.977 phép, 0 đỏ**; `npm run test:giao-dien` **79 tệp / 3.320 phép, 0 đỏ**.
+
+**Còn mở:** (1) nạp Excel thực đơn tuần vẫn tự gửi tin (chỉ ngày đổi, tuần gia đình
+mở được) — ngược tinh thần "người soạn chọn"; chờ chủ dự án quyết có thêm "Lưu và
+gửi" trong hộp xem trước không; (2) gửi tin thực đơn lần hai cùng ngày bị chặn trùng
+tiêu đề (`guiMoiNhaMotTin`), màn báo "Chưa gửi được tin… thử lại sau", hôm sau mới
+gửi được; (3) bài `goi-ten` không bắt mã nhật ký chọn bằng toán tử ba ngôi — còn ≥ 9
+lời gọi (routes/modules.js:46, routes/attendance.js:1501,
+modules/kehoachbe/routes.js:1170, modules/hocphi/routes.js:1021/1071/1111/1140,
+modules/baocaohoctap/routes.js:552), chưa kiểm đã có tên tiếng Việt chưa; (4)
+CLAUDE.md câu "Ảnh nhóm: một ảnh chỉ hiện cho gia đình khác khi mọi bé trong ảnh đều
+có đồng ý chia sẻ…" và câu dữ liệu nhạy cảm theo NĐ 13/2023 / Luật 91/2025 cần chủ dự
+án xem lại khi công tắc tắt (lưu ý pháp lý đã ghi trong thẻ Quản trị); (5) chuông
+"kế hoạch chờ duyệt" có thể bị tính đã đọc ngay khi quản lý mở màn Kế hoạch
+(`xemLaDoc`) — chưa tìm ra lỗi máy chủ nào làm mất chuông, cần hỏi lại trường ai
+bấm gửi và quản lý đã mở màn trước chưa; (6) `routes/push.js` thẻ "Thông báo trên
+điện thoại" chưa kể dòng "kế hoạch của bé cô gửi chờ duyệt" (quản lý) và "kế hoạch
+tháng của con được duyệt" (gia đình) dù tin vẫn đẩy; (7) `beTrongAnh[].dongYChiaSe`
+(routes/albums.js) và Excel xuất ("Đồng ý chia sẻ ảnh" ở admin.js, xuatbaocao) vẫn ghi
+giá trị đang lưu, không phải giá trị có hiệu lực khi công tắc tắt; (8) tin TOÀN
+TRƯỜNG: mọi quản trị có `/api/notifications` (cả văn phòng, quản lý một cơ sở) vẫn
+sửa chữ và thu hồi được tin của ban giám hiệu (L12, `kiem-thu-r4-tin` canh) — chưa
+siết vì là bớt quyền chưa duyệt.
 
 ### Đ263 — Ngày học & thứ Bảy, và chữ "video" (30/11/2026)
 
@@ -1714,3 +1828,4 @@ khung bảy tiết 35 phút đều là chữ và khung ĐÚNG.
 | 26/11/2026 | **Đ261 — KIỂM THỬ THAY TRƯỜNG TRƯỚC KHI DÙNG THẬT, VÀ BẢY ĐƠN VỊ SỬA (Đ261a–j, cộng đơn vị tài liệu Đ261z).** Sáu báo cáo kiểm thử trên `72c3336` (v148): R1–R4 bốn vai người dùng đi theo hướng dẫn thử, S tải 300 bé, O vận hành; không có đường nào có nút trên màn hình mà gia đình lộ dữ liệu bé nhà khác. **a** nhập danh sách (ngày sinh ngày/tháng/năm `lib/ngay-sinh.js`, dòng `VI-DU`, ba cột phụ huynh 2, băm bất đồng bộ, thẻ đỏ tên nhóm gần giống), “Thêm phụ huynh” hỏi rồi nối, một cô chính nhiều nhóm (`db.datCoCuaNhom`, `db.themCoVaoNhom`). **b** chống dò mật khẩu ba bộ đếm, bảng phiên chỉ giữ mã băm (`lib/auth.js` ba bước, `routes/push.js`), `body-parser` 2.4.0 / `qs` 6.17.1, `password.verifyAsync`, trang chủ không vẽ hai lần. **c** album “chọn nhà” chặn thật, cho nghỉ / nhận lại giữ khoảng học, tin ảnh gắn thẻ chỉ đi khi xem được, sửa chữ tin nhóm do cô gửi chỉ cô và ban giám hiệu cấp 1, `phong-chung` cũ 410, kênh nhắn theo nhóm hiện tại (L34), chữ “ảnh / video” — đóng hai hở đã biết của Đ260 (`/phong-chung` cũ, thẻ album ghi “N ảnh” khi có video). **d** khoá nút gửi + chặn đơn trùng 60 giây, đóng hộp khi đổi màn (`UI.dongHopKhiDoiMan`), câu mất mạng theo vai, “Nghỉ không phép” cam ở màn gia đình, lý do tự điền, nhật ký theo cơ sở, “15,5” ở ô cân đo. **e** báo cáo 6 tháng có lại chữ mức, QUY TẮC 5 ở báo cáo tháng chặn ở máy chủ, thực đơn mỗi nhà một tin / mở đúng tuần / không báo khi không đổi / tuần xa thứ Sáu mới báo / “Bữa phụ” theo giờ, cô khác không thấy quan sát chưa nhận định của cô kia, Ghi nhanh bỏ thẻ phép thử (`?thu=1`), “xử lý video”, biểu phí “Mở khoá”. **f** xuất Excel không chặn app (`xlsx.ghiAsync`; `/healthz` 633–678 → 49–84 ms), mỗi lúc một lượt xuất, N+1 gom bằng `db.beDuocXemTrong`. **g** `scripts/canh-may.js`, `scripts/cap-nhat-may-chu.sh`, `docs/DUA-VAO-DUNG.md` (mới), `docs/SAO-LUU.md` viết lại, Caddy vào `docs/TRIEN-KHAI.md`. **z** hai hướng dẫn thử khớp bản vá (chờ chép lên bản chính), Sổ nợ nền chung +4 (O3, O4, O8, O5 — còn nợ 29), `DUA-VAO-DUNG.md` kiểm nén JSON sau đăng nhập và `npm ci` khi cập nhật lên bản này, `.gitignore`. `public/sw.js` v149. **Bài mới 19 tệp** (13 máy chủ, 6 giao diện) và bài cũ phải sửa: liệt kê ở khung “Đ261” đầu tệp. **h** O5 chặn ở máy chủ cho mọi vai (23 tệp test thêm `daDoiMatKhau`). **i** màu cam trang chủ cô, ô tiền / giờ công nhận dấu phẩy, rà soát bỏ cuối tuần. **j** sửa các lỗi reviewer: tên đăng nhập dài làm hết bộ nhớ (chặn), gói `/me` của mật khẩu tạm không còn hồ sơ bé, nhập tệp / Nhận một bé soát cơ sở khi nối phụ huynh, cấp lại mật khẩu gỡ khoá. Bài mới thêm 10 tệp (h 2, i 2, j 6). **Cổng cuối:** `CHECK_FULL=1 ./scripts/check.sh` 205 tệp / 11.472 phép, 0 đỏ; `npm run test:giao-dien` 70 tệp / 3.048 phép, 0 đỏ. **Quyết định, đánh đổi và việc còn mở** (O3, O4, B3, L34, QUY TẮC 5, mỗi nhà một tin; ảnh nhóm bé đời cũ đã nghỉ (5c); chốt sổ cuối tuần, mức tiền sàn; `teachers` lặp theo bé; `cho-duyet` 866 câu; các điểm đáng ngờ; offline app shell; tiếng Anh): khung “Đ261” đầu tệp. | Đ261 |
 | 30/11/2026 | **Đ262 — SỬA THEO KẾT QUẢ THỬ TRÊN ĐIỆN THOẠI THẬT (27/11, 11/13 đạt).** **a** ô xem trước video iPhone dùng ảnh bìa máy chủ (`/api/albums/video/:id/bia`), máy chủ xoay tường minh theo ma trận + `-display_rotation 0` + dòng nhật ký chiều, ô video `contain`, tin album chỉ tới nhà xem được + lời báo cô, tin Hành trình mở đúng bé. **b** chạm tin một lần là vào (màn Thông báo không vẽ đè; service worker focus rồi nhắn trang đổi màn, `App.ngheMoManTuTinDay`), tin về bé mang mã bé (tới lớp mở thẳng ảnh, cân đo, xin nghỉ, nhật ký, báo cáo, liên hệ khẩn, lịch nhóm). `public/sw.js` v150. Bài mới 5 tệp. **Cổng cuối:** 207 tệp / 11.543 phép, 0 đỏ; giao diện 73 tệp / 3.115 phép, 0 đỏ. Còn mở (A19 chưa xác nhận nguyên nhân, lệnh chẩn đoán VPS): khung “Đ262” đầu tệp. | Đ262 |
 | 30/11/2026 | **Đ263 — NGÀY HỌC & THỨ BẢY (phân hệ `ngayhoc`) VÀ CHỮ "VIDEO".** Ngày học bù theo cả trường / cơ sở (có thực đơn, tiền ăn, ngày công) và đợt học thứ Bảy theo từng bé (không tiền ăn); một nguồn sự thật `lib/ngay-hoc.js` (cơ sở theo từng ngày, giữ lịch sử khi chuyển cơ sở); chốt sổ / rà soát / "Cả nhóm có mặt" / đơn nghỉ / tiền ăn / báo ăn / xuất báo cáo / trang chủ / ngày công / thực đơn đọc nguồn đó; màn `#/ngayhoc`; đồng hồ thử `CASA_GIO_THU`; câu "Trong video có bé khác không?". `public/sw.js` v151. Bài mới 6 tệp. **Cổng cuối:** 211 tệp / 11.779 phép, 0 đỏ; giao diện 75 tệp / 3.220 phép, 0 đỏ. Còn mở: khung “Đ263” đầu tệp. | Đ263 |
+| 01/12/2026 | **Đ264 — PHẢN HỒI TRƯỜNG 01/12: NĂM ĐƠN VỊ (Đ264a–e).** Quyết định chủ dự án 01/12: công tắc cho gia đình rút chia sẻ ảnh mặc định tắt; tin toàn trường chỉ ban giám hiệu ghim, cơ sở ghim / thu hồi tin nhóm của mình; thực đơn ba thẻ, "Lưu" không gửi; bữa sữa chiều đã có ở "Bữa ăn theo cơ sở". **a** gửi duyệt kế hoạch của bé ghi người bấm gửi làm người lập (quản lý đặt sẵn kế hoạch chung vẫn duyệt được bản cô gửi), bản quản trị gửi báo người duyệt khác, duyệt / gửi lại báo cô cùng phần, gia đình nhận tin duyệt mở Hành trình đúng bé (`kehoachbe_bao_gia_dinh`). **b** nút ghim chỉ hiện khi máy chủ báo `ghimDuoc`, tin toàn trường nói rõ ai ghim, nhật ký có tên tiếng Việt cho ghim / bỏ ghim. **c** thực đơn ba thẻ (lưới gõ ngay, kho mẫu mở rộng, dự kiến theo tháng `/api/menu/du-kien-thang`), "Lưu và gửi cho phụ huynh" mỗi nhà một tin, không gửi trùng (`menu_tuan_da_gui`). **d** máy chủ nén CRF 18 video vốn nhỏ, nhật ký ghi Mb/s, Album / Ghi nhanh chỉ cách quay rõ nét và nhắc khi đoạn phim chất lượng thấp. **e** công tắc `choRutChiaSeAnh` (`settings` khoá `'chia-se-anh'`, `/api/admin/chia-se-anh`, thẻ "Ảnh chung của nhóm"), lời rút cũ giữ nguyên. Hai bài sửa vì sang tháng 12 (`ngay-hoc-lien-thong`, `moc-ra-soat-tru-hoan`). `public/sw.js` v152. Bài mới 9 tệp. **Cổng cuối:** `CHECK_FULL=1 ./scripts/check.sh` 216 tệp / 11.977 phép, 0 đỏ; `npm run test:giao-dien` 79 tệp / 3.320 phép, 0 đỏ. Còn mở: khung “Đ264” đầu tệp. | Đ264 |

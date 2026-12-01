@@ -2399,6 +2399,36 @@ module.exports = (app) => {
     return { parent, matKhau, quanHe: ghiQuanHe(studentId, parent.id, p.quanHe) };
   }
 
+  // CÔNG TẮC "CHO GIA ĐÌNH XIN RÚT CHIA SẺ ẢNH" (Đ264e — chủ dự án quyết 01/12).
+  //
+  // Mặc định TẮT: mọi ảnh chung hiện cho mọi gia đình có bé được gắn tên, văn
+  // phòng không ghi được lời rút ② nữa. Luật nằm ở `db.choRutChiaSeAnh`; đây
+  // chỉ là chỗ đọc và đổi. Mọi quản trị ĐỌC được (màn hồ sơ bé của văn phòng
+  // cần biết có vẽ lựa chọn "Gia đình xin rút" hay không). Chỉ ban giám hiệu
+  // cấp 1 ĐỔI được: đây là một quyết định pháp lý của cả trường, không phải
+  // việc của một cơ sở hay của văn phòng.
+  const laBanGiamHieu = (u) => db.chucVu(u) === null || db.chucVu(u) === 'hieu-truong';
+
+  app.get('/api/admin/chia-se-anh', onlyAdmin, (req, res) => {
+    res.json({
+      choRutChiaSeAnh: db.choRutChiaSeAnh(),
+      suaDuoc: laBanGiamHieu(req.user) && db.phamViCoSo(req.user) === null,
+    });
+  });
+
+  app.put('/api/admin/chia-se-anh', onlyAdmin, (req, res) => {
+    if (chanNeuChiMotCoSo(req, res, 'Bật tắt việc cho gia đình xin rút chia sẻ ảnh')) return;
+    if (!laBanGiamHieu(req.user)) {
+      return res.status(403).json({ error: 'Chỉ ban giám hiệu mới bật tắt được việc cho gia đình xin rút chia sẻ ảnh.' });
+    }
+    const bat = (req.body || {}).choRutChiaSeAnh;
+    if (typeof bat !== 'boolean') return res.status(400).json({ error: 'Chưa rõ muốn bật hay tắt' });
+    const truoc = db.choRutChiaSeAnh();
+    const sau = db.datChoRutChiaSeAnh(bat);
+    db.audit(req.user.id, 'chia-se-anh-cong-tac', null, { truoc, sau });
+    res.json({ ok: true, choRutChiaSeAnh: sau });
+  });
+
   // Văn phòng ghi lại giấy đồng ý gia đình đã ký.
   //
   // Ba mục tách riêng, đúng như tờ giấy: ① hồ sơ học tập ② chia sẻ ảnh và câu
@@ -2418,6 +2448,11 @@ module.exports = (app) => {
     const nhan = {};
     for (const k of ['hoSoHocTap', 'chiaSeGiaDinh', 'truyenThong']) {
       if (k in body) nhan[k] = body[k] === null ? null : !!body[k];
+    }
+    // Đ264e: trường đang để mọi gia đình đồng ý chia sẻ ảnh (công tắc tắt) thì
+    // không ghi được lời rút ②. Chặn TRƯỚC khi ghi bất cứ mục nào.
+    if (nhan.chiaSeGiaDinh === false && !db.choRutChiaSeAnh()) {
+      return res.status(400).json({ error: LOI_KHONG_RUT_CHIA_SE });
     }
     for (const k of ['nguoiKy', 'ngayKy', 'ghiChu']) {
       if (body[k] !== undefined) nhan[k] = String(body[k]);
@@ -3379,6 +3414,11 @@ function quyenTaiKhoan(user) {
     nhanBe: duocGoiDuong(user, '/api/admin/students'),
   };
 }
+
+// Lời từ chối ghi ② = "xin rút" khi công tắc Đ264e đang tắt.
+const LOI_KHONG_RUT_CHIA_SE = 'Trường đang để mọi gia đình đồng ý chia sẻ ảnh theo giấy nhập học, '
+  + 'nên không ghi được "Gia đình xin rút" ở mục chia sẻ ảnh. Cần thì ban giám hiệu bật lại '
+  + 'ở Quản trị → Tính năng.';
 
 // Chặn một việc ảnh hưởng TOÀN HỆ THỐNG khi người bấm chỉ phụ trách một cơ sở.
 // Trả về true nghĩa là ĐÃ gửi lỗi, chỗ gọi phải return ngay.

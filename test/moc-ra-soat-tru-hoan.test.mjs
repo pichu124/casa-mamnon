@@ -156,8 +156,13 @@ try {
   console.log('\n[5] DD-13 — ngày trong đơn hoàn mà bé VẪN ĐI HỌC');
   {
     // Dựng bối cảnh thật: một đơn nghỉ đã duyệt, hoàn 3 ngày, mà bé có mặt 1 hôm.
-    const tu = `${THANG}-05`;
-    const den = `${THANG}-07`;
+    // Ba NGÀY THƯỜNG liền nhau (thứ Hai – thứ Tư đầu tiên của tháng). Trước đây
+    // là cố định 05–07: tháng 12/2026 thì 05, 06 rơi vào thứ Bảy, Chủ nhật — từ
+    // Đ263 cuối tuần không học bù không phải ngày ăn ở trường, nên hôm "có mặt"
+    // ngày 06 không còn là ngày có bữa và bài đỏ theo lịch chứ không theo mã.
+    let tu = `${THANG}-01`;
+    while (new Date(`${tu}T00:00:00Z`).getUTCDay() !== 1) tu = dich(tu, 1);
+    const den = dich(tu, 2);
     const conn = new Database(CSDL);
     const luc = new Date().toISOString();
     conn.prepare(`INSERT INTO leave_requests (id, studentId, parentId, fromDate, toDate, reason, status, createdAt, reviewedBy, reviewNote)

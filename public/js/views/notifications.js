@@ -12,6 +12,8 @@ App.views.notifications = {
   DEFAULT_CAT: { emoji: '📣', bg: '#eef1f5' },
   // Đ260l: gia đình chỉ thấy tin từ ngày bé nhập học — kể cả tin ghim.
   GOI_Y_NHAP_HOC: 'Gia đình nhập học sau ngày đăng sẽ không thấy tin này — cần thì gửi lại.',
+  // Đ264b: cùng câu máy chủ trả khi văn phòng, quản lý cơ sở ghim tin toàn trường.
+  CAU_GHIM_TOAN_TRUONG: 'Thông báo toàn trường do ban giám hiệu ghim. Cơ sở ghim được thông báo của các nhóm trong cơ sở mình.',
   _list: [],
   _root: null,
   _aud: 'class',
@@ -221,10 +223,12 @@ App.views.notifications = {
         n.daSua ? ` · đã chỉnh sửa lúc ${UI.esc(UI.fmtTime(n.suaLuc))} ${UI.esc(UI.fmtDateShort(n.suaLuc))}` : ''}</div>
       ${this.coLienKet(n) ? `
         <button class="btn primary block mt-14" onclick="App.views.notifications.moLienKet('${UI.esc(n.id)}')">${UI.esc(this.chuLienKet(n))}</button>` : ''}
-      ${App.state.user.role === 'admin' ? `
+      ${n.ghimDuoc ? `
         <button class="btn outline block mt-14" onclick="App.views.notifications.datGhim('${UI.esc(n.id)}', ${n.pinned ? 'false' : 'true'})">${
           n.pinned ? 'Bỏ ghim' : '📌 Ghim lên đầu'}</button>
-        <div class="hint" id="nt-ct-goi-y">${UI.esc(this.GOI_Y_NHAP_HOC)}</div>` : ''}
+        <div class="hint" id="nt-ct-goi-y">${UI.esc(this.GOI_Y_NHAP_HOC)}</div>`
+        : App.state.user.role === 'admin' && n.toanTruong ? `
+        <div class="hint mt-14">${UI.esc(this.CAU_GHIM_TOAN_TRUONG)}</div>` : ''}
       ${n.coTheSua ? `
         <div class="flex mt-14" style="gap:8px">
           ${n.suaNoiDungDuoc === false ? '' : `<button class="btn outline" style="flex:1" onclick="App.views.notifications.openSua('${UI.esc(n.id)}')">Sửa lại</button>`}
@@ -252,8 +256,8 @@ App.views.notifications = {
     return 'Xem chi tiết';
   },
 
-  // GHIM / BỎ GHIM (Đ260b) — chỉ văn phòng, ban giám hiệu; máy chủ tự chặn vai
-  // khác và tin của cơ sở khác.
+  // GHIM / BỎ GHIM (Đ260b) — nút chỉ vẽ khi máy chủ báo `ghimDuoc` (Đ264b);
+  // máy chủ vẫn tự chặn vai khác, tin của cơ sở khác và tin toàn trường.
   async datGhim(id, ghim) {
     try {
       await API.put(`/api/notifications/${encodeURIComponent(id)}`, { pinned: !!ghim });

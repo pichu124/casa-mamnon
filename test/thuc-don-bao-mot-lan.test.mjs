@@ -3,7 +3,7 @@
 // Chạy bằng:  node test/thuc-don-bao-mot-lan.test.mjs
 //
 // Hai đường báo "Thực đơn tuần từ dd/mm đã có" cho cùng một tuần:
-//   • văn phòng bấm "Lưu cả tuần" (PUT /api/menu/tuan) hoặc nạp tệp Excel
+//   • văn phòng bấm "Lưu và gửi cho phụ huynh" (PUT /api/menu/tuan, Đ264c) hoặc nạp tệp Excel
 //     (POST /api/menu/nap-excel) — báo ngay;
 //   • việc hẹn giờ thứ Sáu (lib/thuc-don-mau.js `baoTuanSau`) — báo khi tuần
 //     sau lấy từ thực đơn mẫu.
@@ -75,9 +75,12 @@ try {
   const QT = (await login('tdb_qt', 'quantri2026')).cookie;
 
   // =========================================================================
-  console.log('\n[1] "Lưu cả tuần" của cơ sở 1 cho tuần sau → thứ Sáu không báo lại cơ sở 1');
+  // Đ264c (chủ dự án đổi 01/12): "Lưu" không tự báo nữa; báo ngay là nút "Lưu
+  // và gửi cho phụ huynh" (`guiPhuHuynh: true`). Mục này canh cùng lời hứa "đã
+  // báo lúc lưu thì thứ Sáu không báo lại" qua nút ấy.
+  console.log('\n[1] "Lưu và gửi" của cơ sở 1 cho tuần sau → thứ Sáu không báo lại cơ sở 1');
   {
-    const r = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: [{ date: tuan(1), meals: bua('Cơm gà') }] } });
+    const r = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: [{ date: tuan(1), meals: bua('Cơm gà') }], guiPhuHuynh: true } });
     check('đối chứng — lưu được', r.status === 200 && r.data.daLuu === 1, r.data);
     check('đối chứng — gia đình cơ sở 1 được báo ngay', soTin(tuan(1), 'c1') === 1, soTin(tuan(1), 'c1'));
     check('ghi dấu "đã báo" cho (cơ sở 1, tuần sau)', daDanhDau('cs1', tuan(1)));

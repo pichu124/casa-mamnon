@@ -26,11 +26,13 @@
 // riêng ra, vì gộp chúng lại là hoặc vu cho gia đình đã từ chối, hoặc coi im
 // lặng là đồng ý.
 import { thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin, GOC as GOC_DIR } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 import pathMod from 'path';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('anh-nhom');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 const mkTam = taoQuanTri(DIR, 'Hiệu Trưởng', 'hieutruong');
 const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 3972), dir: DIR });
 const req = taoReq(sv.BASE);

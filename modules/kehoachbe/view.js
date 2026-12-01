@@ -1159,7 +1159,7 @@ App.views.kehoachbe = {
             ${x.muc.map(m => `<div class="small" style="line-height:1.6"><span class="muted">${UI.esc(tenGoc(m.gocLinhVuc))}:</span> ${UI.esc(m.noiDung)}</div>`).join('')}
             ${x.trangThai === 'tra-lai' && x.yKienDuyet ? `<div class="small muted mt-8">Đã gửi lại: ${UI.esc(x.yKienDuyet)}</div>` : ''}
             ${x.trangThai === 'cho-duyet' ? (x.laCuaToi
-              ? '<div class="muted small mt-8">Phần này do chính tài khoản của anh/chị lập — nhờ một quản lý khác duyệt giúp.</div>'
+              ? '<div class="muted small mt-8">Phần này do chính anh/chị gửi duyệt — nhờ một quản lý khác duyệt giúp.</div>'
               : `<div class="grid-2 mt-8">
                   <button class="btn success-soft" data-duyet-phan="${UI.esc(`${x.keId}|${x.chuongTrinh}`)}">${UI.icon('check', 16)} Duyệt</button>
                   <button class="btn danger-soft" data-tra-phan="${UI.esc(`${x.keId}|${x.chuongTrinh}`)}">Gửi lại cho cô</button>

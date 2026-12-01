@@ -224,8 +224,10 @@ try {
     check('màn Thực đơn không còn lượt gọi /api/menu nào viết thẳng URL',
       goi.length === 0,
       goi.map(x => x.slice(0, 70)));
+    // Đ264c: hộp thoại "sửa một ngày" đã gỡ (mỗi ngày có ô gõ ngay trên lưới
+    // tuần), nên còn HAI lượt hỏi tuần: màn xem của cô / gia đình và lưới soạn.
     check('mọi lượt hỏi thực đơn đều đi qua MỘT hàm dựng đường dẫn',
-      (man.match(/API\.get\(this\.duongDanTuan\(\)\)/g) || []).length === 3,
+      (man.match(/API\.get\(this\.duongDanTuan\(\)\)/g) || []).length === 2,
       (man.match(/API\.get\(this\.duongDanTuan\(\)\)/g) || []).length);
     check('và hàm đó luôn kèm mã cơ sở đang chọn',
       /duongDanTuan\(\)\s*\{[\s\S]{0,220}?campusId=\$\{encodeURIComponent\(this\._coSo\)\}/.test(man),

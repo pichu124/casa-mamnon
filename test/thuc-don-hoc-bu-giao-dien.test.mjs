@@ -70,24 +70,16 @@ try {
     const { ctx, page } = await moTrang();
     await dangNhap(page, 'qlcs1', mkQl);
     await page.goto(BASE + '/#/menu', { waitUntil: 'networkidle' });
-    await page.waitForSelector('#menu-days .luoi-tuan', { timeout: 8000 });
-    check('dải ngày có nút CN, không có T7', JSON.stringify(await nutNgay(page))
-      === JSON.stringify(['T2', 'T3', 'T4', 'T5', 'T6', 'CN', 'Cả tuần']), await nutNgay(page));
-    check('có thẻ "Chủ nhật, 06/12" mang nhãn học bù, nút Soạn',
-      await theCN(page).count() === 1 && /Học bù: Bù ngày 2\/9/.test(await theCN(page).innerText())
-        && /Soạn/.test(await theCN(page).innerText()), await theCN(page).count() ? await theCN(page).innerText() : '');
-    check('không có thẻ thứ Bảy 05/12', await page.locator('#menu-days .card', { hasText: 'Thứ Bảy' }).count() === 0);
-    const tran1 = await khongTranNgang(page);
-    check('màn thực đơn tuần không tràn ngang (390px)', tran1.ok, tran1);
-
-    await page.click('#btn-soan-tuan');
+    // Đ264c: người soạn luôn thấy cả tuần dạng lưới gõ được (không còn dải
+    // T2…CN và nút "Soạn cả tuần" riêng); thẻ ngày học bù vẫn có ở thẻ 1.
     await page.waitForSelector('#td-luu-tuan', { timeout: 8000 });
     const theSoan = page.locator('.luoi-tuan.dang-soan > .card');
-    check('"Soạn cả tuần" có 6 ngày, ngày cuối là Chủ nhật học bù', await theSoan.count() === 6
-      && /Chủ nhật, 06\/12/.test(await theSoan.nth(5).innerText()) && /Học bù/.test(await theSoan.nth(5).innerText()),
+    check('lưới tuần có 6 ngày, ngày cuối là "Chủ nhật, 06/12" mang nhãn học bù', await theSoan.count() === 6
+      && /Chủ nhật, 06\/12/.test(await theSoan.nth(5).innerText()) && /Học bù: Bù ngày 2\/9/.test(await theSoan.nth(5).innerText()),
     await theSoan.count());
+    check('không có thẻ thứ Bảy 05/12', await page.locator('#menu-days .card', { hasText: 'Thứ Bảy' }).count() === 0);
     const tran2 = await khongTranNgang(page);
-    check('màn soạn cả tuần không tràn ngang (390px)', tran2.ok, tran2);
+    check('lưới thực đơn tuần không tràn ngang (390px)', tran2.ok, tran2);
     await page.fill('#tt-mon-5-2', 'Cháo gà ác\nCanh bí đỏ');
     await page.click('#td-luu-tuan');
     // Chờ ĐÚNG lời báo lưu: lời chào lúc đăng nhập ("Xin chào …") có thể còn
@@ -96,8 +88,10 @@ try {
       .some(t => /Đã lưu thực đơn|Không|lỗi/i.test(t.textContent || '')), null, { timeout: 10000 }).catch(() => {});
     const toast = (await page.locator('.toast').allInnerTexts()).join(' | ');
     check('lưu được', /Đã lưu thực đơn/.test(toast), toast);
-    await page.waitForSelector('#menu-days .luoi-tuan', { timeout: 8000 });
-    check('thẻ Chủ nhật hiện món vừa soạn', /Cháo gà ác/.test(await theCN(page).innerText()), await theCN(page).innerText());
+    await page.waitForFunction(() => [...document.querySelectorAll('#menu-days .card')]
+      .some(c => /Chủ nhật, 06\/12/.test(c.innerText) && /Đã chỉnh riêng/.test(c.innerText)), null, { timeout: 8000 }).catch(() => {});
+    check('thẻ Chủ nhật giữ món vừa soạn (đã lưu, tải lại)', /Cháo gà ác/.test(await page.inputValue('#tt-mon-5-2'))
+      && /Đã chỉnh riêng/.test(await theCN(page).innerText()), await page.inputValue('#tt-mon-5-2'));
     await ctx.close();
   }
 

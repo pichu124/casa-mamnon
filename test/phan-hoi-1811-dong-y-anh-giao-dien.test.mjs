@@ -17,10 +17,12 @@ import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
   batPhanHe, CHROMIUM, tatBannerMoiCai, goCoNuocNgoaiMau,
 } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('phan-hoi-1811-dong-y-anh-gd');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 batPhanHe(DIR, ['hanhtrinh', 'thuchup']);
 goCoNuocNgoaiMau(DIR);
 const mkVP = taoQuanTri(DIR, 'Văn phòng', 'dyg_vp');

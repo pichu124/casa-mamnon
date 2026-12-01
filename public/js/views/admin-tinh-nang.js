@@ -46,8 +46,48 @@ Object.assign(App.views.admin, {
       ${khoi('Trên màn hình chính', list.filter(m => !m.nav && !m.moRong))}
       ${khoi('Trên thanh điều hướng', list.filter(m => m.nav && !m.moRong))}
       ${khoi('Tính năng cắm thêm', list.filter(m => m.moRong))}
-      <div id="tn-nhan-tin-nn"></div>`;
+      <div id="tn-nhan-tin-nn"></div>
+      <div id="tn-rut-chia-se-anh"></div>`;
     this.veCongTacCoNuocNgoai();
+    this.veCongTacRutChiaSeAnh();
+  },
+
+  // CÔNG TẮC "CHO GIA ĐÌNH XIN RÚT CHIA SẺ ẢNH" (Đ264e — chủ dự án quyết 01/12).
+  // Chỉ ban giám hiệu toàn trường thấy thẻ này. Tải riêng và nuốt lỗi, cùng lý
+  // do với công tắc nhắn tin ở dưới.
+  async veCongTacRutChiaSeAnh() {
+    const o = document.getElementById('tn-rut-chia-se-anh');
+    if (!o) return;
+    let cd;
+    try { cd = await API.get('/api/admin/chia-se-anh'); } catch (_) { return; }
+    if (!cd || !cd.suaDuoc) return;
+    o.innerHTML = `
+      <div class="card">
+        <div class="card-title">Ảnh chung của nhóm</div>
+        <div class="list-row">
+          <div class="row-main">
+            <div class="row-title">Cho gia đình xin rút chia sẻ ảnh</div>
+            <div class="row-sub">${cd.choRutChiaSeAnh
+    ? 'Đang bật: văn phòng ghi được "Gia đình xin rút" ở mục chia sẻ ảnh, ảnh có bé đã rút không hiện với nhà khác.'
+    : 'Đang tắt: trường đang để mọi gia đình đồng ý chia sẻ ảnh theo giấy nhập học — ảnh chung hiện cho mọi nhà có bé được gắn tên.'}
+              Lời rút đã ghi trước đây vẫn được giữ, bật lại là có hiệu lực lại.</div>
+            <div class="row-sub" style="color:var(--warning)">Lưu ý pháp lý: ảnh khuôn mặt trẻ là dữ liệu nhạy cảm.
+              Luật cho gia đình quyền rút đồng ý bất cứ lúc nào — khi tắt, nhà trường tự chịu trách nhiệm nếu
+              có gia đình yêu cầu không chia sẻ ảnh của con.</div>
+          </div>
+          <button class="btn sm ${cd.choRutChiaSeAnh ? 'success-soft' : 'outline'}" id="tn-rut-anh-doi">
+            ${cd.choRutChiaSeAnh ? 'Đang bật' : 'Đang tắt'}
+          </button>
+        </div>
+      </div>`;
+    document.getElementById('tn-rut-anh-doi').onclick = async () => {
+      try {
+        await API.put('/api/admin/chia-se-anh', { choRutChiaSeAnh: !cd.choRutChiaSeAnh });
+        UI.toast(cd.choRutChiaSeAnh ? 'Đã tắt việc cho gia đình xin rút chia sẻ ảnh'
+          : 'Đã bật việc cho gia đình xin rút chia sẻ ảnh', 'success');
+        this.veCongTacRutChiaSeAnh();
+      } catch (err) { UI.toast(err.message, 'error'); }
+    };
   },
 
   // CÔNG TẮC "PHỤ HUYNH NHẮN TIN CÔ NƯỚC NGOÀI" (Đ242F — F6b). Tải riêng và nuốt

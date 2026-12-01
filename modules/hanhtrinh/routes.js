@@ -732,10 +732,11 @@ module.exports = (app, { db, modules }) => {
 
   // Luật ảnh nhóm cho một bản chép. `conMinh`: các bé là con của người xem
   // (miễn phép kiểm cho chính con mình, KHÔNG miễn cho bé khác trong ảnh).
-  // Chưa trả lời đồng ý KHÔNG phải đồng ý: phép so là `=== true`.
-  function xetTepKe(t, conMinh, dongY, nhomCoNguoiTuChoi) {
+  // Chưa trả lời đồng ý KHÔNG phải đồng ý — trừ khi trường tắt lựa chọn rút
+  // (Đ264e): đồng ý có hiệu lực đọc qua `db.chiaSeGiaDinhHieuLuc`.
+  function xetTepKe(t, conMinh, dongY, nhomCoNguoiTuChoi, choRut = db.choRutChiaSeAnh()) {
     if (!t.daXacNhanBe) return { hien: !nhomCoNguoiTuChoi, chuaXacNhan: true, beChuaDongY: [] };
-    const chua = t.be.filter(id => !conMinh.has(id) && (dongY.get(id) || {}).chiaSeGiaDinh !== true);
+    const chua = t.be.filter(id => !conMinh.has(id) && !db.chiaSeGiaDinhHieuLuc(dongY.get(id), choRut));
     return { hien: !chua.length, chuaXacNhan: false, beChuaDongY: chua };
   }
 
@@ -760,13 +761,14 @@ module.exports = (app, { db, modules }) => {
     const dongY = db.dongYCuaCacBe(moiBe);
     let tuChoi = null;
     const nhomTuChoi = () => (tuChoi === null ? (tuChoi = db.coBeTuChoiChiaSeTungHoc(be.classId)) : tuChoi);
+    const choRut = db.choRutChiaSeAnh();
     const tenBe = new Map();
     const ten = (id) => {
       if (!tenBe.has(id)) tenBe.set(id, (db.findStudent(id) || {}).name || '');
       return tenBe.get(id);
     };
     for (const [qsId, t] of tep) {
-      const x = xetTepKe(t, conMinh, dongY, !t.daXacNhanBe && nhomTuChoi());
+      const x = xetTepKe(t, conMinh, dongY, !t.daXacNhanBe && nhomTuChoi(), choRut);
       if (laPhuHuynh) {
         if (x.hien) ra.set(qsId, [{ id: t.id, loai: t.loai }]);
         continue;

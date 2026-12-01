@@ -31,7 +31,17 @@ const xlsx = createRequire(import.meta.url)(path.join(GOC, 'lib', 'xlsx.js'));
 const { check, tongKet } = taoBoDem();
 const PORT = Number(process.env.TEST_PORT || 7680);
 const DIR = thuMucTam('ngay-hoc-lien-thong');
-sinhDuLieu(DIR);
+// Dữ liệu mẫu dựng theo ĐỒNG HỒ CỐ ĐỊNH 25/11 (như ngay-hoc-diem-danh): lịch
+// điểm danh mẫu là ~20 ngày thường gần "hôm nay", nên dựng theo giờ thật thì từ
+// 01/12/2026 có thêm dòng điểm danh trong tháng 12 — đúng tháng bài này đếm
+// tiền ăn — và bài đỏ theo lịch chứ không theo mã.
+{
+  const cu = process.env.CASA_GIO_THU;
+  process.env.CASA_GIO_THU = '2026-11-25T09:00';
+  try { sinhDuLieu(DIR); } finally {
+    if (cu === undefined) delete process.env.CASA_GIO_THU; else process.env.CASA_GIO_THU = cu;
+  }
+}
 batPhanHe(DIR, ['tienan', 'xuatbaocao', 'nhansu']);
 const MK = {
   ht: taoQuanTri(DIR, 'Ban Giám Hiệu', 'bgh'),
@@ -193,11 +203,13 @@ console.log('\n[A] thứ Ba 01/12/2026 — khai lịch, gửi đơn, soạn th�
     !(tuanSau1.menus || []).some(m => m.date === '2026-12-13'), tuanSau1.menus);
 
   // Tin báo gia đình (Đ261e): ngày học bù Chủ nhật của TUẦN SAU cũng được báo, mỗi nhà một tin.
-  const bao = await req('PUT', '/api/menu/tuan', { cookie: c.ht, body: { ngay: [{ date: '2026-12-13', meals: bua('cn13') }] } });
+  // Đ264c (chủ dự án đổi 01/12): báo qua nút "Lưu và gửi cho phụ huynh"
+  // (`guiPhuHuynh: true`), tin mang ngày Thứ Hai của tuần.
+  const bao = await req('PUT', '/api/menu/tuan', { cookie: c.ht, body: { ngay: [{ date: '2026-12-13', meals: bua('cn13') }], guiPhuHuynh: true } });
   check('bản dùng chung soạn Chủ nhật 13/12 (học bù cả trường)', bao.status === 200 && bao.data.daLuu === 1, bao.data);
   const dsTin = (await req('GET', '/api/notifications', { cookie: c.ph })).data;
   const tin = (Array.isArray(dsTin) ? dsTin : (dsTin?.list || dsTin?.thongBao || []))
-    .filter(n => n.title === 'Thực đơn tuần từ 13/12 đã có');
+    .filter(n => n.title === 'Thực đơn tuần từ 07/12 đã có');
   check('gia đình (hai bé, hai nhóm) nhận đúng một tin, bấm vào mở tuần 07/12',
     tin.length === 1 && tin[0].lienKet === '#/menu/tuan/2026-12-07', tin);
 

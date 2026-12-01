@@ -169,6 +169,8 @@ module.exports = (app) => {
         coTheSua: st.laChuBanGhi(req.user, n.createdBy),
         // Thu hồi vẫn theo `coTheSua`; sửa chữ thì hẹp hơn (R4-B3).
         suaNoiDungDuoc: suaNoiDungDuoc(req.user, n, id => nguoi.get(id)),
+        // Màn hình chỉ vẽ nút ghim khi máy chủ sẽ nhận (Đ264b).
+        ghimDuoc: ghimDuoc(req.user, n),
         toanTruong: pv.toanTruong,
         tenNhom: pv.tenNhom,
         tenCoSo: pv.tenCoSo,
@@ -359,6 +361,16 @@ module.exports = (app) => {
     return ghimDuocToanTruong(user);
   }
 
+  // AI GHIM / BỎ GHIM ĐƯỢC TIN NÀY — đúng ba chốt mà PUT hỏi (Đ264b): quản
+  // trị, trong phạm vi cơ sở, tin toàn trường thì phải là ban giám hiệu. Quản
+  // lý cơ sở, văn phòng cơ sở ghim được MỌI tin nhóm trong cơ sở mình, kể cả
+  // tin do cô gửi. Kế toán, nhân sự, marketing, bảo vệ không tới được đây:
+  // `/api/notifications` nằm ngoài phần việc của họ (lib/db.js, CHUC_VU).
+  function ghimDuoc(user, n) {
+    if (!user || user.role !== 'admin' || !trongPhamViCoSo(user, n)) return false;
+    return n.audience !== 'all' || ghimDuocToanTruong(user);
+  }
+
   function trongPhamViCoSo(user, n) {
     if (!user || user.role !== 'admin') return true;   // vai cô: laChuBanGhi đã giữ
     const pham = db.phamViCoSo(user);
@@ -422,7 +434,10 @@ module.exports = (app) => {
     }
     if (typeof body.pinned === 'boolean' && body.pinned !== !!n.pinned) {
       db.update('notifications', n.id, { pinned: body.pinned });
-      db.audit(req.user.id, body.pinned ? 'notification-pin' : 'notification-unpin', n.id, { title: n.title });
+      // Hai lời gọi viết rõ mã: bài canh goi-ten chỉ rút được mã viết thẳng,
+      // và hai mã này từng lọt ra màn Nhật ký bằng tiếng Anh (Đ264b).
+      if (body.pinned) db.audit(req.user.id, 'notification-pin', n.id, { title: n.title });
+      else db.audit(req.user.id, 'notification-unpin', n.id, { title: n.title });
     }
     res.json({ ...db.first('notifications', 'SELECT * FROM notifications WHERE id = ?', [n.id]), daSua: !chiGhim });
   });

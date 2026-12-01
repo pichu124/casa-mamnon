@@ -13,6 +13,7 @@
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin, batPhanHe, GOC,
 } from './_chung.mjs';
+import { batChoRutChiaSeAnh } from './_chung.mjs';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -23,6 +24,7 @@ const Database = createRequire(import.meta.url)('better-sqlite3');
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('hanh-trinh-ke-anh');
 sinhDuLieu(DIR);
+batChoRutChiaSeAnh(DIR); // Đ264e: bài canh luật rút đồng ý ② — bật công tắc cấp trường
 batPhanHe(DIR, ['hanhtrinh', 'thuchup', 'album']);
 const mkVP = taoQuanTri(DIR, 'Hiệu Trưởng', 'ka_vp');
 
