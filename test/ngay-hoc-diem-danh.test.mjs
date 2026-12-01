@@ -117,7 +117,7 @@ try {
       cookie: c.bgh, body: { ten: 'Sửa điện cơ sở 1', tuNgay: '2026-12-12', denNgay: '2026-12-12', campusId: 'cs1' },
     });
     check('lịch nghỉ riêng cơ sở 1 đúng thứ Bảy 12/12', nghi.status === 201, nghi);
-    sv.dung();
+    await sv.dungHan();
   }
 
   // =========================================================================
@@ -189,7 +189,7 @@ try {
     const cn = await raSoat(c.bgh, '?date=2026-11-29');
     check('rà soát Chủ nhật đã qua 29/11 (không học bù): rỗng, "cuoi-tuan"',
       cn.danhSach.length === 0 && cn.soCanRaSoat === 0 && cn.ngayKhongHoc === 'cuoi-tuan', cn);
-    sv.dung();
+    await sv.dungHan();
   }
 
   // =========================================================================
@@ -216,7 +216,7 @@ try {
       ch.status === 200 && ch.data.danhSach.length === MAU.soBeCoSo1 && ch.data.soKhongPhaiNgayHoc === 1, ch.data);
     const d6 = dongCuaNgay('2026-12-06');
     check('sổ 06/12: không có dòng của bé cơ sở 2', d6.size === MAU.soBeCoSo1 && !d6.has(BE_CS2), [...d6.keys()]);
-    sv.dung();
+    await sv.dungHan();
   }
 
   // =========================================================================
@@ -233,7 +233,7 @@ try {
     check('s1 ghi "Trường nghỉ: Sửa điện cơ sở 1"',
       d12.get('s1')?.status === 'absent_excused' && d12.get('s1')?.note === 'Trường nghỉ: Sửa điện cơ sở 1', d12.get('s1'));
     check('s4 (không đăng ký) không có dòng', !d12.has('s4') && d12.size === 3, [...d12.keys()]);
-    sv.dung();
+    await sv.dungHan();
   }
 
   // =========================================================================
@@ -251,7 +251,7 @@ try {
       ch.status === 200 && ch.data.danhSach.length === 0 && ch.data.soKhongPhaiNgayHoc === TONG
         && ch.data.ngayKhongHoc === 'cuoi-tuan', ch.data);
     check('sổ 19/12 trống', dongCuaNgay('2026-12-19').size === 0, [...dongCuaNgay('2026-12-19').keys()]);
-    sv.dung();
+    await sv.dungHan();
   }
   batPhanHe(DIR, ['ngayhoc']);
 
@@ -270,7 +270,7 @@ try {
     check('chốt: mọi bé nghỉ không phép, như luật cũ',
       ch.status === 200 && ch.data.soNghiKhongPhep === TONG && ch.data.soNghiCoPhep === 0
         && ch.data.soDaCoTruoc === 0 && ch.data.soKhongPhaiNgayHoc === 0 && ch.data.lyDo === '', ch.data);
-    sv.dung();
+    await sv.dungHan();
   }
 
   // Nhật ký thao tác ghi lại số bé không học của mỗi lượt chốt.

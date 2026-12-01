@@ -234,7 +234,7 @@ console.log('\n[A] thứ Ba 01/12/2026 — khai lịch, gửi đơn, soạn th�
   check('nạp tệp tháng: Chủ nhật học bù đọc được, thứ Bảy học thêm bỏ qua kèm lời nhắc', napThang.status === 200
     && (napThang.data.ngay || []).map(n => n.date).join() === '2026-12-06'
     && (napThang.data.canhBao || []).some(x => /Thứ Bảy 05\/12/.test(x)), napThang.data);
-  sv.dung();
+  await sv.dungHan();
 }
 
 // ===========================================================================
@@ -275,7 +275,7 @@ console.log('\n[B] thứ Bảy 05/12/2026 — ngày học thêm theo đợt');
   const caNhom = await req('POST', '/api/attendance/mark-all', { cookie: c.ht, body: { classId: 'c2', date: '2026-12-05', status: 'present' } });
   check('"Cả nhóm có mặt" nhóm c2 (không bé nào đăng ký): ghi cả s2 lẫn s7',
     caNhom.status === 200 && caNhom.data?.soDaGhi === 2, caNhom.data || caNhom);
-  sv.dung();
+  await sv.dungHan();
 }
 
 // ===========================================================================
@@ -299,7 +299,7 @@ console.log('\n[C] Chủ nhật 06/12/2026 — học bù cơ sở 1');
   const nhom = (id) => [...(tq?.coSo || []).flatMap(x => x.nhom), ...(tq?.khongCoSo || [])].find(n => n.id === id) || {};
   check('(d) tổng quan ngày học bù: c1 đếm cả nhóm (s4, s5, s6 chưa có dòng), c3 không đếm s8',
     nhom('c1').chuaDiemDanh === 3 && nhom('c3').chuaDiemDanh === 0, [nhom('c1').chuaDiemDanh, nhom('c3').chuaDiemDanh]);
-  sv.dung();
+  await sv.dungHan();
 }
 
 // ===========================================================================
@@ -342,7 +342,7 @@ console.log('\n[D] thứ Hai 07/12/2026 — đối chứng ngày thường; bả
   const o = (ten) => (luoi.find(h => h && String(h[1]).includes(ten)) || [])[iT7];
   check('(c) lưới ngày có cột thứ Bảy 05/12: s5 ô trống (chưa điểm danh), s6 "–" (không phải ngày học)',
     iT7 > 0 && (o('Đỗ Khánh Vy') ?? '') === '' && o('Hoàng Gia Bảo') === '–', [iT7, o('Đỗ Khánh Vy'), o('Hoàng Gia Bảo')]);
-  sv.dung();
+  await sv.dungHan();
 }
 
 // ===========================================================================
@@ -363,7 +363,7 @@ console.log('\n[E] thứ Hai 14/12/2026 — ngày công của cô và nhân viê
     nguoi(ID_QL2).ngay);
   check('(e) đối chứng: thứ Hai 07/12 là ngày công của cả hai', tt('t1', '2026-12-07') === 'chua-co-cong'
     && tt(ID_QL2, '2026-12-07') === 'chua-co-cong');
-  sv.dung();
+  await sv.dungHan();
 }
 
 // ===========================================================================
@@ -384,7 +384,7 @@ console.log('\n[F] thứ Bảy 05/12/2026, TẮT phân hệ Ngày học — về
   const dong = (id) => (thang?.danhSach || []).find(x => x.studentId === id) || {};
   check('bảng tiền ăn: dòng có mặt thứ Bảy được tính như trước Đ263 (s10, s7 mỗi bé 1 ngày)',
     dong('s10').soNgayAnOTruong === 1 && dong('s7').soNgayAnOTruong === 1, [dong('s10'), dong('s7')]);
-  sv.dung();
+  await sv.dungHan();
 }
 
 donThuMucTam(DIR);

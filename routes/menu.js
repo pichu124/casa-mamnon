@@ -10,6 +10,8 @@ const xlsx = require('../lib/xlsx');
 const mau = require('../lib/thuc-don-mau');
 const henGio = require('../lib/hen-gio');
 const ngayHoc = require('../lib/ngay-hoc');
+const modules = require('../lib/modules');
+const st = require('../lib/sua-thu-hoi');
 
 // Giới hạn để dữ liệu lưu xuống luôn hiển thị lại được trên điện thoại.
 const TOI_DA_BUA = 5;        // số bữa mỗi ngày
@@ -693,6 +695,29 @@ function nhomCuaBep(campusId) {
     : db.classes().map(c => c.id);
 }
 
+// GỬI LẠI TRONG CÙNG NGÀY (chủ dự án 01/12, sau Đ264). `guiMoiNhaMotTin` chặn
+// tin cùng tiêu đề, cùng nhóm, trong cùng ngày — đúng để chống bấm hai lần,
+// nhưng văn phòng sửa món buổi chiều rồi bấm "Lưu và gửi" thì bị báo "chưa gửi
+// được", hôm sau mới gửi được. Chỉ gọi hàm này SAU khi đã biết thực đơn đổi
+// (vân tay khác bản gia đình đã nhận): hôm nay đã có tin cùng tiêu đề cho một
+// trong các nhóm thì tin mới ghi thêm giờ gửi, gia đình phân biệt được bản nào
+// mới. Bấm hai lần trong cùng một phút vẫn bị chặn như cũ.
+function tieuDeGuiLai(classIds, tieuDe) {
+  const ds = [...new Set((classIds || []).filter(Boolean))];
+  // Bảng `notifications` thuộc phân hệ Thông báo: hỏi công tắc trước khi đọc.
+  if (!ds.length || !modules.dangBat('thongbao')) return tieuDe;
+  const [tu, den] = ngay.khoangUtcCuaNgay(ngay.homNay());
+  const daCo = new Set(db.all('notifications',
+    `SELECT DISTINCT title FROM notifications WHERE (title = ? OR title LIKE ?) AND createdAt >= ? AND createdAt < ?
+       AND audience IN (${ds.map(() => '?').join(',')}) AND ${st.dieuKienConHien('notifications', 'id')}`,
+    [tieuDe, `${tieuDe} (lúc %`, tu, den, ...ds]).map(r => r.title));
+  if (!daCo.has(tieuDe)) return tieuDe;
+  const coGio = `${tieuDe} (lúc ${ngay.bayGio()})`;
+  if (!daCo.has(coGio)) return coGio;
+  // Món đổi hai lần trong cùng một phút (vân tay đã khác — không phải bấm trùng).
+  return `${tieuDe} (lúc ${ngay.bayGio()}, lần ${daCo.size + 1})`;
+}
+
 // "LƯU VÀ GỬI CHO PHỤ HUYNH" (Đ264c). Góp ý 01/12: *"Bổ sung nút lưu và gửi cho
 // phụ huynh."* Lưu thường KHÔNG báo nữa — người soạn chọn lúc nào gia đình nhận
 // tin. Tuần sau chưa ai báo thì việc hẹn giờ thứ Sáu vẫn báo như cũ.
@@ -721,14 +746,15 @@ function guiTinTuan(campusId, thuHai, nguoiGui) {
   const truoc = mau.tinDaGui(campusId, thuHai);
   if (truoc && truoc.vanTay === mau.vanTayTuan(campusId, thuHai)) return { daGui: 0, lyDo: 'khong-doi' };
   const daBao = !!db.first('menu_mau_bao', 'SELECT thuHai FROM menu_mau_bao WHERE campusId = ? AND thuHai = ?', [campusId || '', thuHai]);
-  const daGui = tb.guiMoiNhaMotTin(nhomCuaBep(campusId), {
-    title: `Thực đơn tuần từ ${ddmm(thuHai)} ${daBao ? 'đã cập nhật' : 'đã có'}`,
+  const nhom = nhomCuaBep(campusId);
+  const daGui = tb.guiMoiNhaMotTin(nhom, {
+    title: tieuDeGuiLai(nhom, `Thực đơn tuần từ ${ddmm(thuHai)} ${daBao ? 'đã cập nhật' : 'đã có'}`),
     body: daBao ? 'Nhà bếp vừa sửa thực đơn tuần. Mở Thực đơn để xem từng ngày con ăn gì.'
       : 'Nhà bếp vừa đăng thực đơn tuần. Mở Thực đơn để xem từng ngày con ăn gì.',
     category: 'Khác', createdBy: nguoiGui, hash: lienKetTuan(thuHai),
   });
-  // guiMoiNhaMotTin nuốt lỗi và trả rỗng (kể cả khi hôm nay đã gửi đúng tin
-  // này): chưa gửi thì chưa ghi dấu, bấm lại sau được.
+  // guiMoiNhaMotTin nuốt lỗi và trả rỗng (kể cả khi vừa gửi đúng tin này trong
+  // cùng phút): chưa gửi thì chưa ghi dấu, bấm lại sau được.
   if (!daGui.length) return { daGui: 0, lyDo: 'chua-gui-duoc' };
   danhDauDaBao(campusId, [thuHai]);
   return { daGui: daGui.length, lyDo: 'da-gui' };
@@ -1131,22 +1157,32 @@ module.exports = (app) => {
       }
     });
     db.audit(req.user.id, 'menu-nap-excel', campusId || null, { soNgay: kq.ngay.length, daGhi: daGhi.length, campusId });
-    // Không ngày nào thật sự đổi (nạp lại đúng tệp mẫu) thì không báo gia đình;
-    // ngày ngoài tuần này / tuần sau thì để việc báo thứ Sáu lo (Đ261e).
-    const baoNgay = daGhi.filter(trongTamBao).sort();
-    if (baoNgay.length) {
-      const tu = baoNgay[0]; const den = baoNgay[baoNgay.length - 1];
-      const daGui = tb.guiMoiNhaMotTin(nhomCuaBep(campusId), {
-        title: `Thực đơn từ ${ddmm(tu)} đến ${ddmm(den)} đã có`,
-        body: 'Nhà bếp vừa đăng thực đơn. Mở Thực đơn để xem từng ngày con ăn gì.',
-        category: 'Khác', createdBy: req.user.id, hash: lienKetTuan(tu),
-      });
-      if (daGui.length) danhDauDaBao(campusId, baoNgay);
+    // NẠP EXCEL CŨNG CÓ HAI NÚT (chủ dự án 01/12, sau Đ264): "Lưu" không báo
+    // gia đình, "Lưu và gửi cho phụ huynh" (`guiPhuHuynh: true`) mới báo — giống
+    // thẻ Thực đơn tuần. Trước đây mọi lượt nạp là báo ngay. Bản app cũ trên
+    // điện thoại không gửi cờ này thì chỉ lưu; tuần sau chưa ai báo thì việc hẹn
+    // giờ thứ Sáu vẫn báo. Tuần còn xa thì để việc báo thứ Sáu lo (Đ261e).
+    // Gửi THEO TUẦN, như thẻ Thực đơn tuần (`guiTinTuan`, vòng rà Đ265): tiêu đề
+    // "Thực đơn tuần từ …", vân tay cả tuần — không thì tin chỉ kể vài ngày vừa
+    // đổi mà dấu "đã báo" lại phủ cả tuần, thứ Sáu không báo nữa. Tuần nào trong
+    // tệp mà gia đình chưa nhận đúng bản này thì gửi, kể cả khi lượt này không
+    // ghi ngày nào (trước đó chỉ bấm "Lưu").
+    let guiTin;
+    if (body.guiPhuHuynh === true) {
+      const tuanTep = [...new Set((daGhi.length ? daGhi : kq.ngay.map(n => n.date)).map(mau.thuHaiCua))].sort();
+      const kqTuan = tuanTep.map(thuHai => (thuHai < thuHaiCuaTuan(0)
+        ? { daGui: 0, lyDo: 'da-qua' } : guiTinTuan(campusId, thuHai, req.user.id)));
+      const daGuiTuan = tuanTep.filter((_, i) => kqTuan[i].daGui);
+      for (const thuHai of daGuiTuan) db.audit(req.user.id, 'menu-gui-tuan', campusId || null, { thuHai, campusId, tuExcel: true });
+      const THU_TU = ['da-gui', 'chua-gui-duoc', 'khong-doi', 'trong', 'xa', 'da-qua'];
+      const lyDo = THU_TU.find(l => kqTuan.some(k => k.lyDo === l)) || 'trong';
+      guiTin = { daGui: kqTuan.reduce((t, k) => t + k.daGui, 0), lyDo, soTuan: daGuiTuan.length };
     }
     res.json({
       daLuu: kq.ngay.length, ngay: kq.ngay.map(n => n.date), canhBao: kq.canhBao, campusId: campusId || null,
       // Thêm khoá, không đổi khoá cũ: số ngày thật sự ghi, và số ngày giống hệt bản đang có.
       daGhi: daGhi.length, khongDoi: kq.ngay.length - daGhi.length,
+      ...(guiTin ? { guiTin } : {}),
     });
   });
 
