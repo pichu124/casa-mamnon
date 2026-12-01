@@ -99,13 +99,16 @@ try {
   const thuLuaChon = (luaChon) => req('POST', '/api/baocaohoctap/mau', { cookie: C.mbc_ht, body: {
     loai: 'thang', ten: 'Mẫu thử lựa chọn', tuThang: 0, denThang: 72,
     dong: [{ nhom: 'I', tieuDe: 'Tự cất giày', kieu: 'chon', luaChon }] } });
-  for (const chu of ['Chưa đạt', 'chua dat', 'KHÔNG ĐẠT', 'Yếu', 'kém', 'Chưa hoàn thành', 'Không hoàn thành']) {
+  for (const chu of ['Chưa đạt', 'chua dat', 'KHÔNG ĐẠT', 'Yếu', 'kém', 'Chưa hoàn thành', 'Không hoàn thành',
+    'Chưa thực hiện được', 'Không thực hiện được', 'Chưa tốt', 'Giỏi', 'Khá', 'Trung bình']) {
     const r = await thuLuaChon(['Đã làm được', chu]);
     check(`lựa chọn "${chu}" bị từ chối (400) kèm gợi ý "Đang tập"`,
       r.status === 400 && /Đang tập/.test(r.data?.error || '') && /Cần thực hành thêm/.test(r.data?.error || ''), [r.status, r.data]);
   }
   const yeuThich = await thuLuaChon(['Rất yêu thích', 'Thích', 'Đang làm quen']);
   check('chữ bình thường có "yêu" (Rất yêu thích) KHÔNG bị bắt nhầm', yeuThich.status === 200, [yeuThich.status, yeuThich.data]);
+  const khaTuTin = await thuLuaChon(['Khá tự tin', 'Tốt hơn hôm qua', 'Đang làm quen']);
+  check('chữ "Khá", "Tốt" nằm trong một câu tả việc (Khá tự tin) KHÔNG bị bắt nhầm', khaTuTin.status === 200, [khaTuTin.status, khaTuTin.data]);
   const mot = await thuLuaChon(['Đã làm được']);
   check('chỉ một lựa chọn → 400', mot.status === 400 && /ít nhất 2/.test(mot.data?.error || ''), [mot.status, mot.data]);
   const trung = await thuLuaChon(['Đang tập', 'đang tập']);

@@ -743,14 +743,17 @@ App.views.baocaohoctap = {
   // Cùng danh sách KHÔNG DẤU với máy chủ (`laChuThatBai` trong routes.js) —
   // màn này chỉ nhắc trước cho đỡ mất công, máy chủ mới là chốt chặn.
   CHU_CHE_KHONG_DAU: ['chua dat', 'khong dat', 'chua hoan thanh', 'khong hoan thanh', 'that bai',
-    'thieu sot', 'tut hau', 'cham hon ban', 'khong lam duoc', 'chua lam duoc', 'yeu kem'],
+    'thieu sot', 'tut hau', 'cham hon ban', 'khong lam duoc', 'chua lam duoc', 'yeu kem',
+    'chua thuc hien duoc', 'khong thuc hien duoc', 'chua tot', 'khong tot'],
   CHU_CHE_DAU_SAC: ['yeu', 'kem'],
+  NHAN_XEP_LOAI_KHONG_DAU: ['gioi', 'kha', 'kha gioi', 'trung binh', 'xuat sac', 'tot', 'kha tot'],
 
   boDau(s) {
     return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   },
   laChuThatBai(s) {
+    if (this.NHAN_XEP_LOAI_KHONG_DAU.includes(this.boDau(s))) return true;
     const t = ` ${this.boDau(s)} `;
     if (this.CHU_CHE_KHONG_DAU.some(c => t.includes(` ${c} `))) return true;
     return String(s == null ? '' : s).normalize('NFD').toLowerCase().split(/[^a-z\u0300-\u036f]+/)
@@ -760,7 +763,7 @@ App.views.baocaohoctap = {
       });
   },
   loiNhacLuaChon(x) {
-    return `Lựa chọn "${x}" nghe như một lời chê bé — mỗi bé đi theo nhịp riêng. Thử chữ khác, ví dụ "Đang tập" hoặc "Cần thực hành thêm".`;
+    return `Lựa chọn "${x}" nghe như lời chê hay xếp loại bé — mỗi bé đi theo nhịp riêng. Thử chữ tả việc bé làm, ví dụ "Đã làm được", "Đang tập" hoặc "Cần thực hành thêm".`;
   },
 
   async veMau(than) {

@@ -195,12 +195,18 @@ function boDau(s) {
 const CHU_CHE_KHONG_DAU = [
   'chua dat', 'khong dat', 'chua hoan thanh', 'khong hoan thanh', 'that bai',
   'thieu sot', 'tut hau', 'cham hon ban', 'khong lam duoc', 'chua lam duoc', 'yeu kem',
+  // Vòng rà Đ266: thang giấy hay gặp ở mầm non.
+  'chua thuc hien duoc', 'khong thuc hien duoc', 'chua tot', 'khong tot',
 ];
+// Cả lựa chọn chỉ là một bậc xếp loại kiểu học bạ (QUY TẮC 4 — không xếp loại
+// bé): so NGUYÊN NHÃN, không so một phần ("Khá tự tin" vẫn qua).
+const NHAN_XEP_LOAI_KHONG_DAU = ['gioi', 'kha', 'kha gioi', 'trung binh', 'xuat sac', 'tot', 'kha tot'];
 // Hai chữ đơn trùng mặt chữ với chữ thường ngày khi bỏ dấu ("yêu thích",
 // "kem"). Chữ chê mang DẤU SẮC (U+0301 sau khi tách dấu); gõ không dấu thì
 // không phân biệt được nên chặn luôn.
 const CHU_CHE_DAU_SAC = ['yeu', 'kem'];
 function laChuThatBai(s) {
+  if (NHAN_XEP_LOAI_KHONG_DAU.includes(boDau(s))) return true;
   const t = ` ${boDau(s)} `;
   if (CHU_CHE_KHONG_DAU.some(c => t.includes(` ${c} `))) return true;
   return String(s == null ? '' : s).normalize('NFD').toLowerCase().split(/[^a-z\u0300-\u036f]+/)
@@ -226,8 +232,8 @@ function lamSachLuaChon(vao, tieuDe) {
   }
   const che = ds.find(laChuThatBai);
   if (che) {
-    return { loi: `Lựa chọn "${che}" ở câu "${tieuDe}" nghe như một lời chê bé — mỗi bé đi theo nhịp riêng. `
-      + 'Thử chữ khác, ví dụ "Đang tập" hoặc "Cần thực hành thêm".' };
+    return { loi: `Lựa chọn "${che}" ở câu "${tieuDe}" nghe như lời chê hay xếp loại bé — mỗi bé đi theo nhịp riêng. `
+      + 'Thử chữ tả việc bé làm, ví dụ "Đã làm được", "Đang tập" hoặc "Cần thực hành thêm".' };
   }
   return { luaChon: ds };
 }
