@@ -306,11 +306,14 @@ try {
     const gui = tuanSau.map((m, i) => ({ date: m.date, meals: i === 0
       ? [{ type: 'lunch', label: 'Bữa trưa', time: '11:20', items: ['Hết táo — đổi sang lê'] }] : m.meals }));
     const soTb = demThongBao();
-    const r = await req('PUT', '/api/menu/tuan', { cookie: cap1, body: { campusId: 'cs1', ngay: gui } });
+    // Đ264c (chủ dự án đổi 01/12): lưu không tự báo nữa — người soạn bấm "Lưu và
+    // gửi cho phụ huynh" (`guiPhuHuynh: true`). Phép canh dưới giữ lời hứa "sửa
+    // riêng một tuần lấy từ mẫu vẫn báo được gia đình" theo đường mới.
+    const r = await req('PUT', '/api/menu/tuan', { cookie: cap1, body: { campusId: 'cs1', ngay: gui, guiPhuHuynh: true } });
     check('lưu cả tuần: 1 ngày sửa riêng, 4 ngày giống mẫu không ghi', r.status === 200 && r.data.daLuu === 1 && r.data.giongMau === 4, r.data);
     const dong = docCsdl(c => c.prepare("SELECT COUNT(*) AS n FROM menu_campus WHERE campusId = 'cs1' AND date BETWEEN ? AND ?").get(tuan(1), congNgay(tuan(1), 4)).n);
     check('chỉ đúng 1 dòng riêng được ghi', dong === 1, dong);
-    check('sửa riêng một tuần VẪN báo gia đình như cũ', demThongBao() > soTb, { truoc: soTb, sau: demThongBao() });
+    check('sửa riêng một tuần rồi "Lưu và gửi": VẪN báo được gia đình', demThongBao() > soTb, { truoc: soTb, sau: demThongBao() });
 
     const m3 = await req('PUT', `/api/menu/mau/${M[2].id}`, { cookie: cap1, body: { ngay: ngayMau('M3 mới') } });
     check('sửa được Thực đơn 3', m3.status === 200, m3.data);

@@ -692,6 +692,18 @@ CREATE TABLE IF NOT EXISTS menu_mau_bao (
   PRIMARY KEY (campusId, thuHai)
 );
 
+-- Thực đơn tuần gia đình đã được báo trông thế nào (Đ264c). Văn phòng bấm "Lưu
+-- và gửi cho phụ huynh" lần hai mà món không đổi thì không gửi lại: so `vanTay`
+-- (băm các ngày gia đình xem được) với lần gửi gần nhất. Mọi đường báo (nút
+-- gửi, nạp Excel, việc hẹn giờ thứ Sáu) đều ghi vào đây.
+CREATE TABLE IF NOT EXISTS menu_tuan_da_gui (
+  campusId TEXT NOT NULL DEFAULT '',
+  thuHai   TEXT NOT NULL,
+  vanTay   TEXT NOT NULL,
+  guiLuc   TEXT,
+  PRIMARY KEY (campusId, thuHai)
+);
+
 -- ===== Thời khóa biểu (một dòng mỗi lớp) =====
 CREATE TABLE IF NOT EXISTS timetable (
   classId     TEXT PRIMARY KEY REFERENCES classes(id) ON DELETE CASCADE,

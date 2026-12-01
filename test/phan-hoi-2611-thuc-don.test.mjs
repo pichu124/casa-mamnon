@@ -12,6 +12,9 @@
 //      (b) bấm vào mở đúng tuần của tin (#/menu/tuan/<Thứ Hai>);
 //      (c) lưu lại mà không đổi món nào thì không báo;
 //      (d) sửa tuần còn xa (≥ 2 tuần) thì không báo ngay — để việc báo thứ Sáu lo.
+//      Đ264c (chủ dự án đổi 01/12): lưu thường không báo nữa, nên (a) (b) (c) đi
+//      qua nút "Lưu và gửi cho phụ huynh" (`guiPhuHuynh: true`); tin mang ngày
+//      Thứ Hai của tuần, không mang ngày đầu tiên vừa sửa.
 //   3. R3-11 — nạp Excel nhận "Bữa phụ 9h30", "Phụ sáng", "Bữa phụ 15h", "Xế".
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -127,17 +130,17 @@ try {
   {
     luiTin();
     const r = await req('PUT', '/api/menu/tuan', { cookie: QT, body: {
-      campusId: 'cs1', ngay: [{ date: ngayCua(1)[1], meals: bua('riêng cs1 T3') }] } });
+      campusId: 'cs1', ngay: [{ date: ngayCua(1)[1], meals: bua('riêng cs1 T3') }], guiPhuHuynh: true } });
     check('đối chứng — cơ sở 1 lưu một ngày tuần sau', r.data.daLuu === 1, r.data);
-    const tin = await tinCua(PH, tieuDeTuan(1).replace(ddmm(tuan(1)), ddmm(ngayCua(1)[1])));
+    const tin = await tinCua(PH, tieuDeTuan(1));
     check('(a) nhà có hai con ở Chồi 2 và Lá 1 chỉ thấy MỘT tin', tin.length === 1, tin.map(n => n.audience));
-    check('(a) nhà chỉ có con ở Lá 1 vẫn thấy tin', (await tinCua(PH6, tieuDeTuan(1).replace(ddmm(tuan(1)), ddmm(ngayCua(1)[1])))).length === 1);
+    check('(a) nhà chỉ có con ở Lá 1 vẫn thấy tin', (await tinCua(PH6, tieuDeTuan(1))).length === 1);
     check('(b) bấm vào mở đúng tuần của tin', tin[0] && tin[0].lienKet === `#/menu/tuan/${tuan(1)}`, tin[0] && tin[0].lienKet);
 
     // Dùng chung (gửi mọi nhóm) cũng một tin mỗi nhà.
     luiTin();
-    const c = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { ngay: [{ date: ngayCua(0)[4], meals: bua('chung T6') }] } });
-    const tieuDeC = `Thực đơn tuần từ ${ddmm(ngayCua(0)[4])} đã có`;
+    const c = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { ngay: [{ date: ngayCua(0)[4], meals: bua('chung T6') }], guiPhuHuynh: true } });
+    const tieuDeC = tieuDeTuan(0);
     check('đối chứng — lưu bản dùng chung tuần này', c.data.daLuu === 1, c.data);
     check('(a) bản dùng chung: nhà hai con cũng chỉ một tin', (await tinCua(PH, tieuDeC)).length === 1, (await tinCua(PH, tieuDeC)).length);
 
@@ -147,7 +150,7 @@ try {
     const capNhatTruoc = doc('SELECT capNhatLuc FROM menu_campus WHERE campusId = ? AND date = ?', 'cs1', ngayCua(1)[1])[0].capNhatLuc;
     const xem = (await req('GET', '/api/menu?week=1&campusId=cs1', { cookie: QT })).data;
     const y = await req('PUT', '/api/menu/tuan', { cookie: QT, body: {
-      campusId: 'cs1', ngay: xem.menus.map(m => ({ date: m.date, meals: m.meals })) } });
+      campusId: 'cs1', ngay: xem.menus.map(m => ({ date: m.date, meals: m.meals })), guiPhuHuynh: true } });
     check('(c) "Lưu cả tuần" không đổi món nào: không ghi gì', y.data.daLuu === 0 && y.data.khongDoi === 5, y.data);
     check('(c) …và KHÔNG gửi tin nào', doc("SELECT COUNT(*) AS n FROM notifications WHERE title LIKE 'Thực đơn%'")[0].n === truoc);
     check('(c) dòng riêng đang có không bị ghi lại',
