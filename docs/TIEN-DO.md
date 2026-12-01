@@ -40,6 +40,28 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
 
+### Đ267 — khoá quyền thư mục dữ liệu (01/12/2026)
+
+Một phiên làm việc ở kho khác chạy trên cùng máy chủ thử phát hiện `/var/lib/casa-mamnon`
+để quyền 755: mọi tài khoản trên máy đọc được `school.db` (hồ sơ, sức khoẻ của trẻ),
+`uploads/` (ảnh, video khuôn mặt) và `backups/`. Phiên đó đã vá tay bằng `chmod 700`.
+Gốc: hướng dẫn cài chỉ `mkdir` + `chown`, không `chmod`.
+
+- `scripts/kiem-tra-may-chu.js`: mục mới **"Quyền thư mục dữ liệu"** — có bit cho nhóm /
+  người khác thì CẦN SỬA kèm lệnh `chmod 700 <thư mục>`; Windows bỏ qua.
+- `scripts/cap-nhat-may-chu.sh`: mỗi lần cập nhật, thư mục dữ liệu chưa phải 700 thì khoá
+  lại (không đụng nội dung bên trong); không khoá được thì in lệnh chạy tay.
+- `docs/TRIEN-KHAI.md`, `docs/MAY-CHU-THU-ORACLE-APP2.md`: thêm `chmod 700` sau `chown`,
+  và `UMask=0077` trong tệp dịch vụ systemd (tệp app tạo ra chỉ chủ đọc được). nginx /
+  Caddy chỉ chuyển tiếp tới app, không đọc thẳng thư mục dữ liệu, nên khoá 700 không làm
+  hỏng ảnh.
+- Bài `kiem-tra-may-chu` thêm mục [2b] (755 → CẦN SỬA kèm lệnh; 700 → ĐẠT).
+- **Phần nền chung:** `scripts/` có ở cả app 1 (SchoolConnect). Theo docs/LOI-NEN-CHUNG.md
+  phải vá cả hai kho — phiên này không vào được kho app 1, còn mở.
+- **Máy đang chạy thật** cài theo bản hướng dẫn cũ: tệp dịch vụ chưa có `UMask=0077`.
+  Thư mục đã 700 thì tệp bên trong cũng không ai khác vào được; thêm `UMask` là lớp thứ hai,
+  cần sửa tay tệp dịch vụ (chủ dự án quyết).
+
 ### Đ266 — mẫu báo cáo học tập kiểu Google Form, nạp Excel (01/12/2026)
 
 Chủ dự án 01/12: *"Tab mẫu báo cáo: cho phép quản lý cơ sở và hiệu trưởng tải mẫu báo
@@ -1899,3 +1921,4 @@ khung bảy tiết 35 phút đều là chữ và khung ĐÚNG.
 | 01/12/2026 | **Đ264 — PHẢN HỒI TRƯỜNG 01/12: NĂM ĐƠN VỊ (Đ264a–e).** Quyết định chủ dự án 01/12: công tắc cho gia đình rút chia sẻ ảnh mặc định tắt; tin toàn trường chỉ ban giám hiệu ghim, cơ sở ghim / thu hồi tin nhóm của mình; thực đơn ba thẻ, "Lưu" không gửi; bữa sữa chiều đã có ở "Bữa ăn theo cơ sở". **a** gửi duyệt kế hoạch của bé ghi người bấm gửi làm người lập (quản lý đặt sẵn kế hoạch chung vẫn duyệt được bản cô gửi), bản quản trị gửi báo người duyệt khác, duyệt / gửi lại báo cô cùng phần, gia đình nhận tin duyệt mở Hành trình đúng bé (`kehoachbe_bao_gia_dinh`). **b** nút ghim chỉ hiện khi máy chủ báo `ghimDuoc`, tin toàn trường nói rõ ai ghim, nhật ký có tên tiếng Việt cho ghim / bỏ ghim. **c** thực đơn ba thẻ (lưới gõ ngay, kho mẫu mở rộng, dự kiến theo tháng `/api/menu/du-kien-thang`), "Lưu và gửi cho phụ huynh" mỗi nhà một tin, không gửi trùng (`menu_tuan_da_gui`). **d** máy chủ nén CRF 18 video vốn nhỏ, nhật ký ghi Mb/s, Album / Ghi nhanh chỉ cách quay rõ nét và nhắc khi đoạn phim chất lượng thấp. **e** công tắc `choRutChiaSeAnh` (`settings` khoá `'chia-se-anh'`, `/api/admin/chia-se-anh`, thẻ "Ảnh chung của nhóm"), lời rút cũ giữ nguyên. Hai bài sửa vì sang tháng 12 (`ngay-hoc-lien-thong`, `moc-ra-soat-tru-hoan`). `public/sw.js` v152. Bài mới 9 tệp. **Cổng cuối:** `CHECK_FULL=1 ./scripts/check.sh` 216 tệp / 11.977 phép, 0 đỏ; `npm run test:giao-dien` 79 tệp / 3.320 phép, 0 đỏ. Còn mở: khung “Đ264” đầu tệp. | Đ264 |
 | 01/12/2026 | **Đ265 — THỰC ĐƠN: GỬI LẠI TRONG NGÀY, NẠP EXCEL HAI NÚT.** Chủ dự án 01/12. `tieuDeGuiLai` (routes/menu.js): món đã đổi mà hôm nay đã có tin cùng tiêu đề thì tin mới ghi "(lúc HH:MM)" — không còn "Chưa gửi được… thử lại sau". Nạp Excel: "Lưu N ngày vào thực đơn" không báo, "Lưu và gửi cho phụ huynh" (`guiPhuHuynh`) gửi theo tuần qua `guiTinTuan`, mỗi nhà một tin, trả `guiTin`. `public/sw.js` v153. Bài mới 2 tệp. **Cổng cuối:** 217 tệp / 12.000 phép; giao diện 80 tệp / 3.331 phép, 0 đỏ. | Đ265 |
 | 01/12/2026 | **Đ266 — MẪU BÁO CÁO HỌC TẬP KIỂU GOOGLE FORM, NẠP EXCEL.** Chủ dự án 01/12. Bốn loại câu (`ngan` Trả lời ngắn, `chu` Trả lời dài, `chon` Lựa chọn — bảng `baocaohoctap_dong_chon`, `muc` Thang mức độ); chặn chữ chê / xếp loại trong lựa chọn (so không dấu); mẫu dùng chung cả trường, hiệu trưởng + quản lý cơ sở soạn (`chiNguoiSoanMau`); sửa câu hỏi của mẫu đã dùng → bản mới (`baocaohoctap_mau_thay`), báo cáo cũ giữ nguyên; `GET /mau-excel`, `POST /mau/nap-excel`. Trình soạn thẻ câu hỏi thay ô `#bm-dong`. `public/sw.js` v154. Bài mới 2 tệp; hướng dẫn thử 3.44. **Cổng cuối:** 218 tệp / 12.090 phép; giao diện 81 tệp / 3.380 phép, 0 đỏ. | Đ266 |
+| 01/12/2026 | **Đ267 — KHOÁ QUYỀN THƯ MỤC DỮ LIỆU.** Máy thử để `/var/lib/casa-mamnon` quyền 755 (hướng dẫn cài thiếu `chmod`). `kiem-tra-may-chu` thêm mục "Quyền thư mục dữ liệu"; `cap-nhat-may-chu.sh` tự `chmod 700` mỗi lần cập nhật; TRIEN-KHAI / máy thử Oracle thêm `chmod 700` và `UMask=0077`. Còn mở: vá cùng phần nền ở app 1. | Đ267 |

@@ -142,6 +142,17 @@ if [ "$CAI_THU_VIEN" = 1 ]; then
   rm -rf "$TAM"
 fi
 
+# Thư mục dữ liệu chỉ tài khoản chạy app đọc được: trong đó có hồ sơ trẻ, ảnh
+# khuôn mặt và bản sao lưu. Máy cài theo bản hướng dẫn cũ (mkdir không chmod) để
+# 755 — lần cập nhật nào cũng khoá lại, không đụng tới nội dung bên trong.
+if [ -d "$DATA_DIR" ] && [ "$(stat -c %a "$DATA_DIR" 2>/dev/null)" != "700" ]; then
+  if chmod 700 "$DATA_DIR" 2>/dev/null; then
+    echo "  Đã khoá thư mục dữ liệu $DATA_DIR (chmod 700): chỉ tài khoản chạy app đọc được."
+  else
+    loi "Chưa khoá được quyền $DATA_DIR — chạy tay: sudo chmod 700 $DATA_DIR"
+  fi
+fi
+
 buoc "6/6 Khởi động lại hai lần, mỗi lần chờ /healthz"
 khoi_dong_va_kiem || quay_lui
 khoi_dong_va_kiem || quay_lui

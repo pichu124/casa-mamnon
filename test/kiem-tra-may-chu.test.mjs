@@ -99,6 +99,22 @@ console.log('\n[2] Vị trí dữ liệu — chặn nguy cơ đẩy hồ sơ tr�
 }
 
 // ---------------------------------------------------------------------------
+console.log('\n[2b] Quyền thư mục dữ liệu — tài khoản khác trên máy không đọc được hồ sơ, ảnh của bé');
+if (process.platform === 'win32') {
+  check('Windows: mục quyền thư mục là BỎ QUA', trangThai(chay(DIR).out, 'Quyền thư mục dữ liệu') === 'BỎ QUA');
+} else {
+  const cu = fs.statSync(DIR).mode & 0o777;
+  fs.chmodSync(DIR, 0o755);
+  const mo = chay(DIR);
+  check('thư mục dữ liệu 755 → CẦN SỬA', trangThai(mo.out, 'Quyền thư mục dữ liệu') === 'CẦN SỬA', trangThai(mo.out, 'Quyền thư mục dữ liệu'));
+  check('…kèm lệnh sửa chép được: chmod 700 <thư mục>', mo.out.includes(`chmod 700 ${DIR}`), mo.out.split('\n').filter(l => /chmod/.test(l)));
+  fs.chmodSync(DIR, 0o700);
+  const khoa = chay(DIR);
+  check('thư mục dữ liệu 700 → ĐẠT', trangThai(khoa.out, 'Quyền thư mục dữ liệu') === 'ĐẠT', trangThai(khoa.out, 'Quyền thư mục dữ liệu'));
+  fs.chmodSync(DIR, cu);
+}
+
+// ---------------------------------------------------------------------------
 console.log('\n[3] Mật khẩu mẫu — chặn trước khi phụ huynh dùng thật');
 {
   const truoc = chay(DIR);
