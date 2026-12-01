@@ -11,6 +11,7 @@ const mau = require('../lib/thuc-don-mau');
 const henGio = require('../lib/hen-gio');
 const ngayHoc = require('../lib/ngay-hoc');
 const modules = require('../lib/modules');
+const st = require('../lib/sua-thu-hoi');
 
 // Giới hạn để dữ liệu lưu xuống luôn hiển thị lại được trên điện thoại.
 const TOI_DA_BUA = 5;        // số bữa mỗi ngày
@@ -708,7 +709,7 @@ function tieuDeGuiLai(classIds, tieuDe) {
   const [tu, den] = ngay.khoangUtcCuaNgay(ngay.homNay());
   const daCo = new Set(db.all('notifications',
     `SELECT DISTINCT title FROM notifications WHERE (title = ? OR title LIKE ?) AND createdAt >= ? AND createdAt < ?
-       AND audience IN (${ds.map(() => '?').join(',')})`,
+       AND audience IN (${ds.map(() => '?').join(',')}) AND ${st.dieuKienConHien('notifications', 'id')}`,
     [tieuDe, `${tieuDe} (lúc %`, tu, den, ...ds]).map(r => r.title));
   if (!daCo.has(tieuDe)) return tieuDe;
   const coGio = `${tieuDe} (lúc ${ngay.bayGio()})`;
