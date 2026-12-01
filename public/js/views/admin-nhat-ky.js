@@ -112,6 +112,8 @@ Object.assign(App.views.admin, {
       'survey-create': 'Tạo khảo sát',
       'menu-update': 'Sửa thực đơn',
       'menu-update-tuan': 'Sửa thực đơn cả tuần',
+      'menu-gui-tuan': 'Gửi thực đơn tuần cho phụ huynh',
+      'menu-du-kien-thang': 'Xếp thực đơn dự kiến cả tháng',
       'menu-mau-excel': 'Tải tệp Excel mẫu thực đơn',
       'cong-anh-vao': 'Chụp ảnh chấm công — giờ vào',
       'cong-anh-ra': 'Chụp ảnh chấm công — giờ ra',
