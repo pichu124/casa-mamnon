@@ -540,7 +540,7 @@ App.views.menu = {
   // Đường dẫn của kho mẫu / lịch xoay cho ĐÚNG bếp đang chọn (Đ260d). Đi qua
   // một hàm như duongDanTuan, để không lượt hỏi nào quên mã cơ sở (thuc-don-co-so).
   duongDanCoSo(goc) {
-    return goc + (this._coSo ? `?campusId=${encodeURIComponent(this._coSo)}` : '');
+    return goc + (this._coSo ? `${goc.includes('?') ? '&' : '?'}campusId=${encodeURIComponent(this._coSo)}` : '');
   },
 
   duongDanTuan() {
@@ -1107,11 +1107,9 @@ App.views.menu = {
     zone.innerHTML = '<div class="loading">Đang tải</div>';
     if (!this._thang) this._thang = UI.todayStr().slice(0, 7);
     try {
-      const coSo = this._coSo ? `&campusId=${encodeURIComponent(this._coSo)}` : '';
-      const [thang, lich] = await Promise.all([
-        API.get(`/api/menu/du-kien-thang?thang=${encodeURIComponent(this._thang)}${coSo}`),
-        API.get(this.duongDanCoSo('/api/menu/lich-xoay')),
-      ]);
+      const duongThang = this.duongDanCoSo(`/api/menu/du-kien-thang?thang=${encodeURIComponent(this._thang)}`);
+      const duongLich = this.duongDanCoSo('/api/menu/lich-xoay');
+      const [thang, lich] = await Promise.all([API.get(duongThang), API.get(duongLich)]);
       this._mauThang = thang.mau || [];
       this._tuanThang = thang.tuan || [];
       this._chonThang = Object.fromEntries(this._tuanThang.map(t => [t.thuHai, t.mau && !t.tuLichChung ? t.mau.id : '']));
