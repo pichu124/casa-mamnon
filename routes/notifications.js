@@ -169,6 +169,8 @@ module.exports = (app) => {
         coTheSua: st.laChuBanGhi(req.user, n.createdBy),
         // Thu hồi vẫn theo `coTheSua`; sửa chữ thì hẹp hơn (R4-B3).
         suaNoiDungDuoc: suaNoiDungDuoc(req.user, n, id => nguoi.get(id)),
+        // Màn hình chỉ vẽ nút ghim khi máy chủ sẽ nhận (Đ264b).
+        ghimDuoc: ghimDuoc(req.user, n),
         toanTruong: pv.toanTruong,
         tenNhom: pv.tenNhom,
         tenCoSo: pv.tenCoSo,
@@ -357,6 +359,16 @@ module.exports = (app) => {
     const nguoiGui = n.createdBy ? tim(n.createdBy) : null;
     if (!nguoiGui || nguoiGui.role !== 'teacher') return true;
     return ghimDuocToanTruong(user);
+  }
+
+  // AI GHIM / BỎ GHIM ĐƯỢC TIN NÀY — đúng ba chốt mà PUT hỏi (Đ264b): quản
+  // trị, trong phạm vi cơ sở, tin toàn trường thì phải là ban giám hiệu. Quản
+  // lý cơ sở, văn phòng cơ sở ghim được MỌI tin nhóm trong cơ sở mình, kể cả
+  // tin do cô gửi. Kế toán, nhân sự, marketing, bảo vệ không tới được đây:
+  // `/api/notifications` nằm ngoài phần việc của họ (lib/db.js, CHUC_VU).
+  function ghimDuoc(user, n) {
+    if (!user || user.role !== 'admin' || !trongPhamViCoSo(user, n)) return false;
+    return n.audience !== 'all' || ghimDuocToanTruong(user);
   }
 
   function trongPhamViCoSo(user, n) {
