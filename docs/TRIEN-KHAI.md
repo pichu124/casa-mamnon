@@ -53,6 +53,7 @@ ra tên biến kèm lệnh chép được luôn:
 ```bash
 sudo mkdir -p /var/lib/casa-mamnon
 sudo chown "$USER" /var/lib/casa-mamnon
+sudo chmod 700 /var/lib/casa-mamnon      # chỉ tài khoản chạy app đọc được hồ sơ, ảnh của bé
 DATA_DIR=/var/lib/casa-mamnon npm start
 ```
 
@@ -112,6 +113,7 @@ máy tính để bàn trong phòng hành chính.
 ```bash
 sudo mkdir -p /var/lib/casa-mamnon
 sudo chown "$USER" /var/lib/casa-mamnon
+sudo chmod 700 /var/lib/casa-mamnon      # chỉ tài khoản chạy app đọc được hồ sơ, ảnh của bé
 ```
 
 Rồi mọi lệnh đều chạy kèm `DATA_DIR=/var/lib/casa-mamnon`.
@@ -253,6 +255,7 @@ timedatectl                      # phải thấy "Asia/Ho_Chi_Minh (+07)"
 
 sudo mkdir -p /var/lib/casa-mamnon
 sudo chown -R $USER:$USER /var/lib/casa-mamnon
+sudo chmod 700 /var/lib/casa-mamnon      # chỉ tài khoản chạy app đọc được hồ sơ, ảnh của bé
 
 # 2. Lấy mã về — LUÔN từ `main`, rồi KIỂM SỐ ĐỢT
 #
@@ -310,6 +313,8 @@ Environment=NODE_ENV=production
 Environment=DATA_DIR=/var/lib/casa-mamnon
 Environment=PORT=3000
 Environment=HOST=127.0.0.1
+# Tệp app tạo ra (CSDL, ảnh, sao lưu) chỉ tài khoản chạy app đọc được.
+UMask=0077
 ExecStart=/usr/bin/node server.js
 Restart=always
 RestartSec=5

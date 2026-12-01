@@ -197,7 +197,7 @@ hệ mầm non, đổi mật khẩu 13 tài khoản mẫu sang mật khẩu mớ
 trị `hieutruong`.
 
 ```bash
-sudo mkdir -p /var/lib/casa-mamnon && sudo chown ubuntu:ubuntu /var/lib/casa-mamnon
+sudo mkdir -p /var/lib/casa-mamnon && sudo chown ubuntu:ubuntu /var/lib/casa-mamnon && sudo chmod 700 /var/lib/casa-mamnon
 npm run ban-thu -- --khong-chay --thu-muc /var/lib/casa-mamnon
 ```
 
@@ -228,6 +228,7 @@ Environment=NODE_ENV=production
 Environment=PORT=3000
 Environment=HOST=127.0.0.1
 Environment=FORCE_HTTPS=1
+UMask=0077
 Restart=always
 RestartSec=5
 

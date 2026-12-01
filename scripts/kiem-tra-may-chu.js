@@ -116,6 +116,28 @@ kiem('Vị trí dữ liệu', () => {
   }
 });
 
+// Thư mục dữ liệu chỉ người chạy app đọc được. Trong đó có school.db (hồ sơ
+// trẻ, sức khoẻ), uploads/ (ảnh, video khuôn mặt trẻ) và backups/. `mkdir` thường
+// để 755: mọi tài khoản khác trên máy (kể cả app khác cùng máy chủ) đọc được hết.
+// Lỗ hổng này có thật trên máy thử 01/12/2026 — một phiên làm việc ở kho khác
+// trên cùng máy chủ phát hiện và vá tay bằng chmod 700. Windows không dùng bit
+// quyền kiểu này nên bỏ qua.
+kiem('Quyền thư mục dữ liệu', () => {
+  if (process.platform === 'win32') {
+    return boQua('Quyền thư mục dữ liệu', 'Windows: quyền thư mục do NTFS quản, phép kiểm này chỉ dành cho Linux');
+  }
+  if (!fs.existsSync(DATA_DIR)) return boQua('Quyền thư mục dữ liệu', `${DATA_DIR} chưa có`);
+  const quyen = fs.statSync(DATA_DIR).mode & 0o777;
+  const bat = quyen.toString(8).padStart(3, '0');
+  if (quyen & 0o077) {
+    canSua('Quyền thư mục dữ liệu',
+      `${DATA_DIR} đang để quyền ${bat}: tài khoản khác trên máy chủ đọc được hồ sơ, ảnh và bản sao lưu của bé.`,
+      `chmod 700 ${DATA_DIR}   (chạy bằng tài khoản chạy app; thư mục của người khác thì thêm sudo)`);
+  } else {
+    dat('Quyền thư mục dữ liệu', `${DATA_DIR} quyền ${bat} — chỉ tài khoản chạy app đọc được`);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 3. Cơ sở dữ liệu mở được + mật khẩu mẫu
 //
