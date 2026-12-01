@@ -137,3 +137,30 @@ CREATE TABLE IF NOT EXISTS baocaohoctap_o_khoa (
   moKhoaBoi TEXT,
   moKhoaLuc TEXT
 );
+
+-- ĐỢT Đ266 (chủ dự án 01/12) — mẫu soạn kiểu Google Form. Hai BẢNG PHỤ, bảng
+-- cũ không đổi cột.
+--
+-- `baocaohoctap_dong.kieu` nhận thêm hai giá trị, cột giữ nguyên:
+--   'ngan' — Trả lời ngắn: một dòng chữ. Câu trả lời ở `baocaohoctap_o.chu`.
+--   'chon' — Lựa chọn: người soạn tự đặt các lựa chọn, cô chọn đúng một. Chữ
+--            đã chọn nằm ở `baocaohoctap_o.chu`, máy chủ kiểm nó có trong
+--            danh sách lựa chọn của dòng.
+-- Bản app cũ đọc 'ngan'/'chon' như một ô chữ — vẫn ra đúng chữ cô đã ghi.
+--
+-- Danh sách lựa chọn của một dòng 'chon': mảng chữ dạng JSON.
+CREATE TABLE IF NOT EXISTS baocaohoctap_dong_chon (
+  dongId  TEXT PRIMARY KEY,
+  luaChon TEXT NOT NULL DEFAULT '[]'
+);
+
+-- SỬA MẪU ĐÃ CÓ BÁO CÁO DÙNG THÌ LƯU THÀNH BẢN MỚI.
+--
+-- Báo cáo chỉ nhớ `mauId`. Đổi câu hỏi ngay trong mẫu đã dùng là mọi bản đã
+-- viết — kể cả bản gia đình đang giữ — hiện theo câu hỏi mới, câu trả lời cũ
+-- lạc chỗ. Nên máy chủ tạo mẫu mới, tắt mẫu cũ, và ghi liên kết ở đây.
+CREATE TABLE IF NOT EXISTS baocaohoctap_mau_thay (
+  mauCu  TEXT PRIMARY KEY,
+  mauMoi TEXT NOT NULL,
+  luc    TEXT
+);

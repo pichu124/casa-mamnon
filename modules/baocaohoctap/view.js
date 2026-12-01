@@ -35,6 +35,10 @@ App.views.baocaohoctap = {
   _mau: [],
   _mucList: [],
   _goiY: null,
+  _bm: null,          // mẫu đang soạn ở thẻ Mẫu báo cáo (Đ266)
+  _kieuCau: [],
+  _luaChonGoiY: [],
+  _goc: [],
 
   // Không cái nào đỏ — cùng luật với Hành trình học tập và Kế hoạch của bé.
   MAU_MUC: {
@@ -120,6 +124,9 @@ App.views.baocaohoctap = {
     const d = await API.get(`/api/baocaohoctap/mau${this.laQuanTri() ? '?tatCa=1' : ''}`);
     this._mau = d.mau || [];
     this._mucList = d.muc || [];
+    this._kieuCau = d.kieuCau || [];
+    this._luaChonGoiY = d.luaChonGoiY || [];
+    this._goc = d.goc || [];
 
     root.innerHTML = `
       ${UI.pageHeader('Báo cáo học tập')}
@@ -131,10 +138,10 @@ App.views.baocaohoctap = {
       <div id="bc-than"></div>`;
 
     for (const b of document.getElementById('bc-tabs').querySelectorAll('button')) {
-      b.onclick = () => { this._tab = b.dataset.tab; this._banId = null; App.route(); };
+      b.onclick = () => { this._tab = b.dataset.tab; this._banId = null; this._bm = null; App.route(); };
     }
     const than = document.getElementById('bc-than');
-    if (this._tab === 'mau') return this.veMau(than);
+    if (this._tab === 'mau') return this._bm ? this.veSuaMau(than) : this.veMau(than);
     if (this._banId) return this.veSoan(than);
     if (this._tab === 'duyet' && this.laQuanTri()) return this.veChoDuyet(than);
     return this.veSo(than);
@@ -268,7 +275,10 @@ App.views.baocaohoctap = {
               ${d.tieuDeEn ? `<div class="muted small">${UI.esc(d.tieuDeEn)}</div>` : ''}
               ${d.kieu === 'muc'
                 ? `<div class="mt-8">${UI.badge(`${this.tenMuc(d.muc)}${this.chuCai(d.muc) ? ` (${this.chuCai(d.muc)})` : ''}`, this.MAU_MUC[d.muc] || 'gray')}</div>`
-                : `<div class="mt-8" style="white-space:pre-wrap;line-height:1.7">${UI.esc(d.chu)}</div>`}
+                // Ô "Lựa chọn": nhãn TRUNG TÍNH, cùng một màu cho mọi lựa chọn.
+                : (d.kieu === 'chon'
+                  ? `<div class="mt-8 bc-da-chon">${UI.badge(d.chu, 'gray')}</div>`
+                  : `<div class="mt-8" style="white-space:pre-wrap;line-height:1.7">${UI.esc(d.chu)}</div>`)}
             </div>`).join('')}
         </div>`;
     }).join('');
@@ -462,8 +472,7 @@ App.views.baocaohoctap = {
                       title="${UI.esc(m.ten)}">${UI.esc(m.chuCai)}</button>`).join('')}
                 </div>
                 <div class="muted small mt-8" data-ten-muc="${UI.esc(x.id)}">${UI.esc(this.tenMuc(x.muc))}</div>`
-              : `<textarea class="mt-8 bc-o-viet" rows="3" data-chu="${UI.esc(x.id)}" ${chiDoc ? 'disabled' : ''}
-                    placeholder="Cô kể lại điều đã thấy">${UI.esc(x.chu)}</textarea>`}
+              : this.oNhapChu(x, chiDoc)}
               ${khoa ? `
                 <div class="row-between mt-8">
                   <span class="muted small">${cuaNguoiKhac
@@ -485,7 +494,7 @@ App.views.baocaohoctap = {
         <div class="field"><label>Ở nhà gia đình chơi cùng con</label>
           <textarea id="bc-nha" class="bc-o-viet" rows="2">${UI.esc(b.oNhaChoiGi)}</textarea>
           <div class="hint">Bản nào có ghi nhận điều cô <b>đã quan sát thấy</b> ở bé (mức W, S, M,
-          hay dòng "Đã thấy con làm được") thì cần ít nhất một trong hai ô trên mới gửi được —
+          một ô lựa chọn đã chọn, hay dòng "Đã thấy con làm được") thì cần ít nhất một trong hai ô trên mới gửi được —
           đây là màn hình duy nhất gia đình đọc được các mức đánh giá, và đọc xong họ cần biết
           làm gì tiếp. Dòng "Tiếp tục cùng con" trong ô ở trên chưa tính là việc làm tiếp.</div></div>
       </div>
@@ -521,6 +530,36 @@ App.views.baocaohoctap = {
         };
       }
     }
+    for (const seg of than.querySelectorAll('[data-chon-cua]')) {
+      if (seg.dataset.chiDoc) continue;
+      for (const nut of seg.querySelectorAll('button')) {
+        nut.onclick = () => {
+          const dangChon = nut.classList.contains('active');
+          for (const k of seg.querySelectorAll('button')) k.classList.remove('active');
+          if (!dangChon) nut.classList.add('active');
+        };
+      }
+    }
+  },
+
+  // Ô chữ của màn soạn theo loại câu hỏi (Đ266): Trả lời ngắn là một dòng;
+  // Lựa chọn là hàng nút như ô mức, cùng một màu cho mọi lựa chọn, bấm lại
+  // nút đang chọn thì bỏ chọn; Trả lời dài là ô chữ như cũ.
+  oNhapChu(x, chiDoc) {
+    if (x.kieu === 'ngan') {
+      return `<input class="mt-8 bc-o-viet" data-chu="${UI.esc(x.id)}" maxlength="200" ${chiDoc ? 'disabled' : ''}
+        placeholder="Một dòng ngắn" value="${UI.esc(x.chu)}">`;
+    }
+    if (x.kieu === 'chon') {
+      return `
+        <div class="seg mt-8" data-chon-cua="${UI.esc(x.id)}" ${chiDoc ? 'data-chi-doc="1"' : ''} style="flex-wrap:wrap">
+          ${(x.luaChon || []).map(l => `
+            <button type="button" class="${x.chu === l ? 'active' : ''}" data-chon="${UI.esc(l)}" ${chiDoc ? 'disabled' : ''}
+              style="white-space:normal;min-width:0">${UI.esc(l)}</button>`).join('')}
+        </div>`;
+    }
+    return `<textarea class="mt-8 bc-o-viet" rows="3" data-chu="${UI.esc(x.id)}" ${chiDoc ? 'disabled' : ''}
+                    placeholder="Cô kể lại điều đã thấy">${UI.esc(x.chu)}</textarea>`;
   },
 
   // Ô đang khoá bởi cô khác thì KHÔNG gửi lên: máy chủ giữ nguyên ô không
@@ -535,6 +574,11 @@ App.views.baocaohoctap = {
       if (seg.dataset.chiDoc) continue;
       const chon = seg.querySelector('button.active');
       o.push({ dongId: seg.dataset.mucCua, muc: chon ? chon.dataset.muc : '' });
+    }
+    for (const seg of than.querySelectorAll('[data-chon-cua]')) {
+      if (seg.dataset.chiDoc) continue;
+      const chon = seg.querySelector('button.active');
+      o.push({ dongId: seg.dataset.chonCua, chu: chon ? chon.dataset.chon : '' });
     }
     return o;
   },
@@ -688,93 +732,373 @@ App.views.baocaohoctap = {
   },
 
   // ==================== Mẫu báo cáo (quản trị) ====================
+  //
+  // SOẠN NHƯ GOOGLE FORM (Đ266, chủ dự án 01/12). Mỗi câu hỏi một thẻ: chữ câu
+  // hỏi, loại câu hỏi, phần; câu "Lựa chọn" có danh sách ô gõ từng lựa chọn.
+  // Thay cho ô gõ "Mục lớn | Tiêu đề | chu" cũ — thứ chỉ người viết mã đọc nổi.
+  //
+  // Mẫu là của CẢ TRƯỜNG: quản lý cơ sở sửa thì ba cơ sở cùng đổi, nên màn
+  // soạn nói thẳng điều đó.
+
+  // Cùng danh sách KHÔNG DẤU với máy chủ (`laChuThatBai` trong routes.js) —
+  // màn này chỉ nhắc trước cho đỡ mất công, máy chủ mới là chốt chặn.
+  CHU_CHE_KHONG_DAU: ['chua dat', 'khong dat', 'chua hoan thanh', 'khong hoan thanh', 'that bai',
+    'thieu sot', 'tut hau', 'cham hon ban', 'khong lam duoc', 'chua lam duoc', 'yeu kem',
+    'chua thuc hien duoc', 'khong thuc hien duoc', 'chua tot', 'khong tot'],
+  CHU_CHE_DAU_SAC: ['yeu', 'kem'],
+  NHAN_XEP_LOAI_KHONG_DAU: ['gioi', 'kha', 'kha gioi', 'trung binh', 'xuat sac', 'tot', 'kha tot'],
+
+  boDau(s) {
+    return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  },
+  laChuThatBai(s) {
+    if (this.NHAN_XEP_LOAI_KHONG_DAU.includes(this.boDau(s))) return true;
+    const t = ` ${this.boDau(s)} `;
+    if (this.CHU_CHE_KHONG_DAU.some(c => t.includes(` ${c} `))) return true;
+    return String(s == null ? '' : s).normalize('NFD').toLowerCase().split(/[^a-z\u0300-\u036f]+/)
+      .some(w => {
+        const goc = w.replace(/[\u0300-\u036f]/g, '');
+        return this.CHU_CHE_DAU_SAC.includes(goc) && (w === goc || w.includes('\u0301'));
+      });
+  },
+  loiNhacLuaChon(x) {
+    return `Lựa chọn "${x}" nghe như lời chê hay xếp loại bé — mỗi bé đi theo nhịp riêng. Thử chữ tả việc bé làm, ví dụ "Đã làm được", "Đang tập" hoặc "Cần thực hành thêm".`;
+  },
+
   async veMau(than) {
+    const hienTai = this._mau.filter(m => !m.thayBang);
+    const banCu = this._mau.filter(m => m.thayBang);
+    const theMau = (m) => `
+      <div class="card tap" data-sua="${UI.esc(m.id)}">
+        <div class="row-between">
+          <div style="min-width:0">
+            <div style="font-weight:600">${UI.esc(m.ten)}</div>
+            <div class="muted small">${UI.esc(m.loaiTen)} · ${UI.esc(String(m.tuThang))}–${UI.esc(String(m.denThang))} tháng</div>
+          </div>
+          ${m.thayBang ? UI.badge('Đã có bản mới', 'gray') : (m.active ? '' : UI.badge('Đang tắt', 'gray'))}
+        </div>
+      </div>`;
     than.innerHTML = `
       <div class="card">
         <div class="muted small" style="line-height:1.7">
-          Mẫu là danh sách các dòng nhà trường muốn cô điền. Mỗi dòng chọn một
-          trong hai kiểu: <b>ô chữ</b> để cô kể lại điều đã thấy, hoặc
-          <b>chọn mức</b> với năm lựa chọn ${UI.esc(this._mucList.map(m => m.chuCai).join(' · '))}.
+          Mẫu là danh sách câu hỏi nhà trường muốn cô trả lời. Mỗi câu chọn một loại:
+          <b>Trả lời ngắn</b>, <b>Trả lời dài</b> (cô kể lại điều đã thấy), <b>Lựa chọn</b>
+          (nhà trường tự đặt các lựa chọn) hoặc <b>Thang mức độ</b>
+          (${UI.esc(this._mucList.map(m => m.chuCai).join(' · '))}).
         </div>
+        <div class="muted small mt-8">Mẫu dùng chung cả trường: sửa ở đây là ba cơ sở cùng đổi.</div>
         <button class="btn primary block mt-8" id="bc-them-mau">${UI.icon('plus', 16)} Tạo mẫu mới</button>
+        <div class="grid-2 mt-8">
+          <a class="btn outline" id="bm-tai-excel" href="/api/baocaohoctap/mau-excel">📥 Tải mẫu Excel</a>
+          <button class="btn outline" id="bm-nap-excel">📤 Nạp từ Excel</button>
+        </div>
+        <input type="file" id="bm-xl-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">
       </div>
-      ${this._mau.length ? this._mau.map(m => `
-        <div class="card tap" data-sua="${UI.esc(m.id)}">
-          <div class="row-between">
-            <div>
-              <div style="font-weight:600">${UI.esc(m.ten)}</div>
-              <div class="muted small">${UI.esc(m.loaiTen)} · ${UI.esc(String(m.tuThang))}–${UI.esc(String(m.denThang))} tháng</div>
-            </div>
-            ${m.active ? '' : UI.badge('Đang tắt', 'gray')}
-          </div>
-        </div>`).join('')
-      : UI.emptyState('📘', 'Chưa có mẫu nào. Tạo mẫu đầu tiên để cô bắt đầu soạn báo cáo.')}`;
+      ${hienTai.length ? hienTai.map(theMau).join('')
+        : UI.emptyState('📘', 'Chưa có mẫu nào. Tạo mẫu đầu tiên để cô bắt đầu soạn báo cáo.')}
+      ${banCu.length ? `
+        <details class="card" id="bm-ban-cu">
+          <summary class="small" style="font-weight:600;cursor:pointer">Bản cũ (${banCu.length}) — giữ cho các báo cáo đã viết</summary>
+          <div class="mt-8">${banCu.map(theMau).join('')}</div>
+        </details>` : ''}`;
 
     document.getElementById('bc-them-mau').onclick = () => this.moSuaMau(null);
     for (const c of than.querySelectorAll('[data-sua]')) {
       c.onclick = () => this.moSuaMau(c.dataset.sua);
     }
+    const oFile = document.getElementById('bm-xl-file');
+    document.getElementById('bm-nap-excel').onclick = () => oFile.click();
+    oFile.onchange = () => this.napExcel(oFile, null);
   },
 
   async moSuaMau(id) {
-    let mau = { loai: 'thang', ten: '', tuThang: 0, denThang: 36, active: 1 };
-    let dong = [];
+    let mau = { loai: 'thang', ten: '', tuThang: 0, denThang: 36, active: 1, soBan: 0, thayBang: null };
+    let dong = [{ nhom: '', tieuDe: '', kieu: 'chu', luaChon: [], gocLinhVuc: '' }];
     if (id) {
-      const d = await API.get(`/api/baocaohoctap/mau/${encodeURIComponent(id)}`);
-      mau = d.mau; dong = d.dong || [];
-    }
-    UI.modal(`
-      <div class="field"><label>Tên mẫu</label>
-        <input id="bm-ten" value="${UI.esc(mau.ten)}" placeholder="Báo cáo tháng 0–3"></div>
-      <div class="field"><label>Loại</label>
-        <select id="bm-loai">
-          <option value="thang" ${mau.loai === 'thang' ? 'selected' : ''}>Báo cáo tháng</option>
-          <option value="hocky" ${mau.loai === 'hocky' ? 'selected' : ''}>Báo cáo 6 tháng</option>
-          <option value="cambridge" ${mau.loai === 'cambridge' ? 'selected' : ''}>Báo cáo Cambridge</option>
-        </select></div>
-      <div class="grid-2">
-        <div class="field" style="margin:0"><label>Từ (tháng tuổi)</label>
-          <input type="number" id="bm-tu" min="0" max="240" value="${UI.esc(String(mau.tuThang))}"></div>
-        <div class="field" style="margin:0"><label>Đến (tháng tuổi)</label>
-          <input type="number" id="bm-den" min="1" max="240" value="${UI.esc(String(mau.denThang))}"></div>
-      </div>
-      <div class="field"><label>Các dòng — mỗi dòng một tiêu chí</label>
-        <div class="muted small" style="margin-bottom:6px;line-height:1.6">
-          Mỗi dòng một hàng, theo mẫu:<br>
-          <code>Mục lớn | Tiêu đề | chu hoặc muc | góc lĩnh vực (không bắt buộc)</code>
-        </div>
-        <textarea id="bm-dong" rows="10" placeholder="I. KỸ NĂNG TỰ PHỤC VỤ | Lưu ý | chu
-II. PHÁT TRIỂN NHẬN THỨC | Thực hành cuộc sống | chu | thuc-hanh-cuoc-song">${
-        UI.esc(dong.map(d => [d.nhom, d.tieuDe, d.kieu, d.gocLinhVuc].join(' | ').replace(/\s*\|\s*$/, '')).join('\n'))}</textarea></div>
-      ${id ? `<label class="row-between" style="padding:8px 0">
-        <span>Mẫu đang dùng</span>
-        <input type="checkbox" id="bm-active" ${mau.active ? 'checked' : ''}></label>` : ''}
-      <button class="btn primary block mt-8" id="bm-luu">Lưu mẫu</button>`,
-    id ? 'Sửa mẫu báo cáo' : 'Tạo mẫu báo cáo');
-
-    document.getElementById('bm-luu').onclick = async () => {
-      const dongs = document.getElementById('bm-dong').value.split('\n')
-        .map(s => s.trim()).filter(Boolean)
-        .map(s => {
-          const p = s.split('|').map(x => x.trim());
-          return { nhom: p[0] || '', tieuDe: p[1] || p[0] || '', kieu: p[2] === 'muc' ? 'muc' : 'chu', gocLinhVuc: p[3] || '' };
-        });
-      const goi = {
-        ten: document.getElementById('bm-ten').value,
-        loai: document.getElementById('bm-loai').value,
-        tuThang: Number(document.getElementById('bm-tu').value),
-        denThang: Number(document.getElementById('bm-den').value),
-        dong: dongs,
-      };
-      const ac = document.getElementById('bm-active');
-      if (ac) goi.active = ac.checked;
       try {
-        if (id) await API.put(`/api/baocaohoctap/mau/${encodeURIComponent(id)}`, goi);
-        else await API.post('/api/baocaohoctap/mau', goi);
+        const d = await API.get(`/api/baocaohoctap/mau/${encodeURIComponent(id)}`);
+        mau = d.mau; dong = d.dong || [];
+      } catch (e) { return UI.toast(e.message || 'Chưa mở được mẫu', 'error'); }
+    }
+    this._bm = {
+      id, mau,
+      cau: dong.map(d => ({
+        nhom: d.nhom || '', tieuDe: d.tieuDe || '', kieu: d.kieu || 'chu',
+        luaChon: [...(d.luaChon || [])], gocLinhVuc: d.gocLinhVuc || '',
+      })),
+    };
+    App.route();
+  },
+
+  // Đọc các ô đang gõ vào `_bm` trước mỗi lần vẽ lại, để thêm / xoá / đổi chỗ
+  // một câu không làm mất chữ vừa gõ ở câu khác.
+  docBm(than) {
+    const bm = this._bm;
+    const v = (sel) => { const o = than.querySelector(sel); return o ? o.value : undefined; };
+    if (v('#bm-ten') !== undefined) bm.mau.ten = v('#bm-ten');
+    if (v('#bm-loai') !== undefined) bm.mau.loai = v('#bm-loai');
+    if (v('#bm-tu') !== undefined) bm.mau.tuThang = v('#bm-tu');
+    if (v('#bm-den') !== undefined) bm.mau.denThang = v('#bm-den');
+    const ac = than.querySelector('#bm-active');
+    if (ac) bm.mau.active = ac.checked;
+    for (const the of than.querySelectorAll('.bm-the')) {
+      const c = bm.cau[Number(the.dataset.i)];
+      if (!c) continue;
+      c.tieuDe = the.querySelector('.bm-tieu-de').value;
+      c.nhom = the.querySelector('.bm-nhom').value;
+      c.kieu = the.querySelector('.bm-kieu').value;
+      c.gocLinhVuc = the.querySelector('.bm-goc').value;
+      const lc = the.querySelectorAll('.bm-lc');
+      if (lc.length) c.luaChon = [...lc].map(o => o.value);
+    }
+  },
+
+  theCau(c, i, tong) {
+    const goiY = {
+      ngan: 'Cô trả lời một dòng ngắn.',
+      chu: 'Cô kể lại điều đã thấy, viết được nhiều dòng.',
+      muc: `Cô chọn một trong năm mức ${this._mucList.map(m => m.chuCai).join(' · ')}.`,
+    };
+    return `
+      <div class="card bm-the" data-i="${i}">
+        <div class="field"><label>Câu hỏi</label>
+          <input class="bm-tieu-de" maxlength="200" value="${UI.esc(c.tieuDe)}" placeholder="Ví dụ: Tự xúc cơm"></div>
+        <div class="grid-2">
+          <div class="field" style="margin:0;min-width:0"><label>Loại câu hỏi</label>
+            <select class="bm-kieu">${this._kieuCau.map(k => `<option value="${UI.esc(k.ma)}" ${c.kieu === k.ma ? 'selected' : ''}>${UI.esc(k.ten)}</option>`).join('')}</select></div>
+          <div class="field" style="margin:0;min-width:0"><label>Phần</label>
+            <input class="bm-nhom" list="bm-ds-phan" maxlength="200" value="${UI.esc(c.nhom)}" placeholder="I. TỰ PHỤC VỤ"></div>
+        </div>
+        ${c.kieu === 'chon' ? `
+          <div class="field mt-8" style="margin-bottom:0"><label>Các lựa chọn</label>
+            ${c.luaChon.map((x, j) => `
+              <div style="display:flex;gap:6px;margin-bottom:6px">
+                <input class="bm-lc" data-j="${j}" maxlength="60" value="${UI.esc(x)}" placeholder="Lựa chọn" style="flex:1;min-width:0">
+                <button type="button" class="btn sm outline" data-xoa-lc="${j}" aria-label="Xoá lựa chọn này">✕</button>
+              </div>`).join('')}
+            <button type="button" class="btn sm outline" data-them-lc="1">${UI.icon('plus', 14)} Thêm lựa chọn</button>
+            <div class="hint bm-nhac" style="display:none;border-left:3px solid var(--info);padding-left:8px;line-height:1.6"></div>
+          </div>`
+        : `<div class="hint mt-8">${UI.esc(goiY[c.kieu] || goiY.chu)}</div>`}
+        <details class="mt-8" ${c.gocLinhVuc ? 'open' : ''}>
+          <summary class="small" style="cursor:pointer">Tuỳ chọn thêm</summary>
+          <div class="field mt-8" style="margin-bottom:0"><label>Góc kế hoạch</label>
+            <select class="bm-goc"><option value="">Không gắn góc nào</option>${(this._goc || []).map(g =>
+              `<option value="${UI.esc(g.ma)}" ${c.gocLinhVuc === g.ma ? 'selected' : ''}>${UI.esc(g.ten)}</option>`).join('')}</select>
+            <div class="hint">Gắn góc thì báo cáo tháng điền sẵn được chữ từ Kế hoạch của bé.</div></div>
+        </details>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
+          <button type="button" class="btn sm outline" data-len="${i}" ${i === 0 ? 'disabled' : ''}>↑ Lên</button>
+          <button type="button" class="btn sm outline" data-xuong="${i}" ${i === tong - 1 ? 'disabled' : ''}>↓ Xuống</button>
+          <button type="button" class="btn sm outline" data-nhan-ban="${i}">Nhân bản</button>
+          <button type="button" class="btn sm outline" data-xoa-cau="${i}">Xoá</button>
+        </div>
+      </div>`;
+  },
+
+  veSuaMau(than) {
+    const bm = this._bm;
+    const m = bm.mau;
+    const phan = [...new Set(bm.cau.map(c => c.nhom.trim()).filter(Boolean))];
+    let truoc = null;
+    const cacThe = bm.cau.map((c, i) => {
+      const ten = c.nhom.trim();
+      const tieuDePhan = i === 0 || ten !== truoc
+        ? `<div class="small bm-phan" style="font-weight:700;margin:14px 2px 6px">${ten ? UI.esc(ten) : 'Câu hỏi chưa xếp vào phần nào'}</div>` : '';
+      truoc = ten;
+      return tieuDePhan + this.theCau(c, i, bm.cau.length);
+    }).join('');
+    than.innerHTML = `
+      <div class="card">
+        <div class="row-between">
+          <div class="card-title" style="margin:0">${bm.id ? 'Sửa mẫu báo cáo' : 'Tạo mẫu báo cáo'}</div>
+          <button class="btn sm outline" id="bm-quay">Quay lại</button>
+        </div>
+        <div class="muted small mt-8" id="bm-chung">Mẫu dùng chung cả trường: sửa ở đây là ba cơ sở cùng đổi.</div>
+        ${m.thayBang ? '<div class="muted small mt-8" style="line-height:1.6">Mẫu này đã có bản mới. Câu hỏi của bản này giữ nguyên cho các báo cáo đã viết.</div>'
+          : (m.soBan ? `<div class="muted small mt-8" style="line-height:1.6">Đã có ${UI.esc(String(m.soBan))} báo cáo dùng mẫu này. Đổi câu hỏi thì app lưu thành bản mới; báo cáo đã viết giữ nguyên.</div>` : '')}
+        <div class="field mt-8"><label>Tên mẫu</label>
+          <input id="bm-ten" value="${UI.esc(m.ten)}" placeholder="Báo cáo tháng 0–3"></div>
+        <div class="field"><label>Loại</label>
+          <select id="bm-loai">
+            <option value="thang" ${m.loai === 'thang' ? 'selected' : ''}>Báo cáo tháng</option>
+            <option value="hocky" ${m.loai === 'hocky' ? 'selected' : ''}>Báo cáo 6 tháng</option>
+            <option value="cambridge" ${m.loai === 'cambridge' ? 'selected' : ''}>Báo cáo Cambridge</option>
+          </select></div>
+        <div class="grid-2">
+          <div class="field" style="margin:0;min-width:0"><label>Từ (tháng tuổi)</label>
+            <input type="number" id="bm-tu" min="0" max="240" value="${UI.esc(String(m.tuThang))}"></div>
+          <div class="field" style="margin:0;min-width:0"><label>Đến (tháng tuổi)</label>
+            <input type="number" id="bm-den" min="1" max="240" value="${UI.esc(String(m.denThang))}"></div>
+        </div>
+        ${bm.id ? `<label class="row-between" style="padding:8px 0">
+          <span>Mẫu đang dùng</span>
+          <input type="checkbox" id="bm-active" ${m.active ? 'checked' : ''}></label>
+          <div class="grid-2 mt-8">
+            <a class="btn outline" id="bm-tai-excel-mau" href="/api/baocaohoctap/mau-excel?id=${encodeURIComponent(bm.id)}">📥 Tải Excel</a>
+            <button class="btn outline" id="bm-nap-excel-mau">📤 Nạp Excel</button>
+          </div>
+          <input type="file" id="bm-xl-file-mau" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">` : ''}
+      </div>
+      <div id="bm-cau">${cacThe}</div>
+      <datalist id="bm-ds-phan">${phan.map(p => `<option value="${UI.esc(p)}"></option>`).join('')}</datalist>
+      <button class="btn outline block mt-8" id="bm-them-cau">${UI.icon('plus', 16)} Thêm câu hỏi</button>
+      <button class="btn primary block mt-14" id="bm-luu">${UI.icon('check', 18)} Lưu mẫu</button>`;
+
+    const veLai = (doi) => { this.docBm(than); doi(); this.veSuaMau(than); };
+    document.getElementById('bm-quay').onclick = () => { this._bm = null; App.route(); };
+    document.getElementById('bm-them-cau').onclick = () => veLai(() => {
+      const cuoi = bm.cau[bm.cau.length - 1];
+      bm.cau.push({ nhom: cuoi ? cuoi.nhom : '', tieuDe: '', kieu: 'chu', luaChon: [], gocLinhVuc: '' });
+    });
+    const oFile = document.getElementById('bm-xl-file-mau');
+    if (oFile) {
+      document.getElementById('bm-nap-excel-mau').onclick = () => oFile.click();
+      oFile.onchange = () => this.napExcel(oFile, bm.id);
+    }
+    for (const the of than.querySelectorAll('.bm-the')) {
+      const i = Number(the.dataset.i);
+      const c = bm.cau[i];
+      the.querySelector('.bm-kieu').onchange = (e) => veLai(() => {
+        // Đổi sang "Lựa chọn" mà chưa có lựa chọn nào thì điền sẵn ba gợi ý.
+        if (e.target.value === 'chon' && !c.luaChon.some(x => String(x).trim())) {
+          c.luaChon = [...this._luaChonGoiY];
+        }
+      });
+      const nhac = the.querySelector('.bm-nhac');
+      const xetNhac = () => {
+        if (!nhac) return;
+        const che = [...the.querySelectorAll('.bm-lc')].map(o => o.value).find(x => this.laChuThatBai(x));
+        nhac.style.display = che ? '' : 'none';
+        nhac.textContent = che ? this.loiNhacLuaChon(che) : '';
+      };
+      for (const o of the.querySelectorAll('.bm-lc')) o.oninput = xetNhac;
+      xetNhac();
+      const nut = (sel, fn) => { const b = the.querySelector(sel); if (b) b.onclick = () => veLai(fn); };
+      nut('[data-them-lc]', () => { c.luaChon.push(''); });
+      for (const b of the.querySelectorAll('[data-xoa-lc]')) {
+        b.onclick = () => veLai(() => { c.luaChon.splice(Number(b.dataset.xoaLc), 1); });
+      }
+      nut('[data-len]', () => { bm.cau.splice(i - 1, 0, bm.cau.splice(i, 1)[0]); });
+      nut('[data-xuong]', () => { bm.cau.splice(i + 1, 0, bm.cau.splice(i, 1)[0]); });
+      nut('[data-nhan-ban]', () => { bm.cau.splice(i + 1, 0, { ...bm.cau[i], luaChon: [...bm.cau[i].luaChon] }); });
+      nut('[data-xoa-cau]', () => { bm.cau.splice(i, 1); });
+    }
+    document.getElementById('bm-luu').onclick = () => this.luuMau(than);
+  },
+
+  async luuMau(than) {
+    this.docBm(than);
+    const bm = this._bm;
+    const dong = bm.cau.filter(c => c.tieuDe.trim()).map(c => ({
+      nhom: c.nhom.trim(), tieuDe: c.tieuDe.trim(), kieu: c.kieu, gocLinhVuc: c.gocLinhVuc,
+      ...(c.kieu === 'chon' ? { luaChon: c.luaChon.map(x => String(x).trim()).filter(Boolean) } : {}),
+    }));
+    const che = dong.flatMap(d => d.luaChon || []).find(x => this.laChuThatBai(x));
+    if (che) return UI.toast(this.loiNhacLuaChon(che), 'error');
+    const thieu = dong.find(d => d.kieu === 'chon' && d.luaChon.length < 2);
+    if (thieu) return UI.toast(`Câu "${thieu.tieuDe}" là câu Lựa chọn — cần ít nhất 2 lựa chọn`, 'error');
+    const goi = {
+      ten: bm.mau.ten, loai: bm.mau.loai,
+      tuThang: Number(bm.mau.tuThang), denThang: Number(bm.mau.denThang), dong,
+    };
+    if (bm.id) goi.active = !!bm.mau.active;
+    try {
+      const r = bm.id
+        ? await API.put(`/api/baocaohoctap/mau/${encodeURIComponent(bm.id)}`, goi)
+        : await API.post('/api/baocaohoctap/mau', goi);
+      this.baoDaLuuMau(r);
+    } catch (e) { UI.toast(e.message || 'Chưa lưu được', 'error'); }
+  },
+
+  baoDaLuuMau(r, chu = 'Đã lưu mẫu') {
+    UI.toast(r && r.banMoi
+      ? 'Mẫu đã có báo cáo dùng nên app lưu thành bản mới; báo cáo đã viết giữ nguyên'
+      : chu, 'success');
+    this._bm = null;
+    App.route();
+  },
+
+  // NẠP TỪ EXCEL — xem trước rồi mới lưu, cùng nếp với thực đơn. `mauId` có
+  // thì câu hỏi trong tệp thay cho câu hỏi của mẫu ấy (máy chủ tự lưu thành
+  // bản mới nếu mẫu đã có báo cáo dùng).
+  async napExcel(oFile, mauId) {
+    const f = oFile.files && oFile.files[0];
+    oFile.value = '';
+    if (!f) return;
+    if (!/\.xlsx$/i.test(f.name)) return UI.toast('Cần tệp Excel dạng .xlsx — tải mẫu Excel của app về rồi điền vào đó nhé', 'error');
+    if (f.size > 3 * 1024 * 1024) return UI.toast('Tệp quá lớn — tệp mẫu báo cáo chỉ vài chục KB', 'error');
+    let tep;
+    try {
+      tep = await new Promise((ok, that) => {
+        const r = new FileReader();
+        r.onload = () => ok(r.result); r.onerror = () => that(new Error('Không đọc được tệp'));
+        r.readAsDataURL(f);
+      });
+    } catch (err) { return UI.toast(err.message, 'error'); }
+    let xem;
+    try { xem = await API.post('/api/baocaohoctap/mau/nap-excel', { tep, mauId: mauId || undefined }); } catch (err) {
+      return UI.modal(`
+        <div id="bm-xl-loi" class="card" style="line-height:1.6">${UI.esc(err.message)}</div>
+        <div class="muted small mt-8">Chưa lưu gì vào mẫu báo cáo.</div>
+        <button class="btn outline block mt-14" onclick="UI.closeModal()">Đã hiểu</button>
+      `, 'Chưa nạp được tệp Excel');
+    }
+    const cau = xem.cauHoi || [];
+    const cb = xem.canhBao || [];
+    const mauDangSua = mauId ? this._mau.find(m => m.id === mauId) : null;
+    UI.modal(`
+      <div class="muted small" style="line-height:1.6;margin-bottom:8px">
+        Tệp <b>${UI.esc(f.name)}</b> có <b>${cau.length}</b> câu hỏi đọc được.
+        ${mauId ? `Câu hỏi trong tệp sẽ thay cho câu hỏi của mẫu <b>${UI.esc(mauDangSua ? mauDangSua.ten : '')}</b>.` : ''}
+        Xem lại rồi bấm Lưu.
+      </div>
+      ${cb.length ? `<div class="card" id="bm-xl-canh-bao" style="background:var(--bg-2);margin-bottom:10px">
+        ${cb.map(c => `<div class="small" style="line-height:1.6">• ${c.chan ? '<b>Cần sửa:</b> ' : ''}${UI.esc(c.loi)}</div>`).join('')}</div>` : ''}
+      <div id="bm-xl-xem" style="max-height:40vh;overflow:auto">
+        ${cau.map(c => `
+          <div class="list-row" style="align-items:flex-start">
+            <div class="row-main" style="min-width:0">
+              <div class="row-title">${UI.esc(c.tieuDe)}</div>
+              <div class="row-sub">${c.nhom ? `${UI.esc(c.nhom)} · ` : ''}${UI.esc(c.kieuTen)}${c.tenGoc ? ` · Góc ${UI.esc(c.tenGoc)}` : ''}</div>
+              ${(c.luaChon || []).length ? `<div class="row-sub">Lựa chọn: ${UI.esc(c.luaChon.join(' · '))}</div>` : ''}
+            </div>
+          </div>`).join('') || '<div class="muted small">Tệp chưa có câu hỏi nào.</div>'}
+      </div>
+      ${mauId ? '' : `
+        <div class="field mt-14"><label>Tên mẫu</label><input id="bm-xl-ten" placeholder="Báo cáo tháng 3–6"></div>
+        <div class="field"><label>Loại</label>
+          <select id="bm-xl-loai">
+            <option value="thang">Báo cáo tháng</option>
+            <option value="hocky">Báo cáo 6 tháng</option>
+            <option value="cambridge">Báo cáo Cambridge</option>
+          </select></div>
+        <div class="grid-2">
+          <div class="field" style="margin:0;min-width:0"><label>Từ (tháng tuổi)</label><input type="number" id="bm-xl-tu" min="0" max="240" value="0"></div>
+          <div class="field" style="margin:0;min-width:0"><label>Đến (tháng tuổi)</label><input type="number" id="bm-xl-den" min="1" max="240" value="72"></div>
+        </div>`}
+      <div class="muted small mt-8">Mẫu dùng chung cả trường: lưu ở đây là ba cơ sở cùng đổi.</div>
+      ${xem.soLoi ? `<div class="small mt-14" id="bm-xl-con-loi" style="line-height:1.6">Tệp còn ${UI.esc(String(xem.soLoi))} hàng cần sửa. Sửa trong tệp rồi nạp lại nhé.</div>`
+        : (cau.length ? `<button class="btn primary block mt-14" id="bm-xl-luu">${UI.icon('check', 18)} Lưu mẫu</button>` : '')}
+    `, 'Xem trước mẫu từ tệp Excel');
+    const nut = document.getElementById('bm-xl-luu');
+    if (!nut) return;
+    nut.onclick = async () => {
+      const goi = { tep, luu: true };
+      if (mauId) goi.mauId = mauId;
+      else {
+        goi.ten = document.getElementById('bm-xl-ten').value;
+        goi.loai = document.getElementById('bm-xl-loai').value;
+        goi.tuThang = Number(document.getElementById('bm-xl-tu').value);
+        goi.denThang = Number(document.getElementById('bm-xl-den').value);
+      }
+      nut.disabled = true;
+      try {
+        const r = await API.post('/api/baocaohoctap/mau/nap-excel', goi);
         UI.closeModal();
-        UI.toast('Đã lưu mẫu', 'success');
-        App.route();
-      } catch (e) { UI.toast(e.message || 'Chưa lưu được', 'error'); }
+        this.baoDaLuuMau(r, 'Đã lưu mẫu từ tệp Excel');
+      } catch (e) { nut.disabled = false; UI.toast(e.message || 'Chưa lưu được', 'error'); }
     };
   },
 };
