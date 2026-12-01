@@ -56,6 +56,7 @@ const ngay = require('../../lib/ngay');
 const huyHieu = require('../../lib/huy-hieu');
 const baoNT = require('../../lib/bao-nha-truong');
 const tbnv = require('../../lib/thong-bao-nv');
+const tbb = require('../../lib/thong-bao-be');
 
 const THANG_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -431,7 +432,7 @@ module.exports = (app, { db, modules }) => {
 
   function tenNguoi(userId) {
     const u = userId ? db.findUser(userId) : null;
-    return u ? `${u.title} ${u.name}` : '';
+    return u ? [u.title, u.name].filter(Boolean).join(' ') : '';
   }
 
   // ---------------------------------------------------------- DANH MỤC BÀI
@@ -998,6 +999,48 @@ module.exports = (app, { db, modules }) => {
       if (!coId || !modules.dangBat('kehoachbe')) return;
       tbnv.gui({ ...goi, toi: { userIds: [coId] } });
     } catch (_) { /* chuông và đẩy là việc phụ */ }
+  }
+
+  // BÁO GIA ĐÌNH KHI PHẦN KẾ HOẠCH ĐƯỢC DUYỆT (Đ264a, phiếu 5 ngày 01/12).
+  //
+  // Gia đình đọc kế hoạch ĐÃ DUYỆT ở Hành trình học tập (modules/hanhtrinh,
+  // `dongThangNay`) — nên tin trỏ về `#/hanhtrinh/<mã bé>`: nhà hai con mở đúng
+  // bé (Đ262a). Hành trình tắt thì gia đình không có chỗ đọc, không báo.
+  //
+  // MỖI PHẦN BÁO ĐÚNG MỘT LẦN: bảng `kehoachbe_bao_gia_dinh` giữ dấu đã báo.
+  // Mở lại theo đề xuất sửa rồi duyệt lần hai không làm chuông nhà kêu lại.
+  // Chỉ báo SỰ KIỆN (tên bé, tháng, tên phần) — không chép bài, không chép ý
+  // kiến duyệt, và không bao giờ nhắc tới phần còn đang nháp (lớp 1 của cô).
+  // Tháng đã qua thì thôi: Hành trình chỉ hiện kế hoạch tháng này.
+  function baoGiaDinhDaDuyet(sach, nguoiTao) {
+    try {
+      if (!modules.dangBat('kehoachbe') || !modules.dangBat('hanhtrinh')) return;
+      const thangNayVN = thangNay();
+      const theoBe = new Map();
+      const luc = new Date().toISOString();
+      for (const { k, ct } of sach) {
+        if (k.thang < thangNayVN) continue;
+        const moi = db.run('INSERT OR IGNORE INTO kehoachbe_bao_gia_dinh (keId, chuongTrinh, baoLuc) VALUES (?, ?, ?)',
+          [k.id, ct, luc]).changes;
+        if (!moi) continue;
+        const khoa = `${k.studentId}|${k.thang}`;
+        if (!theoBe.has(khoa)) theoBe.set(khoa, { studentId: k.studentId, thang: k.thang, phan: [] });
+        theoBe.get(khoa).phan.push(nhomCo.CHUONG_TRINH[ct] || ct);
+      }
+      for (const { studentId, thang, phan } of theoBe.values()) {
+        const be = db.findStudent(studentId);
+        if (!be) continue;
+        tbb.gui({
+          studentId, loai: 'ke-hoach', nguoiTao,
+          tieuDe: `Kế hoạch tháng ${thangSo(thang)} của ${be.name} đã được duyệt`,
+          noiDung: `Phần ${phan.join(', ')}. `
+            + (thang === thangNayVN
+              ? 'Mở Hành trình học tập để xem những bài cô làm cùng con ở lớp tháng này.'
+              : `Những bài cô làm cùng con ở lớp sẽ hiện ở Hành trình học tập từ đầu tháng ${thangSo(thang)}.`),
+          hash: `#/hanhtrinh/${studentId}`,
+        });
+      }
+    } catch (_) { /* tin gia đình là việc phụ — duyệt đã xong */ }
   }
 
   function luaCuaBai(baiHocId) {
@@ -1680,8 +1723,14 @@ module.exports = (app, { db, modules }) => {
         const coNoiDung = guiDuoc.filter(c => tt[c].coNoiDung);
         if (!coNoiDung.length) { trong += 1; continue; }
         damBaoCt(k);
+        // NGƯỜI LẬP CỦA BẢN CHỜ DUYỆT = NGƯỜI BẤM GỬI (Đ264a, phiếu 1 ngày 01/12).
+        // Trước đây giữ người LƯU ĐẦU TIÊN: quản lý đặt sẵn kế hoạch chung cho
+        // cả nhóm, cô sửa rồi gửi, mà quản lý vẫn bị coi là người lập và không
+        // duyệt được. Người gửi là người đứng tên nội dung đưa lên duyệt — luật
+        // chống tự duyệt, tin "được duyệt / gửi lại" và huy hiệu "bị gửi lại"
+        // đều đọc cột này.
         for (const c of coNoiDung) {
-          datCt(k.id, c, { trangThai: 'cho-duyet', guiLuc: luc, capNhatLuc: luc, coLap: tt[c].coLap || req.user.id });
+          datCt(k.id, c, { trangThai: 'cho-duyet', guiLuc: luc, capNhatLuc: luc, coLap: req.user.id });
         }
         db.update('kehoachbe_ke', k.id, { capNhatLuc: luc });
         dongBoKe(k.id);
@@ -1692,7 +1741,9 @@ module.exports = (app, { db, modules }) => {
     // BÁO QUẢN LÝ (Đ154). Gửi cả nhóm là một lượt bấm, nên báo MỘT tin cho cả
     // lượt chứ không phải mỗi bé một tin — quản lý không cần biết tên từng bé
     // để mở màn duyệt ra, mà 20 tiếng chuông liền nhau thì đúng là làm phiền.
-    if (daGui > 0 && req.user.role !== 'admin') {
+    // Quản lý lập giúp rồi tự gửi cũng báo (Đ264a): chính họ không duyệt được
+    // bản ấy, nên quản lý khác / ban giám hiệu phải biết — `tru` bỏ người gửi.
+    if (daGui > 0) {
       const lop = db.findClass(classId);
       baoNhaTruongTheoNhom(classId, {
         loai: 'ke-hoach-gui', nguoiTao: req.user.id,
@@ -1790,10 +1841,17 @@ module.exports = (app, { db, modules }) => {
       // Chốt vai ở đầu đường chỉ chặn được cô; một tài khoản quản trị tự lập
       // kế hoạch (đường lưu cho phép admin) rồi tự duyệt thì bước duyệt thành
       // cái nút thừa đúng như chú thích trên đã cảnh báo.
+      //
+      // "Người lập" là NGƯỜI GỬI DUYỆT bản này (Đ264a — xem `gui-duyet`), không
+      // phải người lưu đầu tiên: quản lý đặt sẵn kế hoạch chung hay góp ý, đề
+      // xuất sửa thì vẫn duyệt được bản cô đã sửa và gửi.
       for (const c of phan) {
-        if ((tt[c].coLap || k.coLap) === req.user.id) {
+        const nguoiLap = tt[c].coLap || k.coLap;
+        if (nguoiLap === req.user.id) {
+          const be = db.findStudent(k.studentId);
           return res.status(403).json({
-            error: 'Kế hoạch này do chính tài khoản của anh/chị lập — nhờ một quản lý khác duyệt giúp',
+            error: `Phần ${nhomCo.CHUONG_TRINH[c] || c} của bé ${be ? be.name : ''} do chính anh/chị`
+              + ` (${tenNguoi(nguoiLap) || 'tài khoản này'}) gửi duyệt — nhờ một quản lý khác duyệt giúp.`,
           });
         }
         sach.push({ k, ct: c, coLap: tt[c].coLap || k.coLap });
@@ -1814,13 +1872,25 @@ module.exports = (app, { db, modules }) => {
     });
     db.audit(req.user.id, 'kehoachbe-duyet', null, { quyetDinh: quyet, so: sach.length });
 
-    // BÁO CÔ ĐÃ GỬI — mỗi cô MỘT tin cho cả lượt, kể tên bé và chương trình.
+    // BÁO CÔ — mỗi người MỘT tin cho cả lượt, kể tên bé và chương trình.
+    // Người nhận: cô đã gửi bản ấy, và các cô của nhóm cùng phụ trách đúng
+    // phần đó (Đ264a: nhóm nhiều cô thì cô kia cũng cần biết phần đã duyệt
+    // hay phải sửa). Cô phần khác — cô nước ngoài khi duyệt Montessori — không.
     const theoCo = new Map();
+    const coCuaLop = new Map();
     for (const x of sach) {
-      if (!x.coLap) continue;
-      if (!theoCo.has(x.coLap)) theoCo.set(x.coLap, []);
       const be = db.findStudent(x.k.studentId);
-      theoCo.get(x.coLap).push(`${be ? be.name : 'một bé'} (${nhomCo.CHUONG_TRINH[x.ct] || x.ct}, tháng ${thangSo(x.k.thang)})`);
+      const nhan = new Set(x.coLap ? [x.coLap] : []);
+      const lop = (be && be.classId) || x.k.classId;
+      if (!coCuaLop.has(lop)) coCuaLop.set(lop, db.teachersOfClass(lop));
+      for (const t of coCuaLop.get(lop)) {
+        if (ctCuaCo(t, lop).includes(x.ct) && db.canAccessStudent(t, x.k.studentId)) nhan.add(t.id);
+      }
+      nhan.delete(req.user.id);
+      for (const coId of nhan) {
+        if (!theoCo.has(coId)) theoCo.set(coId, []);
+        theoCo.get(coId).push(`${be ? be.name : 'một bé'} (${nhomCo.CHUONG_TRINH[x.ct] || x.ct}, tháng ${thangSo(x.k.thang)})`);
+      }
     }
     for (const [coId, ds] of theoCo) {
       baoCo(coId, quyet === 'tra-lai'
@@ -1829,6 +1899,7 @@ module.exports = (app, { db, modules }) => {
         : { loai: 'ke-hoach-duyet', nguoiTao: req.user.id, tieuDe: 'Kế hoạch của bé đã được duyệt',
           noiDung: ds.join(', ').slice(0, 300), hash: '#/kehoachbe' });
     }
+    if (quyet === 'da-duyet') baoGiaDinhDaDuyet(sach, req.user.id);
     res.json({ ok: true, quyetDinh: quyet, so: sach.length, daBaoCo: theoCo.size });
   });
 

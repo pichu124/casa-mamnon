@@ -237,3 +237,13 @@ CREATE TABLE IF NOT EXISTS kehoachbe_tat_mon_coso (
   tatLuc     TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS kehoachbe_tat_mon_coso_mot ON kehoachbe_tat_mon_coso(campusId, linhVucCon);
+
+-- ĐÃ BÁO GIA ĐÌNH (Đ264a): phần kế hoạch nào đã có tin "đã được duyệt" gửi
+-- gia đình. Có dòng = đã báo, không báo lại khi phần ấy được mở lại theo đề
+-- xuất sửa rồi duyệt lần nữa. Chỉ là dấu, không chứa nội dung kế hoạch.
+CREATE TABLE IF NOT EXISTS kehoachbe_bao_gia_dinh (
+  keId        TEXT NOT NULL,
+  chuongTrinh TEXT NOT NULL,
+  baoLuc      TEXT,
+  PRIMARY KEY (keId, chuongTrinh)
+);

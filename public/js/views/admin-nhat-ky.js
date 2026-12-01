@@ -106,6 +106,8 @@ Object.assign(App.views.admin, {
       'notification-create': 'Tạo thông báo',
       'notification-update': 'Sửa thông báo',
       'notification-withdraw': 'Thu hồi thông báo',
+      'notification-pin': 'Ghim thông báo lên đầu',
+      'notification-unpin': 'Bỏ ghim thông báo',
       'survey-create': 'Tạo khảo sát',
       'menu-update': 'Sửa thực đơn',
       'menu-update-tuan': 'Sửa thực đơn cả tuần',
