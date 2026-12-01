@@ -147,7 +147,9 @@ try {
     const goiY = (await page.locator('#nt-ghim-goi-y').count()) ? await page.locator('#nt-ghim-goi-y').innerText() : '';
     check('văn phòng thấy câu nhắc ngay dưới ô Ghim', goiY.trim() === CAU, goiY);
     await page.evaluate(() => UI.closeModal());
-    const tin = await page.evaluate(() => (App.views.notifications._list.find(n => !n.lienKet && !n.laRiengBe && !n.laRiengNv) || {}).id);
+    // Đ264b: văn phòng cơ sở chỉ có nút Ghim trên tin nhóm của cơ sở mình
+    // (tin toàn trường do ban giám hiệu ghim), nên chọn tin văn phòng ghim được.
+    const tin = await page.evaluate(() => (App.views.notifications._list.find(n => n.ghimDuoc && !n.lienKet && !n.laRiengBe && !n.laRiengNv) || {}).id);
     await page.evaluate((x) => App.views.notifications.showDetail(x), tin);
     await page.waitForTimeout(800);
     const goiYCt = (await page.locator('#nt-ct-goi-y').count()) ? await page.locator('#nt-ct-goi-y').innerText() : '';
