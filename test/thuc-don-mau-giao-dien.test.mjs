@@ -81,7 +81,8 @@ try {
   check('có ba tab Thực đơn tuần | Kho thực đơn mẫu | Thực đơn dự kiến',
     tab.join('|') === 'Thực đơn tuần|Kho thực đơn mẫu|Thực đơn dự kiến', tab);
   check('không còn nút Chép tuần trước', await page.locator('#btn-chep-tuan').count() === 0);
-  check('tab tuần vẫn có Soạn cả tuần và tệp Excel', await page.locator('#btn-soan-tuan').count() === 1 && await page.locator('#mn-xl-tai').count() === 1);
+  // Đ264c: thẻ tuần là lưới gõ được ngay (không còn nút "Soạn cả tuần").
+  check('tab tuần là lưới gõ được ngay và vẫn có tệp Excel', await page.locator('#td-luu-tuan').count() === 1 && await page.locator('#mn-xl-tai').count() === 1);
   let tn = await khongTranNgang();
   check('tab Thực đơn tuần không tràn ngang ở 390px', tn.ok, tn);
 
@@ -103,14 +104,18 @@ try {
   check('lưu xong báo đã lưu', /Đã lưu Thực đơn 1/.test(await toastCuoi()), thongBao);
   const the = await page.locator('[data-the-mau]').innerText();
   check('kho hiện Thực đơn 1, có món cả năm ngày', /Thực đơn 1/.test(the) && /Thứ Hai, Thứ Ba, Thứ Tư, Thứ Năm, Thứ Sáu/.test(the), the);
-  check('mỗi mẫu có Sửa món / Đổi tên / Tải Excel / Nạp Excel',
-    await page.locator('[data-sua-mau]').count() === 1 && await page.locator('[data-doi-ten]').count() === 1
+  // Đ264c: "Sửa món" thay bằng bấm tên mẫu để mở rộng / thu gọn lưới 5 ngày.
+  check('mỗi mẫu có Mở rộng / Đổi tên / Tải Excel / Nạp Excel',
+    await page.locator('[data-mo-mau]').count() === 1 && await page.locator('[data-doi-ten]').count() === 1
     && await page.locator('[data-tai-mau]').count() === 1 && await page.locator('[data-nap-mau]').count() === 1);
   tn = await khongTranNgang();
   check('danh sách kho không tràn ngang', tn.ok, tn);
 
   console.log('\n[3] Thực đơn dự kiến: đặt lịch từ tuần sau');
   await page.click('#menu-tab-seg [data-tab="dukien"]');
+  // Đ264c: lịch xoay dài hạn gấp trong thẻ dự kiến theo tháng.
+  await page.waitForSelector('#mn-lich-the summary', { timeout: 8000 });
+  await page.click('#mn-lich-the summary');
   await page.waitForSelector('#mn-lich-luu', { timeout: 8000 });
   // Chọn Thứ Tư: máy chủ tính từ Thứ Hai của tuần đó, màn hình phải nói ra.
   await page.fill('#mn-lich-tu', congNgay(TUAN_SAU, 2));
@@ -127,24 +132,26 @@ try {
     tLich.includes(`Thứ Hai ${TUAN_SAU.slice(8, 10)}/${TUAN_SAU.slice(5, 7)}/${TUAN_SAU.slice(0, 4)}`), tLich);
   const doan = await page.locator('#menu-dukien').innerText();
   check('hiện đoạn lịch vừa đặt', doan.includes(`${TUAN_SAU.slice(8, 10)}/${TUAN_SAU.slice(5, 7)}/${TUAN_SAU.slice(0, 4)}`) && /Thực đơn 1 → quay lại/.test(doan), doan.slice(0, 400));
-  const dong = await page.locator(`[data-mo-tuan="${TUAN_SAU}"]`).innerText();
-  check('12 tuần tới: tuần sau dùng Thực đơn 1', /Thực đơn 1/.test(dong), dong);
-  check('đủ 12 tuần', await page.locator('[data-mo-tuan]').count() === 12);
+  // Đ264c: "12 tuần tới" thay bằng thực đơn dự kiến theo tháng.
+  if ((await page.inputValue('#mn-thang')) !== TUAN_SAU.slice(0, 7)) {
+    await page.fill('#mn-thang', TUAN_SAU.slice(0, 7));
+    await page.waitForSelector(`[data-tuan-mau="${TUAN_SAU}"]`, { timeout: 8000 });
+  }
+  const dong = await page.locator(`[data-tuan-mau="${TUAN_SAU}"] option:checked`).innerText();
+  check('tháng của tuần sau: tuần sau dùng Thực đơn 1', /Thực đơn 1/.test(dong), dong);
+  const soTuan = await page.locator('[data-mo-tuan]').count();
+  check('tháng có 4–6 tuần', soTuan >= 4 && soTuan <= 6, soTuan);
   tn = await khongTranNgang();
   check('màn dự kiến không tràn ngang', tn.ok, tn);
 
   console.log('\n[4] Bấm một tuần: tab tuần hiện món kèm nhãn mẫu; sửa riêng một ngày');
   await page.click(`[data-mo-tuan="${TUAN_SAU}"]`);
-  await page.waitForSelector('#menu-tuan-chon', { timeout: 8000 });
-  await page.waitForSelector('#menu-days .card', { timeout: 8000 });
-  const manTuan = await page.locator('#menu-days').innerText();
-  check('tuần mở từ dự kiến có món của mẫu', /Cơm mẫu GD T2/.test(manTuan) && /Cơm mẫu GD T6/.test(manTuan), manTuan.slice(0, 300));
-  check('mỗi ngày có nhãn "Thực đơn mẫu 1"', await page.locator('#menu-days .badge', { hasText: 'Thực đơn mẫu 1' }).count() === 5);
+  await page.waitForSelector('#menu-days #tt-mon-0-2', { timeout: 8000 });
+  check('tuần mở từ dự kiến có món của mẫu', (await page.inputValue('#tt-mon-0-2')).startsWith('Cơm mẫu GD T2')
+    && (await page.inputValue('#tt-mon-4-2')).startsWith('Cơm mẫu GD T6'), await page.inputValue('#tt-mon-0-2'));
+  check('mỗi ngày có nhãn "Theo Thực đơn 1"', await page.locator('#menu-days .badge', { hasText: 'Theo Thực đơn 1' }).count() === 5);
   tn = await khongTranNgang();
   check('tab tuần (mở từ dự kiến) không tràn ngang', tn.ok, tn);
-  await page.click('#btn-soan-tuan');
-  await page.waitForSelector('#tt-mon-0-2', { timeout: 8000 });
-  check('soạn cả tuần điền sẵn món của mẫu', (await page.inputValue('#tt-mon-0-2')).startsWith('Cơm mẫu GD T2'));
   await page.fill('#tt-mon-0-2', 'Hết táo — đổi sang lê');
   await page.click('#td-luu-tuan');
   await page.waitForSelector('.toast:has-text("Đã lưu thực đơn cho")', { timeout: 8000 }).catch(() => {});
@@ -152,10 +159,11 @@ try {
   // Đ261e: câu đổi thành "giống bản đang có" — từ nay so cả với bản dùng chung,
   // không riêng thực đơn mẫu.
   check('lưu: 1 ngày sửa riêng, 4 ngày giống mẫu', /Đã lưu thực đơn cho 1 ngày/.test(t) && /4 ngày giống bản đang có, không đổi/.test(t), t);
-  await page.waitForSelector('#menu-days .card', { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelectorAll('#menu-days .badge').length
+    && [...document.querySelectorAll('#menu-days .badge')].filter(b => /Theo Thực đơn 1/.test(b.textContent)).length === 4, null, { timeout: 8000 }).catch(() => {});
   check('ngày sửa riêng mất nhãn mẫu, bốn ngày còn lại giữ',
-    await page.locator('#menu-days .badge', { hasText: 'Thực đơn mẫu 1' }).count() === 4
-    && /Hết táo — đổi sang lê/.test(await page.locator('#menu-days').innerText()));
+    await page.locator('#menu-days .badge', { hasText: 'Theo Thực đơn 1' }).count() === 4
+    && (await page.inputValue('#tt-mon-0-2')) === 'Hết táo — đổi sang lê');
 
   console.log('\n[5] Gia đình: thấy món, không tab, không ô nhập');
   await page.evaluate(() => App.logout());

@@ -224,8 +224,9 @@ try {
   {
     await dangNhap('hieutruong', 'quantri2026');
     await moMan('#/menu');
-    await page.click('#btn-soan-tuan');
-    await page.waitForTimeout(800);
+    // Đ264c: thẻ "Thực đơn tuần" của người soạn là lưới gõ được ngay, không còn
+    // nút "Soạn cả tuần" — gõ thẳng vào ô là "đang soạn dở".
+    await page.waitForSelector('#tt-mon-0-0', { timeout: 8000 });
     await page.fill('#tt-mon-0-0', 'Món đang gõ dở');
     const [y, m] = HOM.split('-').map(Number);
     const tg = new Date(Date.UTC(y, m - 1 + 2, 1));

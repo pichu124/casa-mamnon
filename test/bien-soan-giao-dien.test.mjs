@@ -141,35 +141,21 @@ await dangNhap('hieutruong', 'quantri2026');
 await page.goto(BASE + '/#/menu', { waitUntil: 'networkidle' });
 await page.waitForTimeout(900);
 check('không còn nút Chép tuần trước (Đ260d — thay bằng kho thực đơn mẫu)', await page.locator('#btn-chep-tuan').count() === 0);
-const soNutSua = await page.locator('#view .card .head-action').count();
-check('mỗi ngày trong tuần có nút Sửa/Soạn', soNutSua === 5, soNutSua);
-
-await page.locator('#view .card .head-action').first().click();
-await page.waitForTimeout(800);
-check('mở được màn soạn thực đơn', await page.locator('#td-items-0').count() === 1);
-await page.fill('#td-items-0', 'Phở bò kiểm thử\nSữa chua');
-await page.locator('button', { hasText: 'Lưu thực đơn' }).click();
-await page.waitForTimeout(1200);
-const sauLuuTd = await page.locator('#view').innerText();
-check('lưu xong thấy món vừa soạn trên thẻ ngày', /Phở bò kiểm thử/.test(sauLuuTd), sauLuuTd.slice(0, 250));
 
 console.log('\n[3b] Thực đơn — soạn CẢ TUẦN trên một trang (Y4)');
-// Nhà trường muốn "nhập liệu nhanh nhất có thể". Đây là bản kiểm trên trình
-// duyệt thật của con đường nhanh đó: mở một lần, gõ cả tuần, bấm Lưu một lần.
-await page.goto(BASE + '/#/menu', { waitUntil: 'networkidle' });
-await page.waitForTimeout(900);
-check('quản trị thấy nút Soạn cả tuần', await page.locator('#btn-soan-tuan').count() === 1);
-
-await page.locator('#btn-soan-tuan').click();
-await page.waitForTimeout(1000);
-check('mở ra cả 5 ngày trên CÙNG MỘT TRANG',
+// Nhà trường muốn "nhập liệu nhanh nhất có thể". Từ Đ264c (góp ý 01/12) thẻ
+// "Thực đơn tuần" của người soạn LÀ lưới gõ được ngay — không còn nút "Soạn cả
+// tuần" hay hộp thoại sửa từng ngày; gõ cả tuần, bấm "Lưu" một lần.
+check('mở ra cả 5 ngày gõ được ngay trên CÙNG MỘT TRANG',
   await page.locator('#tt-mon-0-1').count() === 1 && await page.locator('#tt-mon-4-1').count() === 1);
-check('và chỉ có MỘT nút Lưu cho cả tuần', await page.locator('#td-luu-tuan').count() === 1);
+check('và chỉ có MỘT nút "Lưu" cho cả tuần', await page.locator('#td-luu-tuan').count() === 1);
 check('tên bữa và giờ ăn gấp lại, không chiếm chỗ khi không cần',
   await page.locator('#view .luoi-tuan details').count() === 5, await page.locator('#view .luoi-tuan details').count());
 // Ô "Dán từ bảng Excel / Word" (Đ132) đã gỡ ở Đ231 — chủ dự án chốt 07/10: chỉ dùng tệp Excel mẫu.
 check('ô "Dán từ bảng Excel / Word" đã gỡ — đổ từ Excel chỉ qua tệp mẫu (Đ231)', await page.locator('#td-dan').count() === 0);
 
+// Bữa đầu của Thứ Hai: gia đình đọc món này ở mục [4].
+await page.fill('#tt-mon-0-0', 'Phở bò kiểm thử\nSữa chua');
 await page.fill('#tt-mon-0-1', 'Cơm gà kiểm thử tuần\nCanh cải');
 await page.fill('#tt-mon-2-1', 'Bún chả kiểm thử tuần');
 
@@ -186,12 +172,13 @@ check('và KHÔNG làm bay chữ đang gõ ở ngày khác',
 
 await page.locator('#td-luu-tuan').click();
 await page.waitForTimeout(1500);
-const sauLuuTuan = await page.locator('#view').innerText();
-check('lưu MỘT lần là cả tuần hiện ra trên màn xem',
-  /Cơm gà kiểm thử tuần/.test(sauLuuTuan) && /Bún chả kiểm thử tuần/.test(sauLuuTuan),
-  sauLuuTuan.slice(0, 300));
-check('soạn xong thì quay về màn xem, không kẹt lại ở màn soạn',
-  await page.locator('#td-luu-tuan').count() === 0);
+check('lưu MỘT lần là cả tuần được lưu (tải lại vẫn còn món)',
+  /Cơm gà kiểm thử tuần/.test(await page.inputValue('#tt-mon-0-1').catch(() => ''))
+  && /Bún chả kiểm thử tuần/.test(await page.inputValue('#tt-mon-2-1').catch(() => '')));
+await page.goto(BASE + '/#/', { waitUntil: 'networkidle' });
+await page.goto(BASE + '/#/menu', { waitUntil: 'networkidle' });
+await page.waitForSelector('#tt-mon-0-1', { timeout: 8000 });
+check('mở lại màn thực đơn: món vừa lưu còn nguyên', /Cơm gà kiểm thử tuần/.test(await page.inputValue('#tt-mon-0-1')));
 
 console.log('\n[3c] Thực đơn — tệp Excel mẫu: tải về, nạp lên, xem trước, lưu (góp ý 06/10, mục 3)');
 {

@@ -12,12 +12,20 @@
 //     trên điện thoại vẫn một cột như cũ.
 //
 //   • CHẬM KHI NHẬP: soạn một tuần là mở 5 hộp thoại, mỗi hộp 9 ô, bấm Lưu 5
-//     lần. Nay có nút "Soạn cả tuần": 5 ngày trên cùng một trang, mỗi ngày chỉ
-//     ba ô gõ món, một nút Lưu duy nhất. Tên bữa và giờ ăn gần như không bao
-//     giờ đổi nên GẤP LẠI, mở ra khi cần.
+//     lần. Nay 5 ngày nằm trên cùng một trang, gõ món ngay vào ô, lưu một lần
+//     (Đ264c bỏ cả bước bấm "Soạn cả tuần"). Tên bữa và giờ ăn gần như không
+//     bao giờ đổi nên GẤP LẠI, mở ra khi cần.
 //
-// Hộp thoại soạn từng ngày GIỮ NGUYÊN bên cạnh — ai quen cách cũ vẫn dùng
-// được, và sửa vội một ngày thì mở một ngày vẫn nhanh hơn mở cả tuần.
+// NGƯỜI SOẠN (văn phòng / quản lý / ban giám hiệu) — ĐÚNG BA THẺ (Đ264c, góp ý
+// 01/12, phiếu 3):
+//   1. "Thực đơn tuần": tuần đang xem đã lấy sẵn món từ thực đơn dự kiến, mỗi
+//      ngày ghi rõ đang theo mẫu nào; sửa món ngay trên lưới rồi bấm "Lưu" (không
+//      báo ai) hoặc "Lưu và gửi cho phụ huynh".
+//   2. "Kho thực đơn mẫu": bấm một mẫu là mở rộng ra lưới 5 ngày để cân đối món,
+//      nạp mẫu bằng tệp Excel.
+//   3. "Thực đơn dự kiến": chọn tháng, mỗi tuần một mẫu, xem trước cả tháng.
+// Trên máy tính (≥ 1100px) lưới hiện đủ 5 ngày một hàng (`.luoi-5`).
+// Màn của cô và gia đình chỉ xem, không đổi.
 App.views.menu = {
   week: 0, // 0 = tuần này, 1 = tuần sau
   MEAL_EMOJI: { breakfast: '🌅', snack_sang: '🍎', lunch: '🍚', snack: '🍰', milk: '🥛' },
@@ -39,13 +47,10 @@ App.views.menu = {
   // Ngày đang xem: 1..5 = Thứ Hai..Thứ Sáu, 6 / 7 = Thứ Bảy / Chủ nhật học bù,
   // 'tuan' = cả tuần một lượt.
   // Gia đình và cô mở trên điện thoại: một ngày một màn, bấm T2/T3 như bên
-  // Lịch sinh hoạt (nhà trường yêu cầu 07/09). Văn phòng soạn trên máy tính:
-  // mặc định cả tuần, vì soạn là phải nhìn được cả năm ngày cạnh nhau.
+  // Lịch sinh hoạt (nhà trường yêu cầu 07/09). Người soạn luôn thấy cả tuần.
   ngay: null,
-  _editDate: null, // ngày đang soạn trong modal
-  _editMeals: null,
-  _tuan: null,     // cả tuần đang soạn trên màn "Soạn cả tuần"
-  // Quản trị (Đ260d): 'tuan' | 'kho' (kho thực đơn mẫu) | 'dukien' (lịch xoay vòng).
+  _tuan: null,     // các ngày đang soạn trên lưới (tuần, hay 5 ngày của một mẫu)
+  // Người soạn: 'tuan' | 'kho' (kho thực đơn mẫu) | 'dukien' (thực đơn dự kiến theo tháng).
   tab: 'tuan',
   _tuanChon: null, // Thứ Hai của tuần mở từ "Thực đơn dự kiến" (xa hơn Tuần sau)
   // Ngày học bù của tuần đang xem, máy chủ trả trong `ngayHocBu` (Đ263): [{ngay, ten}].
@@ -62,45 +67,59 @@ App.views.menu = {
   _dungChung: false,
 
   async render(root, params = []) {
-    const qt = this.laQuanTri();
     this._root = root;
-    if (!qt) { this.tab = 'tuan'; this._tuanChon = null; }
+    if (this.laQuanTri()) return this.renderQuanTri(root, params);
+    this.tab = 'tuan'; this._tuanChon = null;
     if (this.ngay === null) {
       const dw = UI.thuVN();
       // Thứ Bảy / Chủ nhật mở thẳng ngày đó — tuần không học bù thì `load` lùi về Thứ Hai.
-      this.ngay = qt ? 'tuan' : (dw === 0 ? 7 : dw);
+      this.ngay = dw === 0 ? 7 : dw;
     }
     if (params[0] === 'tuan') this.moTuTin(params[1]);
     this._dangSoanTuan = false;
-    const dau = `${UI.pageHeader('Thực đơn của bé')}${qt ? this.segTab() : ''}`;
-    if (qt && this.tab !== 'tuan') {
-      root.innerHTML = `${dau}<div id="menu-coso"></div><div id="menu-${this.tab}"></div>`;
-      this.ganSegTab(root);
-      this.veCoSo();
-      await this.taiLaiTab();
-      return;
-    }
-    const chon = this._tuanChon;
     root.innerHTML = `
-      ${dau}
+      ${UI.pageHeader('Thực đơn của bé')}
+      <div class="seg" id="menu-seg">
+        <button class="${this.week === 0 ? 'active' : ''}" onclick="App.views.menu.setWeek(0)">Tuần này</button>
+        <button class="${this.week === 1 ? 'active' : ''}" onclick="App.views.menu.setWeek(1)">Tuần sau</button>
+      </div>
+      ${this.segNgay()}
+      <div id="menu-coso"></div>
+      <div id="menu-tep"></div>
+      <div id="menu-days"></div>`;
+    this.ganSegNgay(root);
+    await this.load();
+  },
+
+  // Người soạn: ba thẻ, mỗi thẻ tự tải dữ liệu của mình (`taiLaiTab`).
+  async renderQuanTri(root, params) {
+    if (params[0] === 'tuan') this.moTuTin(params[1]);
+    this._dangSoanTuan = false;
+    const chon = this._tuanChon;
+    const theTuan = this.tab !== 'tuan' ? '' : `
       <div class="seg" id="menu-seg">
         <button class="${!chon && this.week === 0 ? 'active' : ''}" onclick="App.views.menu.setWeek(0)">Tuần này</button>
         <button class="${!chon && this.week === 1 ? 'active' : ''}" onclick="App.views.menu.setWeek(1)">Tuần sau</button>
       </div>
-      ${chon ? `<div class="muted small" id="menu-tuan-chon" style="margin:-6px 0 10px">Đang xem ${UI.esc(this.tenTuan(chon))} — mở từ Thực đơn dự kiến</div>` : ''}
-      ${this.segNgay()}
-      <div id="menu-coso"></div>
-      <div id="menu-tep"></div>
-      ${qt ? '<div id="menu-excel"></div>' : ''}
-      ${qt ? `<button class="btn primary block mb-8" id="btn-soan-tuan">${UI.icon('edit', 18)} Soạn cả tuần một lượt</button>` : ''}
+      <div class="mn-chon-tuan">
+        <button type="button" class="btn sm outline" id="mn-tuan-lui" aria-label="Tuần trước">‹</button>
+        <b id="mn-ten-tuan"></b>
+        <button type="button" class="btn sm outline" id="mn-tuan-toi" aria-label="Tuần sau nữa">›</button>
+      </div>
       <div id="menu-nhac"></div>
-      <div id="menu-days"></div>`;
-    if (qt) {
-      this.ganSegTab(root);
-      document.getElementById('btn-soan-tuan').onclick = () => this.moSoanTuan();
+      <div id="mn-nguon"></div>
+      <div id="menu-days"></div>
+      <div id="menu-excel"></div>
+      <div id="menu-tep"></div>`;
+    root.innerHTML = `${UI.pageHeader('Thực đơn của bé')}${this.segTab()}<div id="menu-coso"></div>
+      <div id="menu-${this.tab}">${theTuan}</div>`;
+    this.ganSegTab(root);
+    this.veCoSo();
+    if (this.tab === 'tuan') {
+      document.getElementById('mn-tuan-lui').onclick = () => this._from && this.chonTuan(this.congNgay(this._from, -7));
+      document.getElementById('mn-tuan-toi').onclick = () => this._from && this.chonTuan(this.congNgay(this._from, 7));
     }
-    this.ganSegNgay(root);
-    await this.load();
+    await this.taiLaiTab();
   },
 
   ganSegTab(root) {
@@ -189,6 +208,7 @@ App.views.menu = {
   },
 
   async load() {
+    if (this.laQuanTri()) return this.taiTuan();
     const zone = document.getElementById('menu-days');
     if (!zone) return;
     this._dangSoanTuan = false;
@@ -203,20 +223,10 @@ App.views.menu = {
       this._hocBu = data.ngayHocBu || [];
       this.veCoSo();
       this.veTep(data.tep || [], data.from, !!data.taiTepDuoc);
-      if (this.laQuanTri()) this.veExcel(data.from, data.week);
-      this.veNhac(menus, data.from);
 
       const coSan = new Map(menus.map(m => [m.date, m]));
       const cacNgay = this.ngayCanVe(data.from);
       this.veSegNgay();
-      if (this.laQuanTri()) {
-        // Quản trị: đủ 5 ngày của tuần (hoặc một ngày đang chọn), ngày trống có nút soạn ngay.
-        zone.innerHTML = `<div class="luoi-tuan">${cacNgay.map(date => {
-          const m = coSan.get(date);
-          return m ? this.dayCard(m, date === today) : this.dayCardTrong(date, date === today);
-        }).join('')}</div>`;
-        return;
-      }
 
       const coMon = cacNgay.filter(date => coSan.get(date));
       if (!coMon.length) {
@@ -569,25 +579,8 @@ App.views.menu = {
         <div class="card-title">${UI.esc(this.tieuDeNgay(m.date))}
           ${isToday ? `${UI.badge('Hôm nay', 'blue')}` : ''}
           ${this.nhanHocBu(m.date)}
-          ${this.laQuanTri() && m.tuMau ? UI.badge(`Thực đơn mẫu ${m.tuMau.so}`, 'purple') : ''}
-          <span class="spacer"></span>
-          ${this.laQuanTri() ? `<button class="head-action" onclick="App.views.menu.moSoan('${UI.esc(m.date)}')">${UI.icon('edit', 15)}Sửa</button>` : ''}
         </div>
         ${(m.meals || []).map((meal, i) => this.mealBlock(meal, i)).join('')}
-      </div>`;
-  },
-
-  // Ngày chưa có thực đơn (chỉ quản trị nhìn thấy dạng này).
-  dayCardTrong(date, isToday) {
-    return `
-      <div class="card"${isToday ? ' style="border:1.5px solid var(--primary)"' : ''}>
-        <div class="card-title">${UI.esc(this.tieuDeNgay(date))}
-          ${isToday ? `${UI.badge('Hôm nay', 'blue')}` : ''}
-          ${this.nhanHocBu(date)}
-          <span class="spacer"></span>
-          <button class="head-action" onclick="App.views.menu.moSoan('${UI.esc(date)}')">${UI.icon('plus', 15)}Soạn</button>
-        </div>
-        <div class="muted small" style="padding:6px 0 2px">Chưa có thực đơn cho ngày này.</div>
       </div>`;
   },
 
@@ -607,81 +600,146 @@ App.views.menu = {
       </div>`;
   },
 
-  // ---- Quản trị: SOẠN CẢ TUẦN trên một trang ----
-
-  // Mở màn soạn ngay tại chỗ danh sách, KHÔNG dùng hộp thoại.
+  // ---- Người soạn: THẺ "THỰC ĐƠN TUẦN" — sửa ngay trên lưới (Đ264c) ----
   //
-  // Hộp thoại trên máy tính là một khung hẹp giữa màn hình rộng — đúng thứ nhà
-  // trường kêu khó nhìn. Soạn cả tuần thì cần cả bề ngang.
-  async moSoanTuan() {
+  // Góp ý 01/12: *"Thực đơn tuần: sẽ dựa vào thực đơn dự kiến set trước đó để
+  // lấy qua, có quyền sửa đổi lại sau đó lưu lại. Bổ sung nút lưu và gửi cho
+  // phụ huynh."* Máy chủ đã giải sẵn món của mẫu theo lịch cho ngày chưa có bản
+  // riêng; màn này đổ thẳng vào ô gõ, không còn bước "Soạn cả tuần" riêng.
+  // Ngày người soạn không sửa thì máy chủ nhận ra "giống bản đang có" và không
+  // ghi, nên ngày ấy vẫn theo mẫu.
+  _from: '', _week: 0, _tinGiaDinh: null,
+
+  async taiTuan() {
     const zone = document.getElementById('menu-days');
     if (!zone) return;
+    this._dangSoanTuan = false;
     zone.innerHTML = '<div class="loading">Đang tải</div>';
     try {
-      // Lấy lại từ máy chủ để soạn trên bản mới nhất, tránh ghi đè thứ người
-      // khác vừa lưu.
       const data = await API.get(this.duongDanTuan());
-      const coSan = new Map((data.menus || []).map(m => [m.date, m]));
+      const menus = data.menus || [];
+      this._coSo = data.campusId || '';
+      this._tenCoSo = data.tenCoSo || '';
+      this._cacCoSo = data.cacCoSo || [];
       this._hocBu = data.ngayHocBu || [];
+      this._from = data.from;
+      this._week = data.week;
+      this._tinGiaDinh = data.tinGiaDinh || null;
+      this.veCoSo();
+      const ten = document.getElementById('mn-ten-tuan');
+      if (ten) ten.textContent = this.tenTuan(data.from);
+      this.veNhac(menus, data.from);
+      this.veExcel(data.from, data.week);
+      this.veTep(data.tep || [], data.from, !!data.taiTepDuoc);
+      const coSan = new Map(menus.map(m => [m.date, m]));
       this._tuan = this.ngayTrongTuan(data.from).map(date => ({
         date,
-        meals: JSON.parse(JSON.stringify(
-          coSan.get(date) ? coSan.get(date).meals : this.BUA_MAC_DINH)),
+        nguon: coSan.get(date) || null,
+        meals: JSON.parse(JSON.stringify(coSan.get(date) ? coSan.get(date).meals : this.BUA_MAC_DINH)),
       }));
+      this.veNguon();
       this.veSoanTuan(zone, { cheDo: 'tuan' });
     } catch (err) {
       zone.innerHTML = UI.emptyState('😥', err.message || 'Không tải được thực đơn');
     }
   },
 
-  // `cheDo: 'mau'` (Đ260d): soạn một thực đơn mẫu — tiêu đề "Thứ Hai…" không
-  // ngày tháng, Lưu ghi vào kho mẫu, Quay lại về danh sách kho.
+  coMonBua(meals) { return (meals || []).some(b => (b.items || []).length); },
+
+  // Nhãn nguồn của một ngày: theo mẫu nào, theo bản dùng chung, hay đã chỉnh riêng.
+  nhanNguon(ng) {
+    const m = ng.nguon;
+    if (!m || !this.coMonBua(m.meals)) return UI.badge('Chưa có món', 'gray');
+    if (m.tuMau) return UI.badge(`Theo ${m.tuMau.ten}`, 'purple');
+    if (this._coSo && !m.rieng) return UI.badge('Theo bản dùng chung', 'gray');
+    return UI.badge('Đã chỉnh riêng tuần này', 'blue');
+  },
+
+  // Một dòng nói tuần này lấy món từ đâu.
+  veNguon() {
+    const o = document.getElementById('mn-nguon');
+    if (!o) return;
+    const mau = new Map();
+    let rieng = 0;
+    for (const ng of this._tuan) {
+      const m = ng.nguon;
+      if (!m || !this.coMonBua(m.meals)) continue;
+      if (m.tuMau) mau.set(m.tuMau.ten, (mau.get(m.tuMau.ten) || 0) + 1);
+      else rieng++;
+    }
+    const tenMau = [...mau].map(([t, n]) => `<b>${UI.esc(t)}</b> (${n} ngày)`).join(', ');
+    o.innerHTML = `<div class="muted small mn-nguon">
+      ${tenMau ? `Tuần này lấy món từ thực đơn dự kiến: ${tenMau}${rieng ? `; ${rieng} ngày đã có bản riêng` : ''}.`
+    : 'Tuần này chưa xếp thực đơn mẫu — xếp ở thẻ <b>Thực đơn dự kiến</b>, hoặc gõ món ngay dưới đây.'}
+      Ngày nào sửa ở đây thành bản riêng của tuần; ngày không sửa vẫn theo mẫu.
+    </div>`;
+  },
+
+  // Tuần này gia đình đã được báo chưa — để người soạn biết có cần bấm gửi không.
+  dongTinGiaDinh() {
+    const t = this._tinGiaDinh;
+    if (!t) return '';
+    if (this._from < this.thuHaiNay()) return 'Tuần đã qua.';
+    if (!t.guiDuoc) {
+      return 'Gia đình mới xem được tuần này và tuần sau. Tuần này chưa gửi tin được — '
+        + 'thứ Sáu trước tuần đó, app tự báo gia đình nếu chưa ai gửi.';
+    }
+    if (!t.daGui) return 'Chưa gửi tin thực đơn tuần này cho gia đình. "Lưu" chỉ lưu, không báo ai.';
+    const luc = t.guiLuc ? new Date(t.guiLuc) : null;
+    const khi = luc && !Number.isNaN(luc.getTime())
+      ? ` lúc ${luc.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ${luc.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}` : '';
+    if (t.daDoiSauKhiGui) return `Đã gửi tin cho gia đình${khi}; món đã đổi sau đó — bấm "Lưu và gửi cho phụ huynh" để báo bản mới.`;
+    return `Đã gửi tin cho gia đình${khi}. Chưa đổi gì từ lúc gửi.`;
+  },
+
+  // Lưới soạn: thực đơn tuần (`cheDo: 'tuan'`) hay một thực đơn mẫu (`'mau'`,
+  // tiêu đề "Thứ Hai…" không ngày tháng). Mỗi ô một bữa, chiều cao cố định —
+  // trên máy tính năm ngày nằm một hàng, các ô bằng nhau.
   veSoanTuan(zone, { cheDo = this._cheDoSoan } = {}) {
-    this._dangSoanTuan = true;
     this._cheDoSoan = cheDo;
     this._zoneSoan = zone;
     const mau = cheDo === 'mau';
+    const guiDuoc = !mau && this._tinGiaDinh && this._tinGiaDinh.guiDuoc;
     zone.innerHTML = `
-      <div class="card">
-        ${mau ? `<div class="card-title">${UI.esc(this._mauDangSua.ten || `Thực đơn ${this._mauDangSua.so}`)}</div>` : ''}
-        <div class="muted small" style="line-height:1.6">
-          Mỗi dòng là một món. Gõ xong cả tuần rồi bấm <b>${mau ? 'Lưu thực đơn mẫu' : 'Lưu cả tuần'}</b> một lần —
-          lưu là lưu hết, lỗi ở một ngày thì không ngày nào bị ghi dở.
-          ${mau ? 'Các tuần sắp tới đang dùng mẫu này đổi theo; tuần đã qua giữ nguyên.'
+      <div class="muted small" style="line-height:1.6;margin-bottom:8px">
+        Mỗi dòng là một món. Lưu là lưu hết, lỗi ở một ngày thì không ngày nào bị ghi dở.
+        ${mau ? 'Các tuần sắp tới đang dùng mẫu này đổi theo; tuần đã qua giữ nguyên.'
     : 'Ngày nào để trống thì bỏ qua, không tạo ra một ngày trắng trên màn hình của gia đình.'}
-        </div>
       </div>
-      <div class="luoi-tuan dang-soan">
-        ${this._tuan.map((ng, i) => this.theSoanNgay(ng, i)).join('')}
+      <div class="luoi-tuan dang-soan luoi-5" style="--so-cot:${this._tuan.length}">
+        ${this._tuan.map((ng, i) => this.theSoanNgay(ng, i, cheDo)).join('')}
       </div>
+      ${mau ? '' : `<div class="muted small mt-14" id="mn-tin-gia-dinh" style="line-height:1.6">${UI.esc(this.dongTinGiaDinh())}</div>`}
       <div class="grid-2 mt-14">
-        <button class="btn outline" id="td-huy">Quay lại</button>
-        <button class="btn primary" id="td-luu-tuan">${UI.icon('check', 18)} ${mau ? 'Lưu thực đơn mẫu' : 'Lưu cả tuần'}</button>
+        ${mau ? '<button class="btn outline" id="td-huy">Thu gọn</button>' : ''}
+        <button class="btn ${mau || !guiDuoc ? 'primary' : 'outline'}" id="td-luu-tuan">${UI.icon('check', 18)} ${mau ? 'Lưu thực đơn mẫu' : 'Lưu'}</button>
+        ${guiDuoc ? `<button class="btn primary" id="td-luu-gui">${UI.icon('check', 18)} Lưu và gửi cho phụ huynh</button>` : ''}
       </div>`;
-
-    document.getElementById('td-huy').onclick = () => {
-      if (this.boSoanNeuDongY()) { if (mau) this.taiKho(); else this.load(); }
-    };
-    document.getElementById('td-luu-tuan').onclick = () => (mau ? this.luuMau() : this.luuCaTuan());
+    const huy = document.getElementById('td-huy');
+    if (huy) huy.onclick = () => { if (this.boSoanNeuDongY()) { this._mauMo = null; this.taiKho(); } };
+    document.getElementById('td-luu-tuan').onclick = () => (mau ? this.luuMau() : this.luuCaTuan(false));
+    const gui = document.getElementById('td-luu-gui');
+    if (gui) gui.onclick = () => this.luuCaTuan(true);
     for (const b of zone.querySelectorAll('[data-chep-tu]')) {
       b.onclick = () => this.chepNgayTruoc(Number(b.dataset.chepTu));
     }
+    // Gõ dở mà rời đi (đổi tuần, đổi thẻ, đổi bếp) là hỏi trước.
+    zone.querySelector('.luoi-tuan').addEventListener('input', () => { this._dangSoanTuan = true; });
   },
 
-  theSoanNgay(ng, i) {
+  theSoanNgay(ng, i, cheDo) {
     const homNay = !!ng.date && ng.date === UI.todayStr();
     return `
-      <div class="card"${homNay ? ' style="border:1.5px solid var(--primary)"' : ''}>
-        <div class="card-title">${UI.esc(ng.date ? this.tieuDeNgay(ng.date) : this.THU_MAU[ng.lech])}
-          ${homNay ? UI.badge('Hôm nay', 'blue') : ''}
-          ${ng.date ? this.nhanHocBu(ng.date) : ''}
+      <div class="card o-ngay"${homNay ? ' style="border:1.5px solid var(--primary)"' : ''}>
+        <div class="card-title o-ngay-dau">${UI.esc(ng.date ? this.tieuDeNgay(ng.date) : this.THU_MAU[ng.lech])}
           <span class="spacer"></span>
-          ${i > 0 ? `<button class="head-action" data-chep-tu="${i}">${UI.icon('plus', 15)}Giống hôm trước</button>` : ''}
+          ${i > 0 ? `<button class="head-action" data-chep-tu="${i}" title="Chép món của ngày liền trước">${UI.icon('plus', 15)}Giống hôm trước</button>` : ''}
         </div>
+        ${cheDo === 'mau' ? '' : `<div class="o-ngay-nhan">${homNay ? UI.badge('Hôm nay', 'blue') : ''}${ng.date ? this.nhanHocBu(ng.date) : ''}${this.nhanNguon(ng)}</div>`}
         ${ng.meals.map((bua, j) => `
-          <div class="field" style="margin-bottom:10px">
-            <label>${UI.esc(this.MEAL_EMOJI[bua.type] || '🍽️')} ${UI.esc(bua.label || 'Bữa ăn')}</label>
-            <textarea id="tt-mon-${i}-${j}" rows="3"
+          <div class="field o-bua">
+            <label for="tt-mon-${i}-${j}" title="${UI.esc(bua.label || 'Bữa ăn')}">${UI.esc(this.MEAL_EMOJI[bua.type] || '🍽️')} ${UI.esc(bua.label || 'Bữa ăn')}</label>
+            <textarea id="tt-mon-${i}-${j}" rows="4"
               placeholder="Mỗi dòng một món">${UI.esc((bua.items || []).join('\n'))}</textarea>
           </div>`).join('')}
         <details>
@@ -728,80 +786,68 @@ App.views.menu = {
     if (i < 1) return;
     this._tuan[i].meals = JSON.parse(JSON.stringify(this._tuan[i - 1].meals));
     this.veSoanTuan(this._zoneSoan || document.getElementById('menu-days'));
+    this._dangSoanTuan = true;
     const truoc = this._tuan[i - 1];
     UI.toast(`Đã chép thực đơn ${truoc.date ? this.tieuDeNgay(truoc.date) : this.THU_MAU[truoc.lech]} sang`, 'success');
   },
 
-  async luuCaTuan() {
+  // "Lưu" (`gui = false`) chỉ lưu; "Lưu và gửi cho phụ huynh" lưu rồi gửi mỗi
+  // nhà một tin (Đ264c). Máy chủ không gửi trùng khi gia đình đã thấy đúng bản này.
+  async luuCaTuan(gui) {
     this.docManHinh();
     const thieuTen = this._tuan.some(ng => ng.meals.some(b => !b.label));
     if (thieuTen) return UI.toast('Mỗi bữa cần có tên bữa — mở "Sửa tên bữa và giờ ăn" để điền nhé', 'error');
+    const nut = [document.getElementById('td-luu-tuan'), document.getElementById('td-luu-gui')].filter(Boolean);
+    nut.forEach(b => { b.disabled = true; });
     try {
       // GỬI KÈM MÃ CƠ SỞ ĐANG XEM. Thiếu nó thì Cấp 1 đang mở bếp cơ sở 2 mà
       // lưu lại rơi vào bản dùng chung — và cả ba cơ sở đổi theo, âm thầm.
       const kq = await API.put('/api/menu/tuan', {
         campusId: this._coSo || '',
         ngay: this._tuan.map(ng => ({ date: ng.date, meals: ng.meals })),
+        ...(gui ? { guiPhuHuynh: true } : {}),
       });
       // Ngày lưu y hệt bản đang có (thực đơn mẫu, bản dùng chung, hay chính dòng
-      // đang có) thì không ghi lại (Đ260d, Đ261e). Máy chủ cũ chỉ trả `giongMau`.
+      // đang có) thì không ghi lại (Đ260d, Đ261e).
       const soGiong = kq.khongDoi ?? kq.giongMau;
       const giong = soGiong ? `${soGiong} ngày giống bản đang có, không đổi` : '';
-      UI.toast(kq.daLuu
+      const luu = kq.daLuu
         ? `Đã lưu thực đơn cho ${kq.daLuu} ngày${giong ? ` — ${giong}` : ''}`
-        : (giong ? `Không có gì đổi: ${giong}` : 'Chưa có ngày nào được gõ món, nên chưa lưu gì'),
-      kq.daLuu || giong ? 'success' : 'error');
-      if (kq.daLuu) await this.load();
-    } catch (err) { UI.toast(err.message, 'error'); }
+        : (giong ? `Không có gì đổi: ${giong}` : 'Chưa có ngày nào được gõ món, nên chưa lưu gì');
+      const LY_DO = {
+        'da-gui': 'Đã gửi tin thực đơn tuần cho gia đình',
+        'khong-doi': 'Gia đình đã nhận đúng thực đơn này rồi, không gửi lại',
+        xa: 'Gia đình chưa mở được tuần này — thứ Sáu trước tuần đó app tự báo',
+        trong: 'Tuần chưa có món nào nên chưa gửi tin',
+        'chua-gui-duoc': 'Chưa gửi được tin cho gia đình (hôm nay đã gửi đúng tin này, hoặc mạng chập chờn) — thử lại sau',
+      };
+      const tin = gui && kq.guiTin ? LY_DO[kq.guiTin.lyDo] || '' : '';
+      const ok = kq.daLuu || giong || (kq.guiTin && kq.guiTin.lyDo === 'da-gui');
+      UI.toast(tin ? `${luu}. ${tin}` : luu, ok ? 'success' : 'error');
+      this._dangSoanTuan = false;
+      await this.taiTuan();
+    } catch (err) {
+      nut.forEach(b => { b.disabled = false; });
+      UI.toast(err.message, 'error');
+    }
   },
 
-  // ---- Quản trị: soạn một ngày ----
-
-  moSoan(date) {
-    this._editDate = date;
-    // Gọi lại API để soạn trên dữ liệu mới nhất, tránh ghi đè bản người khác vừa lưu.
-    API.get(this.duongDanTuan()).then(data => {
-      const m = (data.menus || []).find(x => x.date === date);
-      this._editMeals = JSON.parse(JSON.stringify(m ? m.meals : this.BUA_MAC_DINH));
-      UI.modal(`
-        ${this._editMeals.map((bua, j) => `
-          <div style="${j ? 'border-top:1px solid var(--line);padding-top:10px;margin-top:12px' : ''}">
-            <div class="grid-2">
-              <div class="field">
-                <label>Tên bữa</label>
-                <input id="td-label-${j}" value="${UI.esc(bua.label)}" placeholder="VD: Bữa trưa">
-              </div>
-              <div class="field">
-                <label>Giờ ăn</label>
-                <input id="td-time-${j}" value="${UI.esc(bua.time || '')}" placeholder="VD: 10:45">
-              </div>
-            </div>
-            <div class="field">
-              <label>Món ăn — mỗi dòng một món</label>
-              <textarea id="td-items-${j}" rows="3" placeholder="VD: Cơm trắng ⏎ Thịt kho trứng ⏎ Canh bí đỏ">${UI.esc((bua.items || []).join('\n'))}</textarea>
-            </div>
-          </div>`).join('')}
-        <button class="btn primary block" onclick="App.views.menu.luuSoan()">${UI.icon('check', 18)} Lưu thực đơn</button>
-      `, `Thực đơn ${this.tieuDeNgay(date)}`);
-    }).catch(err => UI.toast(err.message, 'error'));
+  // Chuyển sang một tuần bất kỳ (nút ‹ ›, "Mở tuần" ở thẻ dự kiến, tin báo).
+  // Tuần này / tuần sau thì bật đúng nút "Tuần này" / "Tuần sau".
+  thuHaiNay() {
+    const t = UI.todayStr();
+    return this.congNgay(t, -((UI.parseDate(t).getDay() + 6) % 7));
   },
 
-  async luuSoan() {
-    const meals = this._editMeals.map((bua, j) => ({
-      type: bua.type || 'other',
-      label: (document.getElementById(`td-label-${j}`)?.value || '').trim(),
-      time: (document.getElementById(`td-time-${j}`)?.value || '').trim(),
-      items: (document.getElementById(`td-items-${j}`)?.value || '')
-        .split('\n').map(s => s.trim()).filter(Boolean),
-    }));
-    if (meals.some(m => !m.label)) return UI.toast('Mỗi bữa cần có tên bữa', 'error');
-    try {
-      await API.put(`/api/menu/${encodeURIComponent(this._editDate)}`,
-        { meals, campusId: this._coSo || '' });
-      UI.toast('Đã lưu thực đơn', 'success');
-      UI.closeModal();
-      await this.load();
-    } catch (err) { UI.toast(err.message, 'error'); }
+  async chonTuan(thuHai) {
+    if (!this.boSoanNeuDongY()) return;
+    const nay = this.thuHaiNay();
+    if (thuHai === nay || thuHai === this.congNgay(nay, 7)) {
+      this.week = thuHai === nay ? 0 : 1;
+      this._tuanChon = null;
+    } else this._tuanChon = thuHai;
+    this.tab = 'tuan';
+    await this.render(this._root);
   },
 
   // ===========================================================================
@@ -846,7 +892,14 @@ App.views.menu = {
     return m ? (m.ten || `Thực đơn ${m.so}`) : 'Thực đơn đã gỡ';
   },
 
-  // ---- Kho thực đơn mẫu ----
+  // ---- Kho thực đơn mẫu (Đ264c) ----
+  //
+  // Góp ý 01/12: *"Kho thực đơn mẫu: lấy thực đơn bằng tệp excel. Có quyền sửa
+  // lại món ăn ở kho này => ấn mở rộng khi click vào thực đơn 1, sẽ hiện ra thực
+  // đơn 5 ngày để còn cân đối sửa."* Bấm tên mẫu là mở rộng ngay trong thẻ của
+  // nó (một mẫu mở một lúc), bấm lại hay "Thu gọn" là gấp.
+  _mauMo: null,   // mã mẫu đang mở rộng
+
   async taiKho() {
     const zone = document.getElementById('menu-kho');
     if (!zone) return;
@@ -856,13 +909,15 @@ App.views.menu = {
       const duong = this.duongDanCoSo('/api/menu/mau');
       const data = await API.get(duong);
       this._dsMau = data.mau || [];
+      if (!this._dsMau.some(m => m.id === this._mauMo)) this._mauMo = null;
       this.veKho(zone, data.toiDa || 12);
     } catch (err) {
       zone.innerHTML = UI.emptyState('😥', err.message || 'Không tải được kho thực đơn mẫu');
     }
   },
 
-  veKho(zone, toiDa) {
+  veKho(zone, toiDa = this._toiDaMau) {
+    this._toiDaMau = toiDa;
     const ds = this._dsMau;
     const tomTat = (m) => {
       const coMon = this.THU_MAU.filter((_, i) => (m.ngay[String(i)] || []).some(b => (b.items || []).length));
@@ -871,41 +926,71 @@ App.views.menu = {
     zone.innerHTML = `
       <div class="card">
         <div class="muted small" style="line-height:1.6">
-          Mỗi thực đơn mẫu là thực đơn của <b>một tuần</b>, Thứ Hai đến Thứ Sáu. Sửa mẫu thì các tuần
-          <b>sắp tới</b> đang dùng mẫu đổi theo; tuần đã qua giữ nguyên món đã ăn. Tuần nào cần đổi món
-          (hết táo thì đổi loại khác) thì sửa riêng tuần đó ở tab <b>Thực đơn tuần</b>.
+          Mỗi thực đơn mẫu là thực đơn của <b>một tuần</b>, Thứ Hai đến Thứ Sáu. Bấm vào một mẫu để mở
+          rộng 5 ngày và cân đối món. Nạp tệp Excel vào mẫu bằng nút <b>Nạp Excel</b> (tải tệp của mẫu về để
+          có đúng khuôn). Sửa mẫu thì các tuần <b>sắp tới</b> đang dùng mẫu đổi theo; tuần đã qua giữ nguyên.
         </div>
         ${ds.length < toiDa ? `<button class="btn primary block mt-8" id="mn-mau-them">${UI.icon('plus', 18)} Thêm thực đơn mẫu</button>` : ''}
       </div>
-      ${ds.length ? ds.map(m => `
+      ${ds.length ? ds.map(m => {
+    const mo = m.id === this._mauMo;
+    return `
         <div class="card" data-the-mau="${UI.esc(m.id)}">
-          <div class="card-title">${UI.esc(m.ten || `Thực đơn ${m.so}`)} ${UI.badge(`Mẫu ${m.so}`, 'purple')}</div>
-          <div class="muted small" style="margin-bottom:8px">${UI.esc(tomTat(m))}</div>
+          <button type="button" class="mn-mau-dau" data-mo-mau="${UI.esc(m.id)}" aria-expanded="${mo}">
+            <span class="card-title" style="margin:0">${UI.esc(m.ten || `Thực đơn ${m.so}`)} ${UI.badge(`Mẫu ${m.so}`, 'purple')}</span>
+            <span class="muted small">${mo ? 'Thu gọn ▲' : 'Mở rộng 5 ngày ▼'}</span>
+          </button>
+          <div class="muted small" style="margin:6px 0 8px">${UI.esc(tomTat(m))}</div>
           <div style="display:flex;flex-wrap:wrap;gap:8px">
-            <button class="btn sm primary" data-sua-mau="${UI.esc(m.id)}">${UI.icon('edit', 15)} Sửa món</button>
             <button class="btn sm outline" data-doi-ten="${UI.esc(m.id)}">Đổi tên</button>
             <a class="btn sm outline" href="/api/menu/mau/${encodeURIComponent(m.id)}/excel" data-tai-mau="${UI.esc(m.id)}">📥 Tải Excel</a>
             <button class="btn sm outline" data-nap-mau="${UI.esc(m.id)}">📤 Nạp Excel</button>
           </div>
-        </div>`).join('') : UI.emptyState('📚', 'Kho chưa có thực đơn mẫu nào. Bấm "Thêm thực đơn mẫu" để soạn mẫu đầu tiên.')}
+          ${mo ? '<div class="mt-14" id="mn-mau-soan"></div>' : ''}
+        </div>`;
+  }).join('') : UI.emptyState('📚', 'Kho chưa có thực đơn mẫu nào. Bấm "Thêm thực đơn mẫu" để soạn mẫu đầu tiên.')}
       <input type="file" id="mn-mau-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">`;
     const them = document.getElementById('mn-mau-them');
     if (them) them.onclick = () => this.themMau();
-    for (const b of zone.querySelectorAll('[data-sua-mau]')) b.onclick = () => this.moSoanMau(b.dataset.suaMau);
+    for (const b of zone.querySelectorAll('[data-mo-mau]')) b.onclick = () => this.moRongMau(b.dataset.moMau);
     for (const b of zone.querySelectorAll('[data-doi-ten]')) b.onclick = () => this.doiTenMau(b.dataset.doiTen);
     const oFile = document.getElementById('mn-mau-file');
     for (const b of zone.querySelectorAll('[data-nap-mau]')) {
       b.onclick = () => { this._mauNap = b.dataset.napMau; oFile.click(); };
     }
     oFile.onchange = () => this.napExcelMau(oFile);
+    const soan = document.getElementById('mn-mau-soan');
+    if (soan) this.veSoanMau(soan);
+  },
+
+  // Bấm tên mẫu: mở rộng (gấp mẫu đang mở nếu có), bấm lại là thu gọn.
+  moRongMau(id) {
+    if (!this.boSoanNeuDongY()) return;
+    this._mauMo = this._mauMo === id ? null : id;
+    this.veKho(document.getElementById('menu-kho'));
+    const the = document.querySelector(`[data-the-mau="${CSS.escape(id)}"]`);
+    if (the && this._mauMo) the.scrollIntoView({ block: 'start' });
+  },
+
+  // Lưới 5 ngày của mẫu đang mở — cùng lưới với thẻ "Thực đơn tuần".
+  veSoanMau(zone) {
+    const m = this._dsMau.find(x => x.id === this._mauMo);
+    if (!m) return;
+    this._mauDangSua = m;
+    this._tuan = [0, 1, 2, 3, 4].map(i => {
+      const co = m.ngay[String(i)] || [];
+      return { date: null, lech: i, meals: JSON.parse(JSON.stringify(co.length ? co : this.BUA_MAC_DINH)) };
+    });
+    this.veSoanTuan(zone, { cheDo: 'mau' });
   },
 
   async themMau() {
+    if (!this.boSoanNeuDongY()) return;
     try {
       const kq = await API.post('/api/menu/mau', { campusId: this._coSo || '' });
-      this._dsMau.push(kq.mau);
       UI.toast(`Đã thêm ${kq.mau.ten} — gõ món cho từng ngày rồi bấm Lưu`, 'success');
-      this.moSoanMau(kq.mau.id);
+      this._mauMo = kq.mau.id;
+      await this.taiKho();
     } catch (err) { UI.toast(err.message, 'error'); }
   },
 
@@ -919,6 +1004,7 @@ App.views.menu = {
       </div>
       <button class="btn primary block" id="mn-mau-luu-ten">${UI.icon('check', 18)} Lưu tên</button>`, 'Đổi tên thực đơn mẫu');
     document.getElementById('mn-mau-luu-ten').onclick = async () => {
+      if (!this.boSoanNeuDongY()) return;
       try {
         await API.put(`/api/menu/mau/${encodeURIComponent(id)}`, { ten: document.getElementById('mn-mau-ten').value });
         UI.closeModal();
@@ -926,20 +1012,6 @@ App.views.menu = {
         this.taiKho();
       } catch (err) { UI.toast(err.message, 'error'); }
     };
-  },
-
-  // Soạn một mẫu bằng chính màn "Soạn cả tuần", chỉ khác tiêu đề ngày (không
-  // có ngày tháng) và nút Lưu gọi PUT /api/menu/mau/:id.
-  moSoanMau(id) {
-    const m = this._dsMau.find(x => x.id === id);
-    const zone = document.getElementById('menu-kho');
-    if (!m || !zone) return;
-    this._mauDangSua = m;
-    this._tuan = [0, 1, 2, 3, 4].map(i => {
-      const co = m.ngay[String(i)] || [];
-      return { date: null, lech: i, meals: JSON.parse(JSON.stringify(co.length ? co : this.BUA_MAC_DINH)) };
-    });
-    this.veSoanTuan(zone, { cheDo: 'mau' });
   },
 
   async luuMau() {
@@ -1008,25 +1080,43 @@ App.views.menu = {
         const r = await API.post(duong, { tep, luu: true });
         UI.closeModal();
         UI.toast(r.daGhi ? `Đã cập nhật ${r.daGhi} ngày của thực đơn mẫu` : 'Tệp giống hệt mẫu đang có — không đổi gì', 'success');
+        // Mở rộng đúng mẫu vừa nạp để cân đối lại ngay.
+        this._mauMo = id;
         this.taiKho();
       } catch (err) { luu.disabled = false; UI.toast(err.message, 'error'); }
     };
   },
 
-  // ---- Thực đơn dự kiến ----
+  // ---- Thực đơn dự kiến THEO THÁNG (Đ264c) ----
+  //
+  // Góp ý 01/12: *"Thực đơn dự kiến: dựa vào kho thực đơn mẫu để setup thực đơn
+  // cho cả tháng."* Chọn tháng → mỗi tuần một mẫu (sẵn theo lịch xoay đang có),
+  // "Tự điền xoay vòng" điền tiếp 1 → 2 → 3 → 4 theo thứ tự kho, xem trước cả
+  // tháng rồi lưu. Tuần đã qua không đổi được. Lịch xoay dài hạn (Đ260d) vẫn
+  // còn, gấp lại ở cuối thẻ cho việc xếp nhiều tháng một lượt.
   _doanSua: null,   // đoạn lịch đang sửa (null = đang đặt đoạn mới)
   _thuTuSoan: [],
+  _thang: '',       // 'YYYY-MM' đang xem
+  _tuanThang: [],   // [{thuHai, mau, tuLichChung, soNgaySuaRieng, daQua}] từ máy chủ
+  _chonThang: {},   // thuHai → mã mẫu đang chọn ('' = không dùng mẫu)
+  _mauThang: [],    // mẫu đủ món, để xem trước
 
   async taiDuKien() {
     const zone = document.getElementById('menu-dukien');
     if (!zone) return;
     zone.innerHTML = '<div class="loading">Đang tải</div>';
+    if (!this._thang) this._thang = UI.todayStr().slice(0, 7);
     try {
-      const duong = this.duongDanCoSo('/api/menu/lich-xoay');
-      const data = await API.get(duong);
-      this._dsMau = data.mau || [];
-      this._doan = data.doan || [];
-      this._duKien = data.duKien || [];
+      const coSo = this._coSo ? `&campusId=${encodeURIComponent(this._coSo)}` : '';
+      const [thang, lich] = await Promise.all([
+        API.get(`/api/menu/du-kien-thang?thang=${encodeURIComponent(this._thang)}${coSo}`),
+        API.get(this.duongDanCoSo('/api/menu/lich-xoay')),
+      ]);
+      this._mauThang = thang.mau || [];
+      this._tuanThang = thang.tuan || [];
+      this._chonThang = Object.fromEntries(this._tuanThang.map(t => [t.thuHai, t.mau && !t.tuLichChung ? t.mau.id : '']));
+      this._dsMau = lich.mau || [];
+      this._doan = lich.doan || [];
       this._doanSua = null;
       this._thuTuSoan = this._dsMau.map(m => m.id);
       this.veDuKien(zone);
@@ -1035,17 +1125,132 @@ App.views.menu = {
     }
   },
 
+  tenThang(t) { return `tháng ${Number(t.slice(5, 7))}/${t.slice(0, 4)}`; },
+  congThang(t, n) {
+    const d = new Date(Date.UTC(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 1 + n, 1));
+    return d.toISOString().slice(0, 7);
+  },
+
   veDuKien(zone) {
-    if (!this._dsMau.length) {
-      zone.innerHTML = UI.emptyState('📚', 'Kho chưa có thực đơn mẫu nào — thêm ở tab "Kho thực đơn mẫu" trước, rồi quay lại đây đặt lịch.');
+    if (!this._mauThang.length) {
+      zone.innerHTML = UI.emptyState('📚', 'Kho chưa có thực đơn mẫu nào — thêm ở thẻ "Kho thực đơn mẫu" trước, rồi quay lại đây xếp tháng.');
       return;
     }
+    const tenMau = (m) => m.ten || `Thực đơn ${m.so}`;
+    zone.innerHTML = `
+      <div class="card" id="mn-thang-the">
+        <div class="card-title">🗓️ Thực đơn dự kiến ${UI.esc(this.tenThang(this._thang))}</div>
+        <div class="muted small" style="line-height:1.6;margin-bottom:10px">
+          Mỗi tuần chọn một thực đơn mẫu trong kho. Lưu xong, thẻ <b>Thực đơn tuần</b> tự lấy món theo mẫu
+          của tuần đó; tuần nào cần đổi món thì sửa ngay ở thẻ ấy. Tuần đã qua giữ nguyên món đã ăn.
+        </div>
+        <div class="mn-chon-tuan">
+          <button type="button" class="btn sm outline" id="mn-thang-lui" aria-label="Tháng trước">‹</button>
+          <input type="month" id="mn-thang" value="${UI.esc(this._thang)}" aria-label="Chọn tháng">
+          <button type="button" class="btn sm outline" id="mn-thang-toi" aria-label="Tháng sau">›</button>
+        </div>
+        <button type="button" class="btn sm outline mb-8" id="mn-thang-xoay">🔁 Tự điền xoay vòng theo thứ tự kho</button>
+        <div id="mn-thang-ds">
+          ${this._tuanThang.map(t => `
+            <div class="field mn-thang-dong" style="margin:8px 0">
+              <label for="mn-tm-${UI.esc(t.thuHai)}">${UI.esc(this.tenTuan(t.thuHai))}${t.daQua ? ' · đã qua' : ''}</label>
+              <div style="display:flex;gap:8px;align-items:center">
+                <select id="mn-tm-${UI.esc(t.thuHai)}" data-tuan-mau="${UI.esc(t.thuHai)}" style="flex:1;min-width:0" ${t.daQua ? 'disabled' : ''}>
+                  <option value="">${t.tuLichChung && t.mau ? `Theo lịch dùng chung (${UI.esc(t.mau.ten)})` : 'Không dùng mẫu'}</option>
+                  ${this._mauThang.map(m => `<option value="${UI.esc(m.id)}" ${this._chonThang[t.thuHai] === m.id ? 'selected' : ''}>${UI.esc(tenMau(m))}</option>`).join('')}
+                </select>
+                <button type="button" class="btn sm outline" data-mo-tuan="${UI.esc(t.thuHai)}">Mở tuần</button>
+              </div>
+              ${t.soNgaySuaRieng ? `<div class="hint">${UI.esc(String(t.soNgaySuaRieng))} ngày đã sửa riêng ở thẻ Thực đơn tuần — giữ món đã sửa.</div>` : ''}
+            </div>`).join('')}
+        </div>
+        <button class="btn primary block mt-8" id="mn-thang-luu">${UI.icon('check', 18)} Lưu thực đơn dự kiến ${UI.esc(this.tenThang(this._thang))}</button>
+      </div>
+      <div class="card" id="mn-thang-xem"></div>
+      <details class="card" id="mn-lich-the" ${this._lichMo ? 'open' : ''}>
+        <summary style="cursor:pointer;font-weight:700">Lịch xoay vòng dài hạn (xếp nhiều tháng một lượt)</summary>
+        <div id="mn-lich-xoay" class="mt-8"></div>
+      </details>`;
+    const doiThang = (t) => { if (t && /^\d{4}-\d{2}$/.test(t)) { this._thang = t; this.taiDuKien(); } };
+    document.getElementById('mn-thang-lui').onclick = () => doiThang(this.congThang(this._thang, -1));
+    document.getElementById('mn-thang-toi').onclick = () => doiThang(this.congThang(this._thang, 1));
+    document.getElementById('mn-thang').onchange = (e) => doiThang(e.target.value);
+    for (const s of zone.querySelectorAll('[data-tuan-mau]')) {
+      s.onchange = () => { this._chonThang[s.dataset.tuanMau] = s.value; this.veXemThang(); };
+    }
+    document.getElementById('mn-thang-xoay').onclick = () => this.tuDienXoay(zone);
+    document.getElementById('mn-thang-luu').onclick = () => this.luuThang();
+    for (const b of zone.querySelectorAll('[data-mo-tuan]')) b.onclick = () => this.moTuan(b.dataset.moTuan);
+    const lichThe = document.getElementById('mn-lich-the');
+    lichThe.ontoggle = () => { this._lichMo = lichThe.open; };
+    this.veXemThang();
+    this.veLichXoay();
+  },
+
+  // Điền các tuần chưa qua lần lượt theo thứ tự kho, nối tiếp mẫu của tuần liền trước.
+  tuDienXoay(zone) {
+    const ds = this._mauThang;
+    let k = -1;
+    for (const t of this._tuanThang) {
+      if (t.daQua) { const i = ds.findIndex(m => m.id === this._chonThang[t.thuHai]); if (i >= 0) k = i; continue; }
+      if (k < 0) { const i = ds.findIndex(m => m.id === this._chonThang[t.thuHai]); k = i >= 0 ? i : 0; } else k = (k + 1) % ds.length;
+      this._chonThang[t.thuHai] = ds[k].id;
+    }
+    for (const s of zone.querySelectorAll('[data-tuan-mau]')) s.value = this._chonThang[s.dataset.tuanMau] || '';
+    this.veXemThang();
+    UI.toast('Đã điền xoay vòng — xem trước bên dưới rồi bấm Lưu', 'success');
+  },
+
+  // Xem trước cả tháng: mỗi tuần một lưới 5 ngày, món của mẫu đang chọn.
+  veXemThang() {
+    const o = document.getElementById('mn-thang-xem');
+    if (!o) return;
+    const o1 = (meals) => (meals || []).filter(b => (b.items || []).length).map(b => `
+      <div class="o-xem-bua"><span>${UI.esc(this.MEAL_EMOJI[b.type] || '🍽️')}</span><span class="o-xem-mon">${UI.esc(b.items.join(', '))}</span></div>`).join('')
+      || '<div class="muted small">Chưa có món</div>';
+    o.innerHTML = `<div class="card-title">Xem trước ${UI.esc(this.tenThang(this._thang))}</div>
+      ${this._tuanThang.map(t => {
+    const id = this._chonThang[t.thuHai];
+    const m = this._mauThang.find(x => x.id === id);
+    const chung = !id && t.tuLichChung && t.mau ? t.mau : null;
+    return `
+        <div class="mn-xem-tuan" data-xem-tuan="${UI.esc(t.thuHai)}">
+          <div class="small" style="font-weight:700;margin:10px 0 6px">${UI.esc(this.tenTuan(t.thuHai))} —
+            ${m ? UI.esc(m.ten || `Thực đơn ${m.so}`) : (chung ? `${UI.esc(chung.ten)} (lịch dùng chung)` : 'không dùng mẫu')}</div>
+          ${m ? `<div class="luoi-tuan luoi-5 luoi-xem">
+            ${this.THU_MAU.map((thu, i) => `<div class="o-xem"><div class="o-xem-thu">${thu}</div>${o1(m.ngay[String(i)])}</div>`).join('')}
+          </div>` : ''}
+        </div>`;
+  }).join('')}`;
+  },
+
+  async luuThang() {
+    const nut = document.getElementById('mn-thang-luu');
+    if (nut) nut.disabled = true;
+    try {
+      await API.put('/api/menu/du-kien-thang', {
+        campusId: this._coSo || '', thang: this._thang,
+        tuan: this._tuanThang.map(t => ({ thuHai: t.thuHai, mauId: this._chonThang[t.thuHai] || null })),
+      });
+      UI.toast(`Đã lưu thực đơn dự kiến ${this.tenThang(this._thang)} — các tuần ở thẻ Thực đơn tuần tự lấy theo`, 'success');
+      await this.taiDuKien();
+    } catch (err) {
+      if (nut) nut.disabled = false;
+      UI.toast(err.message, 'error');
+    }
+  },
+
+  // Lịch xoay vòng dài hạn (Đ260d), gấp trong thẻ dự kiến.
+  veLichXoay() {
+    const zone = document.getElementById('mn-lich-xoay');
+    if (!zone) return;
+    if (!this._dsMau.length) { zone.innerHTML = ''; return; }
     const sua = this._doanSua;
     const homNay = UI.todayStr();
     const thuTu = this._thuTuSoan.length ? this._thuTuSoan : [this._dsMau[0].id];
     zone.innerHTML = `
-      <div class="card" id="mn-lich-form">
-        <div class="card-title">${sua ? '✏️ Sửa đoạn lịch' : '🗓️ Đặt lịch xoay vòng'}</div>
+      <div id="mn-lich-form">
+        <div class="small" style="font-weight:700;margin-bottom:6px">${sua ? '✏️ Sửa đoạn lịch' : 'Đặt lịch xoay vòng'}</div>
         <div class="muted small" style="line-height:1.6;margin-bottom:8px">
           Từ tuần bắt đầu, mỗi tuần dùng một thực đơn theo thứ tự dưới đây; hết lượt thì quay lại thực đơn đầu.
           Ngày bắt đầu giữa tuần thì app tính từ Thứ Hai của tuần đó.
@@ -1076,8 +1281,8 @@ App.views.menu = {
           <button class="btn primary" id="mn-lich-luu">${UI.icon('check', 18)} ${sua ? 'Lưu đoạn lịch' : 'Đặt lịch'}</button>
         </div>
       </div>
-      ${this._doan.length ? `<div class="card">
-        <div class="card-title">Các đoạn lịch đang dùng</div>
+      ${this._doan.length ? `<div class="mt-14">
+        <div class="small" style="font-weight:700">Các đoạn lịch đang dùng</div>
         ${this._doan.map(d => `
           <div class="list-row" style="align-items:flex-start;flex-wrap:wrap;gap:8px">
             <div class="row-main">
@@ -1089,48 +1294,35 @@ App.views.menu = {
               <button class="btn sm outline" data-huy-doan="${UI.esc(d.id)}">Huỷ</button>
             </div>
           </div>`).join('')}
-      </div>` : ''}
-      <div class="card">
-        <div class="card-title">12 tuần tới</div>
-        <div class="muted small" style="margin-bottom:4px">Bấm một tuần để xem và sửa riêng tuần đó.</div>
-        ${this._duKien.map(t => `
-          <button type="button" class="list-row" data-mo-tuan="${UI.esc(t.thuHai)}" style="width:100%;text-align:left;background:none">
-            <div class="row-main">
-              <div class="row-title">${UI.esc(this.tenTuan(t.thuHai))}</div>
-              <div class="row-sub">${t.mau ? `${UI.esc(t.mau.ten)}${t.tuLichChung ? ' (lịch dùng chung)' : ''}` : 'Chưa có thực đơn mẫu'}${t.soNgaySuaRieng ? ` · ${UI.esc(String(t.soNgaySuaRieng))} ngày sửa riêng` : ''}</div>
-            </div>
-            ${UI.icon('chevron', 16)}
-          </button>`).join('')}
-      </div>`;
+      </div>` : ''}`;
     const docThuTu = () => [...zone.querySelectorAll('[data-thu-tu]')].map(s => s.value);
     document.getElementById('mn-lich-them-tuan').onclick = () => {
       const ds = docThuTu();
       const tiep = this._dsMau[ds.length % this._dsMau.length];
       this._thuTuSoan = [...ds, tiep.id];
-      this.giuForm(zone);
+      this.giuForm();
     };
     const bot = document.getElementById('mn-lich-bot-tuan');
-    if (bot) bot.onclick = () => { this._thuTuSoan = docThuTu().slice(0, -1); this.giuForm(zone); };
+    if (bot) bot.onclick = () => { this._thuTuSoan = docThuTu().slice(0, -1); this.giuForm(); };
     const boSua = document.getElementById('mn-lich-bo-sua');
-    if (boSua) boSua.onclick = () => { this._doanSua = null; this._thuTuSoan = this._dsMau.map(m => m.id); this.veDuKien(zone); };
+    if (boSua) boSua.onclick = () => { this._doanSua = null; this._thuTuSoan = this._dsMau.map(m => m.id); this.veLichXoay(); };
     document.getElementById('mn-lich-luu').onclick = () => this.luuLich(docThuTu());
     for (const b of zone.querySelectorAll('[data-sua-doan]')) {
       b.onclick = () => {
         this._doanSua = this._doan.find(d => d.id === b.dataset.suaDoan) || null;
         this._thuTuSoan = this._doanSua ? [...this._doanSua.thuTu] : [];
-        this.veDuKien(zone);
+        this.veLichXoay();
         document.getElementById('mn-lich-form').scrollIntoView({ block: 'start' });
       };
     }
     for (const b of zone.querySelectorAll('[data-huy-doan]')) b.onclick = () => this.huyLich(b.dataset.huyDoan);
-    for (const b of zone.querySelectorAll('[data-mo-tuan]')) b.onclick = () => this.moTuan(b.dataset.moTuan);
   },
 
   // Vẽ lại form mà không mất hai ô ngày đang gõ.
-  giuForm(zone) {
+  giuForm() {
     const tu = document.getElementById('mn-lich-tu').value;
     const den = document.getElementById('mn-lich-den').value;
-    this.veDuKien(zone);
+    this.veLichXoay();
     document.getElementById('mn-lich-tu').value = tu;
     document.getElementById('mn-lich-den').value = den;
   },
@@ -1174,22 +1366,17 @@ App.views.menu = {
       const thuHai = this.congNgay(ngay, -((d.getDay() + 6) % 7));
       const nay = this.congNgay(UI.todayStr(), -((UI.parseDate(UI.todayStr()).getDay() + 6) % 7));
       const tuanSau = this.congNgay(nay, 7);
+      if (this.laQuanTri()) this.tab = 'tuan';
       if (thuHai === nay || thuHai === tuanSau) {
         this.week = thuHai === nay ? 0 : 1;
         this._tuanChon = null;
         if (this.week === 1 && !this.laQuanTri()) this.ngay = 1;
-      } else if (this.laQuanTri()) {
-        this._tuanChon = thuHai;
-        this.tab = 'tuan';
-      } else this.week = 0;
+      } else if (this.laQuanTri()) this._tuanChon = thuHai;
+      else this.week = 0;
     }
     history.replaceState(null, '', '#/menu');
   },
 
-  // Mở tab tuần ở đúng một tuần (có thể xa hơn "Tuần sau") để sửa riêng.
-  async moTuan(thuHai) {
-    this._tuanChon = thuHai;
-    this.tab = 'tuan';
-    await this.render(this._root);
-  },
+  // Mở thẻ tuần ở đúng một tuần (có thể xa hơn "Tuần sau") để sửa riêng.
+  moTuan(thuHai) { return this.chonTuan(thuHai); },
 };

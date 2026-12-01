@@ -291,8 +291,12 @@ console.log('\n[7] "Khó nhìn trên máy tính" — 5 ngày xếp NGANG, không
 console.log('\n[8] "Nhập nhanh nhất có thể" — ba ô gõ mỗi ngày, một nút Lưu');
 {
   const view = fs.readFileSync(path.join(GOC, 'public/js/views/menu.js'), 'utf8');
-  check('có nút mở màn soạn cả tuần', /Soạn cả tuần/.test(view));
-  check('một nút Lưu duy nhất cho cả tuần', /Lưu cả tuần/.test(view));
+  // Đ264c (góp ý 01/12, chủ dự án duyệt): thẻ "Thực đơn tuần" của người soạn
+  // là lưới gõ được ngay — không còn nút mở màn "Soạn cả tuần" — với hai nút
+  // "Lưu" và "Lưu và gửi cho phụ huynh", mỗi nút lưu cả tuần một lần.
+  check('thẻ tuần của người soạn là lưới gõ được ngay', /veSoanTuan\(zone, \{ cheDo: 'tuan' \}\)/.test(view));
+  check('một lần lưu cho cả tuần: "Lưu" và "Lưu và gửi cho phụ huynh"',
+    /id="td-luu-tuan"/.test(view) && /Lưu và gửi cho phụ huynh/.test(view) && /luuCaTuan\(true\)/.test(view));
   check('tên bữa và giờ ăn được GẤP LẠI, không chiếm chỗ khi không cần',
     /<details>[\s\S]*?Sửa tên bữa và giờ ăn/.test(view));
   check('có nút chép nhanh từ ngày liền trước', /Giống hôm trước/.test(view) && /chepNgayTruoc/.test(view));
@@ -302,8 +306,9 @@ console.log('\n[8] "Nhập nhanh nhất có thể" — ba ô gõ mỗi ngày, m�
   check('đọc lại những gì đang gõ trước khi vẽ lại màn',
     /docManHinh\(\)[\s\S]{0,200}veSoanTuan/.test(view.replace(/\n/g, '\n')));
 
-  // Hộp thoại soạn TỪNG NGÀY vẫn còn: ai quen cách cũ vẫn dùng được.
-  check('cách soạn từng ngày vẫn còn nguyên', /moSoan\(date\)/.test(view) && /luuSoan\(\)/.test(view));
+  // Hộp thoại soạn TỪNG NGÀY đã gỡ ở Đ264c: mỗi ngày đã có ô gõ ngay trên lưới
+  // tuần, sửa vội một ngày là gõ vào đúng ô ngày đó rồi bấm "Lưu".
+  check('sửa một ngày = gõ ngay vào ô của ngày đó trên lưới', /id="tt-mon-\$\{i\}-\$\{j\}"/.test(view));
 }
 
 sv.dung();
