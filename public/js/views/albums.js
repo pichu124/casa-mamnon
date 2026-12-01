@@ -550,7 +550,7 @@ App.views.albums = {
         <input type="file" id="al-file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" multiple style="display:none">
         <button class="btn outline block" id="al-pick">📷 Chọn ảnh hoặc video từ máy</button>
         <div class="hint" id="al-pick-goi-y">
-          Chọn được nhiều tệp cùng lúc. Trên điện thoại có thể chụp hoặc quay trực tiếp.
+          Chọn được nhiều tệp cùng lúc. ${this.LOI_QUAY_RO}
           Ảnh tự thu nhỏ trước khi gửi. <b>Video lớn phải nén trên máy của cô</b>, mất
           khoảng bằng độ dài video — cô quay khoảng 10–20 giây, hoặc cắt ngắn trên điện
           thoại trước khi chọn, thì gửi nhanh nhất.
@@ -573,6 +573,18 @@ App.views.albums = {
   // 720p vẫn vỡ khối. 2,5 Mbps cho hình rõ; đoạn dài hơn thì ngân sách theo
   // độ dài tự hạ xuống cho vừa trần 25 MB.
   BIT_VIDEO: 2500000,
+
+  // VIDEO QUAY NGAY TRONG APP BỊ MỜ (Đ264d, phản hồi trường 01/12). Bấm chọn
+  // tệp rồi "Quay video" thì iPhone mở máy ảnh ở mức "Medium" (~480x360):
+  // Safari không đặt chất lượng cho máy ảnh của ô chọn tệp, trang web không
+  // đổi được. Video chọn từ thư viện ảnh thì là bản gốc 1080p/4K. Nên lời gợi
+  // ý chỉ cách quay rõ nét thay vì mời quay trực tiếp, và video nào có cạnh
+  // ngắn dưới `CANH_RO` điểm ảnh thì nhắc ngay dưới ô xem trước.
+  LOI_QUAY_RO: 'Video rõ nét nhất khi cô quay bằng <b>ứng dụng Camera</b> của điện thoại trước, '
+    + 'rồi bấm nút này chọn từ <b>thư viện ảnh</b> — quay ngay trong app thì điện thoại tự hạ chất lượng.',
+  LOI_NGUON_THAP: 'Đoạn phim này điện thoại quay ở chất lượng thấp nên xem sẽ hơi mờ. Lần sau cô quay bằng '
+    + 'ứng dụng Camera trước rồi chọn video từ thư viện ảnh — hình sẽ rõ nét.',
+  CANH_RO: 720,
 
   // Trần ĐỘ DÀI video. Nhà trường xin 3–5 phút; 6 phút rưỡi là chừa dư cho
   // đoạn quay lố mấy giây, mà vẫn chặn được đoạn nửa tiếng quay quên tắt.
@@ -742,6 +754,28 @@ App.views.albums = {
     });
   },
 
+  // Cạnh ngắn (điểm ảnh, đã xoay) của video trong máy; không đọc được thì null.
+  doCanhNgan(f) {
+    return new Promise((ok) => {
+      let url;
+      try { url = URL.createObjectURL(f); } catch (_) { ok(null); return; }
+      const v = document.createElement('video');
+      v.preload = 'metadata';
+      v.muted = true;
+      const tra = (n) => {
+        if (!url) return;
+        clearTimeout(hen);
+        URL.revokeObjectURL(url);
+        url = null;
+        ok(n > 0 ? n : null);
+      };
+      const hen = setTimeout(() => tra(null), 5000);
+      v.onerror = () => tra(null);
+      v.onloadedmetadata = () => tra(Math.min(v.videoWidth, v.videoHeight));
+      v.src = url;
+    });
+  },
+
   phutGiay(g) {
     const s = Math.max(0, Math.floor(Number(g) || 0));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -785,7 +819,7 @@ App.views.albums = {
     this.coNenMayChu().then((co) => {
       const goiY = document.getElementById('al-pick-goi-y');
       if (!co || !goiY || this._phien !== phien) return;
-      goiY.innerHTML = 'Chọn được nhiều tệp cùng lúc. Trên điện thoại có thể chụp hoặc quay trực tiếp. '
+      goiY.innerHTML = `Chọn được nhiều tệp cùng lúc. ${this.LOI_QUAY_RO} `
         + 'Ảnh tự thu nhỏ trước khi gửi. <b>Video gửi nguyên bản lên máy chủ</b> để máy chủ xử lý lại '
         + '(720p) — video dài thì gửi lâu hơn, cô giữ màn hình mở tới khi xong.';
     });
@@ -841,6 +875,7 @@ App.views.albums = {
         }
         const ve = (id, chu) => { const o = document.getElementById(id); if (o) o.textContent = chu; };
         const thanh = (gt, td) => { const o = document.getElementById('al-nen-thanh'); if (o) { o.max = td; o.value = gt; } };
+        const canhNgan = this.doCanhNgan(f);
         try {
           const kq = await UI.guiVideoMayChu(f, {
             tienTo: '/api/albums/video',
@@ -862,7 +897,11 @@ App.views.albums = {
             if (f.size <= this.TRAN_VIDEO) this._pending.push({ video: await this.docTep(f), caption: '', name: f.name, laVideo: true, xemTruoc: this.xemTruocTep(f) });
             else await this.nenLanLuot([f], conMo);
           } else {
-            this._pending.push({ videoDaNen: kq.maTep, caption: '', name: f.name, laVideo: true, xemTruoc: this.xemTruocTep(f) });
+            const canh = await canhNgan;
+            this._pending.push({
+              videoDaNen: kq.maTep, caption: '', name: f.name, laVideo: true, xemTruoc: this.xemTruocTep(f),
+              nguonThap: !!canh && canh < this.CANH_RO,
+            });
           }
           this.renderPreview();
         } catch (err) {
@@ -971,7 +1010,7 @@ App.views.albums = {
         <input class="al-cap" data-i="${i}" value="${UI.esc(p.caption)}" placeholder="${p.laVideo ? 'Chú thích video' : 'Chú thích ảnh'} (không bắt buộc)">
         <button class="btn outline sm" style="flex:none;padding:9px 11px" title="${p.laVideo ? 'Bỏ video này' : 'Bỏ ảnh này'}"
           onclick="App.views.albums.removePending(${i})">${UI.icon('x', 16)}</button>
-      </div>`).join('') +
+      </div>${p.nguonThap ? `<div class="hint al-nguon-thap" style="margin:-4px 0 10px">${UI.esc(this.LOI_NGUON_THAP)}</div>` : ''}`).join('') +
       `<div class="muted small">Đã chọn ${UI.esc(this.demLoai(this._pending))}.</div>`;
 
     // Ghi nhớ chú thích ngay khi gõ để không mất khi danh sách vẽ lại.

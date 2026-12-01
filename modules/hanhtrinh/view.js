@@ -1826,6 +1826,31 @@ App.views.hanhtrinh = {
     return this._coNen;
   },
 
+  // VIDEO QUAY NGAY TRONG APP BỊ MỜ (Đ264d, phản hồi trường 01/12) — cùng
+  // luật với màn Album (`LOI_NGUON_THAP` ở public/js/views/albums.js): quay
+  // qua ô chọn tệp thì iPhone chỉ quay ~480x360. Cạnh ngắn (điểm ảnh, đã
+  // xoay) của video trong máy; không đọc được thì null.
+  doCanhNgan(f) {
+    return new Promise((ok) => {
+      let url;
+      try { url = URL.createObjectURL(f); } catch (_) { ok(null); return; }
+      const v = document.createElement('video');
+      v.preload = 'metadata';
+      v.muted = true;
+      const tra = (n) => {
+        if (!url) return;
+        clearTimeout(hen);
+        URL.revokeObjectURL(url);
+        url = null;
+        ok(n > 0 ? n : null);
+      };
+      const hen = setTimeout(() => tra(null), 5000);
+      v.onerror = () => tra(null);
+      v.onloadedmetadata = () => tra(Math.min(v.videoWidth, v.videoHeight));
+      v.src = url;
+    });
+  },
+
   // GỬI VIDEO GỐC ĐỂ MÁY CHỦ NÉN (Đ260f) — cùng luật với màn Album: mọi video,
   // kể cả video nhỏ, vì bản nén trên iPhone rất mờ. Tiến độ ngay TRONG hộp Ghi
   // nhanh, không mở hộp khác (mở hộp khác là mất chữ cô đang gõ). Đóng hộp
@@ -1856,6 +1881,7 @@ App.views.hanhtrinh = {
     const thanh = (gt, td) => { const o = document.getElementById('ht-nen-thanh'); if (o) { o.max = td; o.value = gt; } };
     if (nutLuu) nutLuu.disabled = true;
     this._soDangGui = (this._soDangGui || 0) + 1;
+    const canhNgan = this.doCanhNgan(f);
     try {
       const kq = await UI.guiVideoMayChu(f, {
         tienTo: '/api/hanhtrinh/video',
@@ -1878,7 +1904,12 @@ App.views.hanhtrinh = {
       this._videoDaNen = kq.maTep;
       xem.innerHTML = '<video muted playsinline style="width:100%;height:100%;object-fit:cover"></video>';
       xem.firstChild.src = URL.createObjectURL(f);
-      nen.innerHTML = '<div class="hint">Máy chủ đã xử lý xong — cô bấm Lưu nhé.</div>';
+      const canh = await canhNgan;
+      nen.innerHTML = '<div class="hint">Máy chủ đã xử lý xong — cô bấm Lưu nhé.</div>'
+        + (canh && canh < 720
+          ? '<div class="hint ht-nguon-thap">Đoạn phim này điện thoại quay ở chất lượng thấp nên xem sẽ hơi mờ. '
+            + 'Lần sau cô quay bằng ứng dụng Camera trước rồi chọn video từ thư viện ảnh — hình sẽ rõ nét.</div>'
+          : '');
     } catch (err) {
       if (!conHop()) return;
       nen.innerHTML = '';
