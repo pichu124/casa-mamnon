@@ -434,7 +434,10 @@ module.exports = (app) => {
     }
     if (typeof body.pinned === 'boolean' && body.pinned !== !!n.pinned) {
       db.update('notifications', n.id, { pinned: body.pinned });
-      db.audit(req.user.id, body.pinned ? 'notification-pin' : 'notification-unpin', n.id, { title: n.title });
+      // Hai lời gọi viết rõ mã: bài canh goi-ten chỉ rút được mã viết thẳng,
+      // và hai mã này từng lọt ra màn Nhật ký bằng tiếng Anh (Đ264b).
+      if (body.pinned) db.audit(req.user.id, 'notification-pin', n.id, { title: n.title });
+      else db.audit(req.user.id, 'notification-unpin', n.id, { title: n.title });
     }
     res.json({ ...db.first('notifications', 'SELECT * FROM notifications WHERE id = ?', [n.id]), daSua: !chiGhim });
   });
