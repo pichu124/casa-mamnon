@@ -62,6 +62,7 @@ Object.assign(App.views.admin, {
       'tin-nhan-thu-hoi': 'Thu hồi một lời nhắn đã gửi',
       'tin-nhan-gui-nhieu-nha': 'Nhắn một tin cho nhiều gia đình, mỗi nhà một cuộc riêng',
       'nhantin-co-nuoc-ngoai': 'Bật hoặc tắt phần gia đình nhắn tin với cô nước ngoài',
+      'chia-se-anh-cong-tac': 'Bật hoặc tắt việc cho gia đình xin rút chia sẻ ảnh',
       'phong-chung-tao': 'Lập một phòng chung trong Nhắn tin',
       'hoi-thoai-dong': 'Đóng một cuộc trò chuyện với gia đình',
       'hoi-thoai-mo-lai': 'Mở lại một cuộc trò chuyện đã đóng',
