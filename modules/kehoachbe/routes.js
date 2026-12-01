@@ -431,7 +431,7 @@ module.exports = (app, { db, modules }) => {
 
   function tenNguoi(userId) {
     const u = userId ? db.findUser(userId) : null;
-    return u ? `${u.title} ${u.name}` : '';
+    return u ? [u.title, u.name].filter(Boolean).join(' ') : '';
   }
 
   // ---------------------------------------------------------- DANH MỤC BÀI
@@ -1680,8 +1680,14 @@ module.exports = (app, { db, modules }) => {
         const coNoiDung = guiDuoc.filter(c => tt[c].coNoiDung);
         if (!coNoiDung.length) { trong += 1; continue; }
         damBaoCt(k);
+        // NGƯỜI LẬP CỦA BẢN CHỜ DUYỆT = NGƯỜI BẤM GỬI (Đ264a, phiếu 1 ngày 01/12).
+        // Trước đây giữ người LƯU ĐẦU TIÊN: quản lý đặt sẵn kế hoạch chung cho
+        // cả nhóm, cô sửa rồi gửi, mà quản lý vẫn bị coi là người lập và không
+        // duyệt được. Người gửi là người đứng tên nội dung đưa lên duyệt — luật
+        // chống tự duyệt, tin "được duyệt / gửi lại" và huy hiệu "bị gửi lại"
+        // đều đọc cột này.
         for (const c of coNoiDung) {
-          datCt(k.id, c, { trangThai: 'cho-duyet', guiLuc: luc, capNhatLuc: luc, coLap: tt[c].coLap || req.user.id });
+          datCt(k.id, c, { trangThai: 'cho-duyet', guiLuc: luc, capNhatLuc: luc, coLap: req.user.id });
         }
         db.update('kehoachbe_ke', k.id, { capNhatLuc: luc });
         dongBoKe(k.id);
@@ -1790,10 +1796,17 @@ module.exports = (app, { db, modules }) => {
       // Chốt vai ở đầu đường chỉ chặn được cô; một tài khoản quản trị tự lập
       // kế hoạch (đường lưu cho phép admin) rồi tự duyệt thì bước duyệt thành
       // cái nút thừa đúng như chú thích trên đã cảnh báo.
+      //
+      // "Người lập" là NGƯỜI GỬI DUYỆT bản này (Đ264a — xem `gui-duyet`), không
+      // phải người lưu đầu tiên: quản lý đặt sẵn kế hoạch chung hay góp ý, đề
+      // xuất sửa thì vẫn duyệt được bản cô đã sửa và gửi.
       for (const c of phan) {
-        if ((tt[c].coLap || k.coLap) === req.user.id) {
+        const nguoiLap = tt[c].coLap || k.coLap;
+        if (nguoiLap === req.user.id) {
+          const be = db.findStudent(k.studentId);
           return res.status(403).json({
-            error: 'Kế hoạch này do chính tài khoản của anh/chị lập — nhờ một quản lý khác duyệt giúp',
+            error: `Phần ${nhomCo.CHUONG_TRINH[c] || c} của bé ${be ? be.name : ''} do chính anh/chị`
+              + ` (${tenNguoi(nguoiLap) || 'tài khoản này'}) gửi duyệt — nhờ một quản lý khác duyệt giúp.`,
           });
         }
         sach.push({ k, ct: c, coLap: tt[c].coLap || k.coLap });
