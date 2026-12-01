@@ -53,11 +53,17 @@ Chủ dự án 01/12 (sau khi gộp Đ264): *"sửa gửi lại thực đơn, Ex
   mới ghi thêm "(lúc HH:MM)". Món không đổi vẫn "khong-doi"; bấm hai lần trong cùng
   một phút vẫn bị chặn như cũ.
 - **Nạp Excel có hai nút.** Hộp xem trước: "Lưu N ngày vào thực đơn" (không báo) và
-  "Lưu và gửi cho phụ huynh" (`guiPhuHuynh: true`, mỗi nhà một tin, ghi nhật ký
-  `menu-gui-tuan`). `POST /api/menu/nap-excel` trả thêm khoá `guiTin` (`da-gui` |
-  `khong-doi` | `xa` | `chua-gui-duoc`). App cũ không gửi cờ thì chỉ lưu; thứ Sáu vẫn
-  tự báo tuần sau. `public/sw.js` v153.
-- Bài mới: `thuc-don-gui-lai` (18 phép; trên mã cũ đỏ 11), `thuc-don-excel-hai-nut-giao-dien`
+  "Lưu và gửi cho phụ huynh" (`guiPhuHuynh: true`). Gửi THEO TUẦN qua chính
+  `guiTinTuan` của thẻ Thực đơn tuần (tiêu đề "Thực đơn tuần từ …", vân tay cả tuần,
+  mỗi nhà một tin, nhật ký `menu-gui-tuan`) — vòng rà: bản đầu gửi tin "Thực đơn từ
+  ngày … đến ngày …" chỉ kể ngày vừa đổi mà dấu "đã báo" phủ cả tuần, thứ Sáu im.
+  Tuần gia đình chưa nhận đúng bản này thì gửi kể cả khi lượt nạp không ghi ngày
+  nào (trước đó chỉ bấm "Lưu"). `POST /api/menu/nap-excel` trả thêm khoá `guiTin`
+  (`da-gui` | `khong-doi` | `xa` | `da-qua` | `trong` | `chua-gui-duoc`, `soTuan`).
+  App cũ không gửi cờ thì chỉ lưu; thứ Sáu vẫn tự báo tuần sau. `public/sw.js` v153.
+- `tieuDeGuiLai` hỏi `modules.dangBat('thongbao')` trước khi đọc bảng `notifications`
+  (bài `phan-he-doc-cheo` bắt được ở cổng đầy đủ lần đầu).
+- Bài mới: `thuc-don-gui-lai` (22 phép; trên mã cũ đỏ 11), `thuc-don-excel-hai-nut-giao-dien`
   (11 phép). Hướng dẫn thử: sửa 7.2 (bước 8), 7.3, 7.18 và B6; vẫn 220 dòng / 80 việc.
 
 **Cổng cuối (01/12):** ‹số cổng cuối›
@@ -1848,4 +1854,4 @@ khung bảy tiết 35 phút đều là chữ và khung ĐÚNG.
 | 30/11/2026 | **Đ262 — SỬA THEO KẾT QUẢ THỬ TRÊN ĐIỆN THOẠI THẬT (27/11, 11/13 đạt).** **a** ô xem trước video iPhone dùng ảnh bìa máy chủ (`/api/albums/video/:id/bia`), máy chủ xoay tường minh theo ma trận + `-display_rotation 0` + dòng nhật ký chiều, ô video `contain`, tin album chỉ tới nhà xem được + lời báo cô, tin Hành trình mở đúng bé. **b** chạm tin một lần là vào (màn Thông báo không vẽ đè; service worker focus rồi nhắn trang đổi màn, `App.ngheMoManTuTinDay`), tin về bé mang mã bé (tới lớp mở thẳng ảnh, cân đo, xin nghỉ, nhật ký, báo cáo, liên hệ khẩn, lịch nhóm). `public/sw.js` v150. Bài mới 5 tệp. **Cổng cuối:** 207 tệp / 11.543 phép, 0 đỏ; giao diện 73 tệp / 3.115 phép, 0 đỏ. Còn mở (A19 chưa xác nhận nguyên nhân, lệnh chẩn đoán VPS): khung “Đ262” đầu tệp. | Đ262 |
 | 30/11/2026 | **Đ263 — NGÀY HỌC & THỨ BẢY (phân hệ `ngayhoc`) VÀ CHỮ "VIDEO".** Ngày học bù theo cả trường / cơ sở (có thực đơn, tiền ăn, ngày công) và đợt học thứ Bảy theo từng bé (không tiền ăn); một nguồn sự thật `lib/ngay-hoc.js` (cơ sở theo từng ngày, giữ lịch sử khi chuyển cơ sở); chốt sổ / rà soát / "Cả nhóm có mặt" / đơn nghỉ / tiền ăn / báo ăn / xuất báo cáo / trang chủ / ngày công / thực đơn đọc nguồn đó; màn `#/ngayhoc`; đồng hồ thử `CASA_GIO_THU`; câu "Trong video có bé khác không?". `public/sw.js` v151. Bài mới 6 tệp. **Cổng cuối:** 211 tệp / 11.779 phép, 0 đỏ; giao diện 75 tệp / 3.220 phép, 0 đỏ. Còn mở: khung “Đ263” đầu tệp. | Đ263 |
 | 01/12/2026 | **Đ264 — PHẢN HỒI TRƯỜNG 01/12: NĂM ĐƠN VỊ (Đ264a–e).** Quyết định chủ dự án 01/12: công tắc cho gia đình rút chia sẻ ảnh mặc định tắt; tin toàn trường chỉ ban giám hiệu ghim, cơ sở ghim / thu hồi tin nhóm của mình; thực đơn ba thẻ, "Lưu" không gửi; bữa sữa chiều đã có ở "Bữa ăn theo cơ sở". **a** gửi duyệt kế hoạch của bé ghi người bấm gửi làm người lập (quản lý đặt sẵn kế hoạch chung vẫn duyệt được bản cô gửi), bản quản trị gửi báo người duyệt khác, duyệt / gửi lại báo cô cùng phần, gia đình nhận tin duyệt mở Hành trình đúng bé (`kehoachbe_bao_gia_dinh`). **b** nút ghim chỉ hiện khi máy chủ báo `ghimDuoc`, tin toàn trường nói rõ ai ghim, nhật ký có tên tiếng Việt cho ghim / bỏ ghim. **c** thực đơn ba thẻ (lưới gõ ngay, kho mẫu mở rộng, dự kiến theo tháng `/api/menu/du-kien-thang`), "Lưu và gửi cho phụ huynh" mỗi nhà một tin, không gửi trùng (`menu_tuan_da_gui`). **d** máy chủ nén CRF 18 video vốn nhỏ, nhật ký ghi Mb/s, Album / Ghi nhanh chỉ cách quay rõ nét và nhắc khi đoạn phim chất lượng thấp. **e** công tắc `choRutChiaSeAnh` (`settings` khoá `'chia-se-anh'`, `/api/admin/chia-se-anh`, thẻ "Ảnh chung của nhóm"), lời rút cũ giữ nguyên. Hai bài sửa vì sang tháng 12 (`ngay-hoc-lien-thong`, `moc-ra-soat-tru-hoan`). `public/sw.js` v152. Bài mới 9 tệp. **Cổng cuối:** `CHECK_FULL=1 ./scripts/check.sh` 216 tệp / 11.977 phép, 0 đỏ; `npm run test:giao-dien` 79 tệp / 3.320 phép, 0 đỏ. Còn mở: khung “Đ264” đầu tệp. | Đ264 |
-| 01/12/2026 | **Đ265 — THỰC ĐƠN: GỬI LẠI TRONG NGÀY, NẠP EXCEL HAI NÚT.** Chủ dự án 01/12. `tieuDeGuiLai` (routes/menu.js): món đã đổi mà hôm nay đã có tin cùng tiêu đề thì tin mới ghi "(lúc HH:MM)" — không còn "Chưa gửi được… thử lại sau". Nạp Excel: "Lưu N ngày vào thực đơn" không báo, "Lưu và gửi cho phụ huynh" (`guiPhuHuynh`) báo mỗi nhà một tin, trả `guiTin`. `public/sw.js` v153. Bài mới 2 tệp. **Cổng cuối:** ‹số cổng cuối›. | Đ265 |
+| 01/12/2026 | **Đ265 — THỰC ĐƠN: GỬI LẠI TRONG NGÀY, NẠP EXCEL HAI NÚT.** Chủ dự án 01/12. `tieuDeGuiLai` (routes/menu.js): món đã đổi mà hôm nay đã có tin cùng tiêu đề thì tin mới ghi "(lúc HH:MM)" — không còn "Chưa gửi được… thử lại sau". Nạp Excel: "Lưu N ngày vào thực đơn" không báo, "Lưu và gửi cho phụ huynh" (`guiPhuHuynh`) gửi theo tuần qua `guiTinTuan`, mỗi nhà một tin, trả `guiTin`. `public/sw.js` v153. Bài mới 2 tệp. **Cổng cuối:** ‹số cổng cuối›. | Đ265 |
