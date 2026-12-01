@@ -400,6 +400,21 @@ export async function dungMayChu({ port, dir, env = {} }) {
 
   function dung() { try { proc?.kill('SIGKILL'); } catch { /* đã tắt */ } }
 
+  // Tắt VÀ CHỜ tiến trình thoát hẳn. `dung()` chỉ gửi tín hiệu rồi đi tiếp; trên
+  // Windows tiến trình vừa bị giết còn giữ school.db / tệp -wal thêm một nhịp, bài
+  // nào mở thẳng CSDL ngay sau đó gặp SQLITE_IOERR_TRUNCATE ("disk I/O error") —
+  // đỏ lúc có lúc không (CI Windows, PR Đ265). Bài nào đọc / ghi tệp CSDL ngay sau
+  // khi tắt máy chủ thì dùng `await sv.dungHan()`.
+  function dungHan() {
+    const p = proc;
+    if (!p || p.exitCode !== null || p.signalCode !== null) return Promise.resolve();
+    return new Promise((xong) => {
+      const het = setTimeout(xong, 10000);
+      p.once('exit', () => { clearTimeout(het); xong(); });
+      dung();
+    });
+  }
+
   await batDau();
   process.on('exit', dung);
   process.on('SIGINT', () => { dung(); process.exit(1); });
@@ -407,6 +422,7 @@ export async function dungMayChu({ port, dir, env = {} }) {
   return {
     BASE: `http://localhost:${port}`,
     dung,
+    dungHan,
     async khoiDongLai() {
       try { proc?.kill('SIGTERM'); } catch { /* đã tắt */ }
       await new Promise(r => setTimeout(r, 1500));
