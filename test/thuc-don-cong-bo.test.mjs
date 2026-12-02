@@ -195,8 +195,20 @@ try {
     check('…ghi vân tay tuần đã báo', doc('SELECT 1 FROM menu_tuan_da_gui WHERE campusId = ? AND thuHai = ?', 'cs2', B).length === 1);
     check('gia đình cơ sở 2 công bố sớm (thứ Tư): thứ Năm vẫn xem tuần A',
       goiMau('tuanGiaDinhXem', 'cs2', { homNay: '2026-12-10', gio: '09:00' }) === A);
-    check('…từ thứ Sáu (sau giờ công bố) xem tuần B',
-      goiMau('tuanGiaDinhXem', 'cs2', { homNay: '2026-12-11', gio: '08:00' }) === B);
+    // Mốc chuyển = muộn hơn trong hai giờ: 17:30 thứ Sáu và giờ công bố tuần sau.
+    check('…thứ Sáu 10:00 vẫn xem tuần A (công bố sớm không làm mất món thứ Sáu)',
+      goiMau('tuanGiaDinhXem', 'cs2', { homNay: '2026-12-11', gio: '10:00' }) === A);
+    check('…thứ Sáu 17:31 xem tuần B',
+      goiMau('tuanGiaDinhXem', 'cs2', { homNay: '2026-12-11', gio: '17:31' }) === B);
+    {
+      // Công bố muộn — Chủ nhật 18:00 — thì chuyển đúng lúc ấy.
+      const c = new Database(CSDL);
+      c.prepare("INSERT INTO menu_cong_bo (campusId, thuHai, congBoLuc, cach) VALUES ('cs3', '2027-01-04', '2027-01-03T11:00:00.000Z', 'ngay')").run();
+      c.close();
+    }
+    check('công bố Chủ nhật 18:00: Chủ nhật 17:59 vẫn tuần này, 18:00 sang tuần sau',
+      goiMau('tuanGiaDinhXem', 'cs3', { homNay: '2027-01-03', gio: '17:59' }) === '2026-12-28'
+      && goiMau('tuanGiaDinhXem', 'cs3', { homNay: '2027-01-03', gio: '18:00' }) === '2027-01-04');
     const h = await req('POST', '/api/menu/cong-bo', { cookie: ck.QT, body: { tuan: B, congBo: { henLuc: '2026-12-10T08:00' } } });
     check('bản dùng chung hẹn công bố 08:00 thứ Năm', h.status === 200 && h.data.ngay === false
       && h.data.congBo.henLuc === '2026-12-10T01:00:00.000Z' && h.data.congBo.daCongBo === false, h.data);
@@ -256,6 +268,16 @@ try {
     check('khởi động lại không gửi thêm tin', soTinThucDon() === sauTuDong, [sauTuDong, soTinThucDon()]);
     const ra = goiMau('congBoTheoLich', { homNay: '2026-12-12', gio: '09:00' });
     check('thứ Bảy chạy lại: không công bố gì nữa', ra.length === 0 && soTinThucDon() === sauTuDong, ra);
+  }
+
+  console.log('\n[5d] Chép tuần (đường cũ) không ghi được vào tuần đã công bố');
+  {
+    const chep = await req('POST', '/api/menu/copy-week', { cookie: ck.QT, body: { campusId: 'cs3', week: 1 } });
+    check('chép vào tuần B của cơ sở 3 (đã công bố, đang trống riêng) → 400 chỉ sang thẻ Thực đơn tuần',
+      chep.status === 400 && /đã công bố cho phụ huynh/.test(chep.data.error || '') && /thẻ Thực đơn tuần/.test(chep.data.error || ''), chep.data);
+    check('…không ghi dòng nào', doc('SELECT COUNT(*) AS n FROM menu_campus WHERE campusId = ?', 'cs3')[0].n === 0);
+    const khong = await req('POST', '/api/menu/copy-week', { cookie: ck.QT, body: { campusId: 'cs1', week: 1 } });
+    check('tuần đã công bố mà không còn ngày trống để chép → 200, chép 0 ngày', khong.status === 200 && khong.data.daChep === 0, khong.data);
   }
 
   // =========================================================================
@@ -378,6 +400,9 @@ try {
     check('…không lộ tệp, không có món "Hôm nay"', r.tep.length === 0 && r.homNay === null, r);
     const gv = (await req('GET', '/api/menu', { cookie: ck.GV })).data;
     check('cô vẫn thấy món tuần C', gv.from === C && gv.menus.length === 5);
+    const chep = await req('POST', '/api/menu/copy-week', { cookie: ck.QL2, body: { week: 0 } });
+    check('chép tuần vào tuần C chưa công bố của cơ sở 2: chép được 5 ngày, không tin nào',
+      chep.status === 200 && chep.data.daChep === 5, chep.data);
     const cb = await req('POST', '/api/menu/cong-bo', { cookie: ck.QT, body: { campusId: 'cs1', tuan: C, congBo: { henLuc: '2026-12-01T08:00' } } });
     check('hẹn giờ đã qua = công bố ngay', cb.status === 200 && cb.data.ngay === true && cb.data.congBo.daCongBo, cb.data);
     const r2 = (await req('GET', '/api/menu', { cookie: ck.PH })).data;

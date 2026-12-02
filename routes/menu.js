@@ -1505,7 +1505,6 @@ module.exports = (app) => {
     const nguon = thuHaiCuaTuan(week - 1);
     const dich = thuHaiCuaTuan(week);
     const luc = ngay.bayGio();
-    let daChep = 0;
 
     // CHÉP TRONG PHẠM VI CỦA CHÍNH CƠ SỞ ẤY.
     //
@@ -1513,29 +1512,30 @@ module.exports = (app) => {
     // chép bản dùng chung sang — đúng ý "tuần này giống tuần trước". Đích thì
     // chỉ nhìn dòng RIÊNG: một ngày mới có bản dùng chung mà cơ sở chưa soạn
     // riêng vẫn là "còn trống" với cơ sở đó.
+    const dsNguon = new Map(thucDonCua(campusId, nguon, congNgay(nguon, 4)).map(m => [m.date, m]));
+    const chep = [];
+    for (let d = 0; d < 5; d++) {
+      const ngayDich = congNgay(dich, d);
+      const mNguon = dsNguon.get(congNgay(nguon, d));
+      if (!mNguon) continue;
+      const co = campusId
+        ? db.first('menu_campus', 'SELECT * FROM menu_campus WHERE campusId = ? AND date = ?', [campusId, ngayDich])
+        : db.first('menus', 'SELECT * FROM menus WHERE date = ?', [ngayDich]);
+      if (!co) chep.push({ ngayDich, meals: mNguon.meals });   // ngày đã soạn thì giữ nguyên
+    }
+    // Đường cũ, không còn nút (Đ268): ghi vào ngày gia đình đang xem của tuần đã
+    // công bố thì phải qua thẻ Thực đơn tuần, có lý do và tin báo — không chép.
+    if (chep.some(x => giaDinhDangXem(campusId, x.ngayDich))) {
+      return res.status(400).json({ error: 'Tuần này đã công bố cho phụ huynh — chép tuần không dùng được nữa. '
+        + 'Sửa từng ngày ở thẻ Thực đơn tuần, kèm lý do điều chỉnh nhé.' });
+    }
     db.tx(() => {
-      const dsNguon = new Map(thucDonCua(campusId, nguon, congNgay(nguon, 4)).map(m => [m.date, m]));
-      for (let d = 0; d < 5; d++) {
-        const ngayNguon = congNgay(nguon, d);
-        const ngayDich = congNgay(dich, d);
-        const mNguon = dsNguon.get(ngayNguon);
-        if (!mNguon) continue;
-        if (campusId) {
-          const co = db.first('menu_campus',
-            'SELECT * FROM menu_campus WHERE campusId = ? AND date = ?', [campusId, ngayDich]);
-          if (co) continue;
-          db.insert('menu_campus', {
-            campusId, date: ngayDich, meals: mNguon.meals,
-            nguoiDang: req.user.id, capNhatLuc: luc,
-          });
-        } else {
-          const mDich = db.first('menus', 'SELECT * FROM menus WHERE date = ?', [ngayDich]);
-          if (mDich) continue; // ngày đã soạn thì giữ nguyên
-          db.insert('menus', { id: db.nextId('menu'), date: ngayDich, meals: mNguon.meals });
-        }
-        daChep++;
+      for (const { ngayDich, meals } of chep) {
+        if (campusId) db.insert('menu_campus', { campusId, date: ngayDich, meals, nguoiDang: req.user.id, capNhatLuc: luc });
+        else db.insert('menus', { id: db.nextId('menu'), date: ngayDich, meals });
       }
     });
+    const daChep = chep.length;
     db.audit(req.user.id, 'menu-copy-week', String(week), { daChep, campusId });
     res.json({ daChep, campusId: campusId || null });
   });

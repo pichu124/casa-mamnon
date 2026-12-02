@@ -263,15 +263,22 @@ console.log('\n[8] Thực đơn — xem tuần trước và chép tuần');
   check('phụ huynh KHÔNG chép được tuần → 403', r.status === 403, r);
   r = await req('POST', '/api/menu/copy-week', { cookie: A, body: { week: 5 } });
   check('tuần đích lạ → 400', r.status === 400, r);
+  // Đ268: từ chiều thứ Sáu tuần sau có thể đã tự công bố — chép vào tuần đã công
+  // bố bị chặn (phải sửa từng ngày ở thẻ Thực đơn tuần, kèm lý do).
+  const tuanSauDaCongBo = (await req('GET', '/api/menu?week=1', { cookie: A })).data.congBo.daCongBo;
   r = await req('POST', '/api/menu/copy-week', { cookie: A, body: { week: 1 } });
-  check('chép tuần: chỉ 1 ngày trống được chép', r.status === 200 && r.data.daChep === 1, r.data);
-
-  const sau = (await req('GET', '/api/menu?week=1', { cookie: A })).data.menus;
-  const tuSau = sau.find(m => m.date === thuTuSau);
-  check('ngày trống nhận đúng nội dung của tuần trước nó',
-    !!tuSau && !!nguonThuTu && tuSau.meals[0].items[0] === nguonThuTu.meals[0].items[0], tuSau?.meals?.[0]);
-  check('ngày đã soạn sẵn không bị ghi đè',
-    bang(sau.find(m => m.date === ngayTuan(1, 0)), truocKhiChep), sau.find(m => m.date === ngayTuan(1, 0)));
+  if (tuanSauDaCongBo) {
+    check('tuần sau đã công bố: chép tuần bị chặn 400, chỉ sang thẻ Thực đơn tuần',
+      r.status === 400 && /thẻ Thực đơn tuần/.test(r.data?.error || ''), r.data);
+  } else {
+    check('chép tuần: chỉ 1 ngày trống được chép', r.status === 200 && r.data.daChep === 1, r.data);
+    const sau = (await req('GET', '/api/menu?week=1', { cookie: A })).data.menus;
+    const tuSau = sau.find(m => m.date === thuTuSau);
+    check('ngày trống nhận đúng nội dung của tuần trước nó',
+      !!tuSau && !!nguonThuTu && tuSau.meals[0].items[0] === nguonThuTu.meals[0].items[0], tuSau?.meals?.[0]);
+    check('ngày đã soạn sẵn không bị ghi đè',
+      bang(sau.find(m => m.date === ngayTuan(1, 0)), truocKhiChep), sau.find(m => m.date === ngayTuan(1, 0)));
+  }
 }
 
 // ============================================================
