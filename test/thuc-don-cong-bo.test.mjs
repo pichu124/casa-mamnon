@@ -218,6 +218,9 @@ try {
     check('…tin "Thực đơn tuần từ 14/12 đã có" tới nhóm cơ sở 2 (Mầm 1), không tới cơ sở 1',
       tinTieuDe('Thực đơn tuần từ 14/12 đã có').map(x => x.audience).join() === 'c3', tinTieuDe('Thực đơn tuần từ 14/12 đã có'));
     check('…ghi vân tay tuần đã báo', doc('SELECT 1 FROM menu_tuan_da_gui WHERE campusId = ? AND thuHai = ?', 'cs2', B).length === 1);
+    const than = (tinTieuDe('Thực đơn tuần từ 14/12 đã có')[0] || {}).body || '';
+    check('…tin công bố sớm (thứ Tư) nói rõ gia đình xem được từ 17:30 thứ Sáu 11/12, không gọi "tuần tới"',
+      /xem được từ 17:30 thứ Sáu 11\/12/.test(than) && /tuần từ 14\/12/.test(than) && !/tuần tới/.test(than), than);
     check('gia đình cơ sở 2 công bố sớm (thứ Tư): thứ Năm vẫn xem tuần A',
       goiMau('tuanGiaDinhXem', 'cs2', { homNay: '2026-12-10', gio: '09:00' }) === A);
     // Mốc chuyển = muộn hơn trong hai giờ: 17:30 thứ Sáu và giờ công bố tuần sau.
