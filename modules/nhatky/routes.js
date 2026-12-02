@@ -391,9 +391,10 @@ module.exports = (app, { db, modules }) => {
       // có hai con ở hai cơ sở, nên câu hỏi đúng luôn là "bé này ăn bếp nào".
       const campusId = db.campusOfClass(be.classId);
       const banGhi = thucDonKhoang(tu, den, campusId);
-      // Gia đình chỉ thấy món của tuần nhà trường ĐÃ CÔNG BỐ (Đ268).
-      if (req.user.role === 'parent' && thucDonMau && typeof thucDonMau.cacTuanDaCongBo === 'function') {
-        const daCongBo = thucDonMau.cacTuanDaCongBo(campusId || '', tu, den);
+      // Gia đình chỉ thấy món của tuần nhà trường ĐÃ CÔNG BỐ (Đ268) — và của các
+      // tuần trước lúc cập nhật luật này, như gia đình vẫn thấy từ trước.
+      if (req.user.role === 'parent' && thucDonMau && typeof thucDonMau.cacTuanGiaDinhXemDuoc === 'function') {
+        const daCongBo = thucDonMau.cacTuanGiaDinhXemDuoc(campusId || '', tu, den);
         for (const d of [...banGhi.keys()]) if (!daCongBo.has(thucDonMau.thuHaiCua(d))) banGhi.delete(d);
       }
       const buaTat = buaTatCua(campusId);

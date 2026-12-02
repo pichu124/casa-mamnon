@@ -874,7 +874,7 @@ module.exports = (app) => {
     if (tuanChon || laGiaDinh) week = Math.round((Date.parse(from) - Date.parse(thuHaiCuaTuan(0))) / (7 * 86400000));
     const to = congNgay(from, 4);
     const cs = campusId ? db.findCampus(campusId) : null;
-    const anMon = laGiaDinh && !mau.daCongBo(campusId || '', from);
+    const anMon = laGiaDinh && !mau.giaDinhXemDuoc(campusId || '', from);
     // Thứ Bảy, Chủ nhật của tuần là ngày học bù của bếp đang xem (Đ263). Gia
     // đình, cô ở nhóm chưa gắn cơ sở thì chỉ học bù cả trường áp vào.
     const hocBu = hocBuCuaBep(campusId || (laQuanTri ? null : ''), congNgay(from, 5), congNgay(from, 6));
@@ -908,7 +908,7 @@ module.exports = (app) => {
       // Thẻ "Hôm nay con ăn gì" ở trang chủ: món của HÔM NAY khi tuần chứa hôm
       // nay đã công bố — kể cả lúc tuần gia đình xem đã sang tuần sau.
       const homNay = ngay.homNay();
-      ra.homNay = mau.daCongBo(campusId || '', mau.thuHaiCua(homNay))
+      ra.homNay = mau.giaDinhXemDuoc(campusId || '', mau.thuHaiCua(homNay))
         ? (mau.giaiKhoang(campusId, homNay, homNay).get(homNay) || null) : null;
     }
     if (laQuanTri) {
@@ -1642,6 +1642,15 @@ module.exports = (app) => {
     if (!t) return res.status(404).json({ error: 'Không tìm thấy tệp này' });
     if (!xemDuocTepCoSo(req.user, t.campusId || '')) {
       return res.status(403).json({ error: 'Thực đơn này thuộc cơ sở khác' });
+    }
+    // Gia đình chỉ mở được tệp của tuần đã công bố (Đ268): tệp riêng theo bếp của
+    // tệp; tệp dùng chung khi bếp của một bé nhà mình đã công bố tuần ấy.
+    if (req.user && req.user.role === 'parent') {
+      const bep = t.campusId ? [t.campusId]
+        : [...new Set((db.classIdsOf(req.user) || []).map(c => db.campusOfClass(c) || ''))];
+      if (!bep.some(cs => mau.giaDinhXemDuoc(cs, t.tuNgay))) {
+        return res.status(403).json({ error: 'Nhà trường chưa đăng thực đơn tuần này.' });
+      }
     }
     const duong = t.loai === 'anh' ? uploads.pathOf(t.file) : uploads.pathOfTaiLieu(t.file);
     const con = t.loai === 'anh' ? uploads.exists(t.file) : uploads.existsTaiLieu(t.file);

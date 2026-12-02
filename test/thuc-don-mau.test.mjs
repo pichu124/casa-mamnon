@@ -482,7 +482,10 @@ try {
     const thuSau = congNgay(tuan(1), 4);
     const tieuDe = `Thực đơn tuần từ ${ddmm(tuan(2))} đã có`;
     const demTieuDe = () => docCsdl(c => c.prepare('SELECT audience FROM notifications WHERE title = ? ORDER BY audience').all(tieuDe).map(r => r.audience));
-    check('thứ Năm: chưa gửi', baoTuanSau(congNgay(tuan(1), 3)).length === 0 && demTieuDe().length === 0);
+    // Gọi thẳng cho thứ Năm tuần +1: tuần +1 (đang chạy ở thời điểm ấy) chưa công bố
+    // mà có món thì được công bố bù (Đ268, đợt 3) — tin TUẦN +2 thì chưa được gửi.
+    baoTuanSau(congNgay(tuan(1), 3));
+    check('thứ Năm: chưa gửi tin tuần +2', demTieuDe().length === 0, demTieuDe());
     check('thứ Sáu trước 17:30: chưa gửi', baoTuanSau(thuSau, '17:29').length === 0 && demTieuDe().length === 0);
     const kq = baoTuanSau(thuSau);
     check('thứ Sáu 17:31: công bố cho cơ sở 1 và cơ sở 2 (cùng có tuần sau lấy từ mẫu)', kq.includes('cs1') && kq.includes('cs2'), kq);

@@ -752,8 +752,9 @@ App.views.menu = {
     if (new Date().toISOString() < c.tuDongLuc) {
       return `Chưa công bố — app sẽ tự công bố lúc ${this.gioNgay(c.tuDongLuc)}. Sửa trước giờ đó không báo ai, phụ huynh chưa thấy.`;
     }
-    if (this._from > UI.todayStr()) return 'Chưa công bố — có món là app tự công bố cho phụ huynh.';
-    return 'Chưa công bố — phụ huynh chưa thấy thực đơn tuần này. Bấm "Lưu và công bố ngay" khi đã soạn xong.';
+    // Đã qua giờ tự công bố (cuối tuần trước, hay tuần đang chạy): việc hẹn giờ
+    // công bố ngay khi tuần có món (Đ268).
+    return 'Chưa công bố — có món là app tự công bố cho phụ huynh.';
   },
 
   // Lưới soạn: thực đơn tuần (`cheDo: 'tuan'`) hay một thực đơn mẫu (`'mau'`,
