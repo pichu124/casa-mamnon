@@ -1,7 +1,7 @@
 {
   "key": "xuatbaocao",
   "name": "Xuất báo cáo",
-  "desc": "Tải Excel: điểm danh bé, điểm danh cô và nhân viên, đối chiếu tiền ăn, báo cáo tháng / 6 tháng, kế hoạch của bé, hồ sơ bé",
+  "desc": "Tải Excel: điểm danh bé, điểm danh cô và nhân viên, đối chiếu tiền ăn, báo cáo học tập (tháng, định kỳ, Cambridge, thể chất), kế hoạch của bé, hồ sơ bé",
   "hash": "#/xuatbaocao",
   "view": "xuatbaocao",
   "emoji": "📤",

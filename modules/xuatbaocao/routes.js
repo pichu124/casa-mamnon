@@ -2,7 +2,7 @@
 //
 // Nhà trường: *"Bổ sung phần xuất báo cáo dữ liệu"* — điểm danh bé và cô (theo
 // giờ vào ra, hoặc theo có mặt / nghỉ phép / nghỉ không phép), báo cáo tháng
-// và 6 tháng, kế hoạch của bé, hồ sơ bé; mỗi thứ cho một bé, một nhóm, một cơ
+// và định kỳ, kế hoạch của bé, hồ sơ bé; mỗi thứ cho một bé, một nhóm, một cơ
 // sở hoặc cả trường. Mọi tệp là Excel thật (.xlsx) qua `lib/xlsx.js`. Đối
 // chiếu tiền ăn nằm ở chính phân hệ Tiền ăn (`/api/tienan/thang.xlsx`); màn
 // này chỉ trỏ tới đó.
@@ -94,7 +94,12 @@ const KET_LUAN_BAI = { 'da-thay': 'Đã thấy con làm được', 'tiep-tuc': '
 const TIEP_TUC = { 'hoc-moi': 'Dạy mới ở tháng sau', 'on-tap': 'Ôn tập ở tháng sau', 'mo-rong': 'Mở rộng ở tháng sau' };
 const TRANG_THAI_KE = { nhap: 'Nháp', 'cho-duyet': 'Chờ duyệt', 'da-duyet': 'Đã duyệt', 'tra-lai': 'Gửi lại cô sửa' };
 
-const LOAI_BAO_CAO = { thang: 'Báo cáo tháng', hocky: 'Báo cáo 6 tháng' };
+// Cùng nhãn với LOAI của baocaohoctap (chép, không gọi sang — hai phân hệ cắm
+// thêm không phụ thuộc nhau). Đ270: "6 tháng" đổi nhãn thành "định kỳ", thêm
+// Cambridge và Thể chất (PE) để mọi loại cô soạn được đều xuất được.
+const LOAI_BAO_CAO = {
+  thang: 'Báo cáo tháng', hocky: 'Báo cáo định kỳ', cambridge: 'Báo cáo Cambridge', thechat: 'Báo cáo thể chất (PE)',
+};
 // Năm bước của một bản báo cáo — cùng nghĩa với `buocCua` của baocaohoctap.
 const BUOC_BAN = {
   nhap: 'Nháp',
@@ -704,7 +709,7 @@ module.exports = (app, { db, modules }) => {
   }));
 
   // =========================================================================
-  // (d) BÁO CÁO THÁNG / BÁO CÁO 6 THÁNG
+  // (d) BÁO CÁO HỌC TẬP — tháng, định kỳ, Cambridge, thể chất
   //
   // Đọc đúng ba bảng mà `/api/baocaohoctap/ban/:id` đọc (bản, ô, duyệt) cộng
   // mẫu và dòng của mẫu. Người tải là người vốn mở được sổ của nhóm ở phân hệ
@@ -714,7 +719,7 @@ module.exports = (app, { db, modules }) => {
   app.get('/api/xuatbaocao/baocao-hoctap', requireRole('admin'), motLuot((req, res) => {
     if (!chan(req, res, 'baoCaoHocTap')) return;
     const loai = String(req.query.loai || '');
-    if (!LOAI_BAO_CAO[loai]) return tuChoi(res, 400, 'Chưa chọn loại báo cáo: báo cáo tháng hoặc báo cáo 6 tháng');
+    if (!LOAI_BAO_CAO[loai]) return tuChoi(res, 400, 'Chưa chọn loại báo cáo: tháng, định kỳ, Cambridge hoặc thể chất');
     const k = khoangThoiGian(req, res);
     if (!k) return;
     const pv = beTrongPhamVi(req, res, { tuNgay: k.tu });

@@ -66,8 +66,9 @@ try {
   console.log('\n[1] Mẫu báo cáo — nhà trường soạn, cô chỉ đọc');
   {
     const d = await req('GET', '/api/baocaohoctap/mau', { cookie: qt.cookie });
-    check('ba loại báo cáo đúng như nhà trường liệt kê',
-      d.status === 200 && (d.data.loai || []).map(x => x.ma).join(',') === 'thang,hocky,cambridge',
+    // Đ270 (phiếu thử 02/12): thêm loại thứ tư "Báo cáo thể chất (PE)".
+    check('bốn loại báo cáo đúng như nhà trường liệt kê',
+      d.status === 200 && (d.data.loai || []).map(x => x.ma).join(',') === 'thang,hocky,cambridge,thechat',
       JSON.stringify((d.data.loai || []).map(x => x.ma)));
     check('trả về đủ năm mức kèm chữ cái của tờ giấy trường đang dùng',
       (d.data.muc || []).length === 5 && (d.data.muc || []).every(m => m.ma && m.ten && m.chuCai),
@@ -172,38 +173,25 @@ try {
       luu.data.ban.dong[1].chu === '' && luu.data.ban.dong[1].muc === '',
       JSON.stringify(luu.data.ban.dong[1]));
 
-    check('QUY TẮC 5 — hai ô việc-làm-tiếp có thật và giữ được chữ',
+    // Hai ô việc-làm-tiếp KHÔNG CÒN trên màn soạn và KHÔNG CÒN chặn gửi (chủ dự
+    // án bỏ 02/12, lý do: "hành động đó đã được cô ghi rõ ở trong ảnh hay nhận
+    // xét trong hành trình của bé rồi" — QUY TẮC 5 vẫn chốt ở Hành trình / Kế
+    // hoạch của bé). Dữ liệu cũ thì giữ: bản đã có chữ ở hai ô vẫn đọc lại được.
+    check('hai cột việc-làm-tiếp vẫn giữ được chữ (dữ liệu cũ không mất)',
       luu.data.ban.oLopLamGi.includes('khay rót nước') && luu.data.ban.oNhaChoiGi.includes('tự xúc'),
       JSON.stringify([luu.data.ban.oLopLamGi, luu.data.ban.oNhaChoiGi]));
 
-    // PHÉP KIỂM TRÊN CHỈ ĐO MỘT CHIỀU — GIỮ ĐƯỢC CHỮ KHI CÔ ĐÃ TỰ GÕ.
-    //
-    // Nó xanh nguyên kể cả khi máy chủ chẳng đòi hai ô ấy bao giờ. Mà đây mới
-    // là chỗ QUY TẮC 5 thật sự phải đứng: bản báo cáo là màn hình DUY NHẤT gia
-    // đình đọc được nhãn năm mức (phân hệ Hành trình chỉ trả `trangThai` cho
-    // cô và quản lý). Một bản mang nhãn "Đang hình thành" tới nhà mà không kèm
-    // việc làm được thì gia đình đọc xong chỉ còn một chỗ xếp con mình vào,
-    // không biết làm gì tiếp.
     const xoaHaiO = await req('PUT', `/api/baocaohoctap/ban/${banId}`, { cookie: co.cookie,
       body: { oLopLamGi: '   ', oNhaChoiGi: '' } });
     check('dựng được cảnh: bản có mức đã quan sát thấy nhưng trống cả hai ô việc',
       xoaHaiO.status === 200 && !xoaHaiO.data.ban.oLopLamGi && !xoaHaiO.data.ban.oNhaChoiGi,
       JSON.stringify([xoaHaiO.data?.ban?.oLopLamGi, xoaHaiO.data?.ban?.oNhaChoiGi]));
 
+    // Trước 02/12 phép kiểm này đòi 400 ("không gửi được bản có nhận định mà
+    // không kèm việc làm được"). Chủ dự án bỏ 02/12 — lý do ở trên.
     const guiThieu = await req('POST', `/api/baocaohoctap/ban/${banId}/gui`, { cookie: co.cookie });
-    check('QUY TẮC 5 — KHÔNG GỬI ĐƯỢC bản có nhận định mà không kèm việc làm được',
-      guiThieu.status === 400, `${guiThieu.status} ${guiThieu.data?.error || ''}`);
-    check('và câu từ chối chỉ đúng hai ô cần điền',
-      /ở lớp cô làm gì tiếp|ở nhà gia đình chơi gì cùng con/i.test(guiThieu.data?.error || ''),
-      guiThieu.data?.error);
-
-    // Điền MỘT trong hai ô là đủ — không ép cô gõ cả hai.
-    const motO = await req('PUT', `/api/baocaohoctap/ban/${banId}`, { cookie: co.cookie,
-      body: { oNhaChoiGi: 'Ở nhà ba mẹ để con tự xúc bữa tối, đổ ra thì cùng lau.' } });
-    check('điền lại một ô thì lưu được', motO.status === 200, motO.status);
-    const guiDu = await req('POST', `/api/baocaohoctap/ban/${banId}/gui`, { cookie: co.cookie });
-    check('ĐIỀN MỘT Ô LÀ GỬI ĐƯỢC — không ép cô gõ cả hai',
-      guiDu.status === 200, `${guiDu.status} ${guiDu.data?.error || ''}`);
+    check('bản có nhận định mà trống hai ô việc làm tiếp vẫn GỬI ĐƯỢC (chủ dự án bỏ luật này ở báo cáo 02/12)',
+      guiThieu.status === 200, `${guiThieu.status} ${guiThieu.data?.error || ''}`);
 
     // Thu về nháp để các mục sau còn dùng đúng bối cảnh cũ.
     await req('POST', `/api/baocaohoctap/ban/${banId}/thu-hoi`, { cookie: co.cookie });

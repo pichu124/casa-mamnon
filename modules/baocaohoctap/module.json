@@ -1,7 +1,7 @@
 {
   "key": "baocaohoctap",
   "name": "Báo cáo học tập",
-  "desc": "Báo cáo tháng, báo cáo 6 tháng và báo cáo Cambridge theo đúng mẫu của trường",
+  "desc": "Báo cáo tháng, báo cáo định kỳ, báo cáo Cambridge và báo cáo thể chất theo đúng mẫu của trường",
   "hash": "#/baocaohoctap",
   "view": "baocaohoctap",
   "emoji": "📘",
