@@ -40,6 +40,51 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
 
+### Đ268–Đ271 — phản hồi trường 02/12: thực đơn công bố theo lịch, báo cáo học tập, mức đánh giá (02/12/2026)
+
+Phiếu thử 01/12 của trường (thực đơn: đạt hết trừ ngày 30/11 trống; mẫu báo cáo: đạt cả 6 việc kèm 8 góp ý) và
+video lỗi "Nhóm lớp này không thuộc phạm vi của tài khoản". **Quyết định của chủ dự án 02/12** ghi ở từng mục.
+
+- **Đ268 — thực đơn công bố theo lịch.** Bảng mới `menu_cong_bo`, `menu_dieu_chinh` (CREATE IF NOT EXISTS).
+  Văn phòng hẹn giờ công bố / công bố ngay; tuần chưa hẹn thì **17:30 thứ Sáu** app tự công bố tuần sau (thay việc
+  báo 8:00 thứ Sáu `baoTuanSau`); tuần đang chạy chưa công bố mà có món thì công bố bù một lần. Công bố là **chốt**:
+  món đang lấy từ mẫu chép thành dòng thật, sửa mẫu / dự kiến / bản dùng chung về sau không đổi tuần đã công bố.
+  Gia đình chỉ xem **một tuần**: tuần đang chạy; sang tuần sau ở mốc muộn hơn của 17:30 thứ Sáu và giờ công bố (công
+  bố sớm thứ Tư không làm mất món thứ Sáu); tuần còn ngày học bù cuối tuần thì giữ tới hết ngày ấy (tự quyết, ghi để
+  chủ dự án biết). Tin công bố trước mốc ghi "Gia đình xem được từ 17:30 thứ Sáu dd/mm". Sửa món tuần đã công bố
+  (lưới, PUT ngày, Excel) **bắt buộc lý do**, ghi lịch sử, mỗi nhà một tin "Thực đơn … được điều chỉnh" (bữa, cũ →
+  mới, lý do), ngày đó có dòng "Đã điều chỉnh …"; chép tuần vào tuần đã công bố bị chặn. Ngày đã qua mà trống hẳn
+  lấy món theo mẫu (vd 30/11). Chuyển đổi lúc triển khai: tuần đang chạy và tuần đã báo coi là đã công bố (có chốt);
+  tuần trước mốc chuyển đổi gia đình vẫn xem như cũ (Nhật ký không mất món). `lib/hen-gio.js` thêm tuỳ chọn
+  `moiPhut` (commit riêng). Vòng rà đối kháng chặn 2 lỗi chuyển đổi — đã sửa.
+- **Đ269 — kẹt nhóm của tài khoản khác.** Báo cáo học tập: ô "Nhóm" của quản lý cơ sở chỉ còn nhóm cơ sở mình;
+  `_classId` đã nhớ mà không thuộc tài khoản đang đăng nhập thì bỏ (Báo cáo học tập, Nhật ký ngày).
+- **Đ270 — báo cáo học tập theo phiếu 02/12.** Sổ của nhóm chọn **Loại → Mẫu → bé** (mọi mẫu của loại, mọi bé,
+  bé ngoài tuổi vẫn soạn; kiểm trùng theo bé + dòng mẫu + kỳ). Bốn loại: Tháng / **Định kỳ** (mã `hocky`, đổi nhãn) /
+  Cambridge / **Thể chất (PE)** (mã mới `thechat`; mẫu đang có không tự chuyển). **Bỏ khối "Cô kể thêm"** và luật
+  chặn gửi QUY TẮC 5 RIÊNG ở báo cáo — chủ dự án 02/12, lý do nguyên văn: *"bỏ hẳn ở báo cáo, cô cần thì sẽ tự cho
+  thêm vào xong. lý giải vì hành động đó đã được cô ghi rõ ở trong ảnh hay nhận xét trong hành trình của bé rồi."*
+  QUY TẮC 5 vẫn giữ ở Hành trình / Kế hoạch của bé. Dữ liệu cũ (tongHop, oLopLamGi, oNhaChoiGi) giữ và vẫn hiện.
+  Ô "Phần", ô "Trả lời ngắn" rộng; trang chủ gia đình ≥ 700px 6 cột đều, rộng tối đa 760px.
+- **Đ271 — bộ mức đánh giá thêm / bớt được.** Quản trị → Cài đặt đánh giá: hiệu trưởng thêm mức (mã `muc_…` ổn
+  định), ẩn (không xoá — bản cũ giữ chữ), sửa ký tự / chữ / diễn giải, đổi thứ tự. Luôn còn "Chưa quan sát thấy".
+  Chặn chữ xếp loại / chê bé / số / % / số La Mã / "chuẩn", soi trên chữ đã đưa về NFC (vòng rà: chữ dán kiểu
+  Unicode tổ hợp lọt qua — đã sửa). Một nguồn `lib/nhan-danh-gia.js` (`boMuc`, `choManHinh`, `maHopLe`, …) cho Kế
+  hoạch của bé, Hành trình, Báo cáo học tập, Xuất báo cáo; lưu ở `settings['bo-muc-danh-gia']`.
+- `public/sw.js` v155. Hướng dẫn thử: sửa 6.15, 6.17, 6.18, 7.2, 7.3, 7.18, 10.14, 10.16, 11.10, B6, C4; vẫn 221 dòng /
+  80 việc. Bài mới: thuc-don-cong-bo (111), thuc-don-cong-bo-giao-dien, nhom-chon-cu-giao-dien, bao-cao-chon-mau,
+  bao-cao-giao-dien-0212, muc-danh-gia-them-bot, muc-danh-gia-giao-dien.
+
+**Cổng cuối (02/12):** ‹số cổng cuối›
+
+**Còn mở:** (1) mức mới có tính là "Đã thấy con làm được" ở Kế hoạch của bé không (hiện: không); (2) diễn giải dùng
+chung bộ chặn với nhãn nên vài câu thường ("khá tự tin") bị chặn nhầm — nới sau khi trường thử; (3) đề xuất đổi chữ
+được duyệt không kiểm trùng với mức tự thêm; (4) danh sách chữ chê không dấu có hai bản (lib và baocaohoctap
+`laChuThatBai`) — gộp về lib; (5) `lapNgayTrong` có thể lấp cả hôm nay khi trống mà không báo ai (đã duyệt mục 1);
+(6) móc commit-msg kiem-tra-sw đòi `Khong-can-sw` cho mọi commit sau commit đụng public/ rồi lại nhắc bỏ — bộ canh tự
+mâu thuẫn, nên sửa; (7) tài liệu còn ghi máy thử casa-school.duckdns.org (đã có thêm mycasa.casadeibambini.edu.vn) —
+chờ chủ dự án nói đổi.
+
 ### Đ267 — khoá quyền thư mục dữ liệu (01/12/2026)
 
 Một phiên làm việc ở kho khác chạy trên cùng máy chủ thử phát hiện `/var/lib/casa-mamnon`
@@ -1922,3 +1967,4 @@ khung bảy tiết 35 phút đều là chữ và khung ĐÚNG.
 | 01/12/2026 | **Đ265 — THỰC ĐƠN: GỬI LẠI TRONG NGÀY, NẠP EXCEL HAI NÚT.** Chủ dự án 01/12. `tieuDeGuiLai` (routes/menu.js): món đã đổi mà hôm nay đã có tin cùng tiêu đề thì tin mới ghi "(lúc HH:MM)" — không còn "Chưa gửi được… thử lại sau". Nạp Excel: "Lưu N ngày vào thực đơn" không báo, "Lưu và gửi cho phụ huynh" (`guiPhuHuynh`) gửi theo tuần qua `guiTinTuan`, mỗi nhà một tin, trả `guiTin`. `public/sw.js` v153. Bài mới 2 tệp. **Cổng cuối:** 217 tệp / 12.000 phép; giao diện 80 tệp / 3.331 phép, 0 đỏ. | Đ265 |
 | 01/12/2026 | **Đ266 — MẪU BÁO CÁO HỌC TẬP KIỂU GOOGLE FORM, NẠP EXCEL.** Chủ dự án 01/12. Bốn loại câu (`ngan` Trả lời ngắn, `chu` Trả lời dài, `chon` Lựa chọn — bảng `baocaohoctap_dong_chon`, `muc` Thang mức độ); chặn chữ chê / xếp loại trong lựa chọn (so không dấu); mẫu dùng chung cả trường, hiệu trưởng + quản lý cơ sở soạn (`chiNguoiSoanMau`); sửa câu hỏi của mẫu đã dùng → bản mới (`baocaohoctap_mau_thay`), báo cáo cũ giữ nguyên; `GET /mau-excel`, `POST /mau/nap-excel`. Trình soạn thẻ câu hỏi thay ô `#bm-dong`. `public/sw.js` v154. Bài mới 2 tệp; hướng dẫn thử 3.44. **Cổng cuối:** 218 tệp / 12.090 phép; giao diện 81 tệp / 3.380 phép, 0 đỏ. | Đ266 |
 | 01/12/2026 | **Đ267 — KHOÁ QUYỀN THƯ MỤC DỮ LIỆU.** Máy thử để `/var/lib/casa-mamnon` quyền 755 (hướng dẫn cài thiếu `chmod`). `kiem-tra-may-chu` thêm mục "Quyền thư mục dữ liệu"; `cap-nhat-may-chu.sh` tự `chmod 700` mỗi lần cập nhật; TRIEN-KHAI / máy thử Oracle thêm `chmod 700` và `UMask=0077`. Còn mở: vá cùng phần nền ở app 1. | Đ267 |
+| 02/12/2026 | **Đ268–Đ271 — PHẢN HỒI TRƯỜNG 02/12.** Đ268 thực đơn công bố theo lịch (hẹn giờ / tự công bố 17:30 thứ Sáu, chốt tuần, gia đình một tuần, sửa sau công bố có lý do + lịch sử + tin, ngày trống lấy mẫu; bảng `menu_cong_bo`, `menu_dieu_chinh`). Đ269 kẹt nhóm tài khoản khác ở Báo cáo học tập / Nhật ký. Đ270 Sổ của nhóm Loại → Mẫu → bé, loại Định kỳ / Thể chất, bỏ "Cô kể thêm" + QUY TẮC 5 riêng ở báo cáo (chủ dự án duyệt, có lý do), giao diện rộng. Đ271 bộ mức đánh giá thêm / ẩn / sửa ký tự + diễn giải, chặn xếp loại (NFC), một nguồn lib. `public/sw.js` v155. **Cổng cuối:** ‹số cổng cuối›. | Đ268–Đ271 |
