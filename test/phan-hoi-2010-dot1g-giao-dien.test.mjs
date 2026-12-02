@@ -50,10 +50,11 @@ const HOM_QUA = new Date(Date.parse(`${HOM_NAY}T00:00:00Z`) - 86400000).toISOStr
   const QT = (await login('hieutruong', 'quantri2026')).cookie;
   const GV4 = (await login('giaovien4', '123456')).cookie;
   // Thực đơn hôm nay chỉ có Bữa sáng và Bữa trưa — Bữa phụ sáng chưa nhập.
+  // Hôm nay thuộc tuần đã công bố cho gia đình: sửa món phải kèm lý do (Đ268).
   const td = await req('PUT', `/api/menu/${HOM_NAY}`, { cookie: QT, body: { meals: [
     { type: 'breakfast', label: 'Bữa sáng', time: '07:00', items: ['Bánh bao xá xíu'] },
     { type: 'lunch', label: 'Bữa trưa', time: '10:45', items: ['Cơm', 'Cá kho'] },
-  ] } });
+  ], lyDo: 'Bài thử: soạn thực đơn' } });
   if (td.status !== 200) throw new Error(`Không soạn được thực đơn: ${td.status}`);
   // Hôm qua: cô đã ghi giờ thay bỉm cho s9 (trước khi trường bỏ phần bỉm) và gửi.
   const bim = await req('POST', '/api/nhatky/ve-sinh', { cookie: GV4, body: {

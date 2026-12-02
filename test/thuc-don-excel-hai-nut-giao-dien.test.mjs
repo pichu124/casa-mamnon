@@ -3,32 +3,38 @@
 //
 // Chạy bằng:  node test/thuc-don-excel-hai-nut-giao-dien.test.mjs
 //
-//   1. Nạp tệp tuần sau: hộp xem trước có "Lưu N ngày vào thực đơn" và "Lưu và
-//      gửi cho phụ huynh", kèm một dòng nói rõ nút nào báo gia đình.
+//   1. Nạp tệp tuần sau (chưa công bố): hộp xem trước có "Lưu N ngày vào thực
+//      đơn" và "Lưu và công bố ngay" (Đ268, thay "Lưu và gửi cho phụ huynh"),
+//      kèm một dòng nói rõ nút nào báo gia đình.
 //   2. Bấm "Lưu": thực đơn đổi, gia đình KHÔNG nhận tin.
-//   3. Nạp lại tệp có sửa, bấm "Lưu và gửi cho phụ huynh": gia đình (hai con
-//      ở hai nhóm) nhận đúng MỘT tin; lời báo trên màn nói đã gửi.
+//   3. Nạp lại tệp có sửa, bấm "Lưu và công bố ngay": gia đình (hai con ở hai
+//      nhóm) nhận đúng MỘT tin; lời báo trên màn nói đã công bố.
 //   4. 390px: hộp không tràn ngang.
+//
+// Máy chủ chạy ĐỒNG HỒ THỬ thứ Tư 09/12/2026 (trình duyệt cùng giờ): tuần sau
+// chưa công bố chỉ khi chưa tới chiều thứ Sáu (Đ268).
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
-  HOM_NAY, CHROMIUM, tatBannerMoiCai, GOC,
+  CHROMIUM, tatBannerMoiCai, GOC,
 } from './_chung.mjs';
 
 const xlsx = createRequire(import.meta.url)(path.join(GOC, 'lib', 'xlsx.js'));
 
 const { check, tongKet } = taoBoDem();
+const GIO_THU = '2026-12-09T10:00';   // thứ Tư
+process.env.CASA_GIO_THU = GIO_THU;
 const DIR = thuMucTam('td-excel-hai-nut-gd');
 sinhDuLieu(DIR);
 const mkQt = taoQuanTri(DIR, 'Hiệu Trưởng', 'tdx2_qt');
 
-const HOM = HOM_NAY();
+const HOM = GIO_THU.slice(0, 10);
 const cong = (x, n) => new Date(Date.parse(`${x}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const t2Sau = cong(cong(HOM, -((new Date(`${HOM}T00:00:00Z`).getUTCDay() + 6) % 7)), 7);
 
-const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 7266), dir: DIR });
+const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 7266), dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
 const req = taoReq(sv.BASE);
 const login = taoLogin(req);
 
@@ -58,6 +64,7 @@ try {
   const ctx = await tatBannerMoiCai(await browser.newContext({
     viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
   }));
+  await ctx.clock.setFixedTime(new Date('2026-12-09T03:00:00Z'));   // 10:00 giờ Việt Nam
   const page = await ctx.newPage();
   page.on('pageerror', e => loiJs.push(e.message));
   await page.goto(sv.BASE, { waitUntil: 'networkidle' });
@@ -88,9 +95,9 @@ try {
   await moTuanSau();
   await napTep(await tepSua('Bún cá hai nút một'));
   const nutLuu = await page.locator('#mn-xl-luu').innerText().catch(() => '');
-  const nutGui = await page.locator('#mn-xl-luu-gui').innerText().catch(() => '');
+  const nutGui = await page.locator('#mn-xl-luu-cong-bo').innerText().catch(() => '');
   check('có nút "Lưu 1 ngày vào thực đơn"', /Lưu 1 ngày vào thực đơn/.test(nutLuu), nutLuu);
-  check('có nút "Lưu và gửi cho phụ huynh"', /Lưu và gửi cho phụ huynh/.test(nutGui), nutGui);
+  check('có nút "Lưu và công bố ngay"', /Lưu và công bố ngay/.test(nutGui), nutGui);
   const hop = await page.locator('#modal-overlay').innerText();
   check('có dòng nói rõ "Lưu" chưa báo gia đình', /“Lưu” chưa báo gia đình/.test(hop), hop.slice(-300));
   const tran = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
@@ -104,13 +111,13 @@ try {
   check('Thứ Ba tuần sau có món trong tệp', !!ba1 && JSON.stringify(ba1.meals).includes('Bún cá hai nút một'), ba1);
   check('gia đình KHÔNG nhận tin thực đơn nào', (await tinThucDon()).length === truoc, (await tinThucDon()).map(n => n.title));
 
-  console.log('\n[3] Nạp tệp có sửa, bấm "Lưu và gửi cho phụ huynh"');
+  console.log('\n[3] Nạp tệp có sửa, bấm "Lưu và công bố ngay"');
   await page.waitForTimeout(800);
   await moTuanSau();
   await napTep(await tepSua('Bún cá hai nút hai'));
-  await page.click('#mn-xl-luu-gui');
-  const t2 = await choToast(/Đã gửi/);
-  check('lời báo nói đã lưu và đã gửi tin cho gia đình', /Đã lưu thực đơn 1 ngày/.test(t2) && /Đã gửi tin thực đơn cho gia đình/.test(t2), t2);
+  await page.click('#mn-xl-luu-cong-bo');
+  const t2 = await choToast(/Đã công bố/);
+  check('lời báo nói đã lưu và đã công bố cho phụ huynh', /Đã lưu thực đơn 1 ngày/.test(t2) && /Đã công bố cho phụ huynh/.test(t2), t2);
   const ds = await tinThucDon();
   check('nhà hai con nhận đúng MỘT tin', ds.length === truoc + 1, ds.map(n => n.title));
   const ba2 = await thuBa();

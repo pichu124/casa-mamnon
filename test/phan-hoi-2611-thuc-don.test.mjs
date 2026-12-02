@@ -12,16 +12,20 @@
 //      (b) bấm vào mở đúng tuần của tin (#/menu/tuan/<Thứ Hai>);
 //      (c) lưu lại mà không đổi món nào thì không báo;
 //      (d) sửa tuần còn xa (≥ 2 tuần) thì không báo ngay — để việc báo thứ Sáu lo.
-//      Đ264c (chủ dự án đổi 01/12): lưu thường không báo nữa, nên (a) (b) (c) đi
-//      qua nút "Lưu và gửi cho phụ huynh" (`guiPhuHuynh: true`); tin mang ngày
-//      Thứ Hai của tuần, không mang ngày đầu tiên vừa sửa.
+//      Đ264c (chủ dự án đổi 01/12): lưu thường không báo nữa. Đ268 (chủ dự án
+//      đổi 02/12): tin "đã có" gửi lúc CÔNG BỐ tuần ("Lưu và công bố ngay",
+//      `congBo: { ngay: true }`, hay app tự công bố 17:30 thứ Sáu); sửa tuần đã
+//      công bố gửi tin điều chỉnh. Tin mang ngày Thứ Hai của tuần.
+//
+// Chạy trên ĐỒNG HỒ THỬ (thứ Tư 09/12/2026): tuần gia đình xem và giờ tự công
+// bố phụ thuộc thứ trong tuần, bài không được đổi kết quả theo ngày chạy.
 //   3. R3-11 — nạp Excel nhận "Bữa phụ 9h30", "Phụ sáng", "Bữa phụ 15h", "Xế".
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import Database from 'better-sqlite3';
 import {
-  GOC, thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin, HOM_NAY,
+  GOC, thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
@@ -29,7 +33,9 @@ const xlsx = createRequire(import.meta.url)(path.join(GOC, 'lib', 'xlsx.js'));
 const congNgay = (s, n) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const lech = (s) => (new Date(`${s}T00:00:00Z`).getUTCDay() + 6) % 7;
 const ddmm = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
-const T2 = congNgay(HOM_NAY(), -lech(HOM_NAY()));
+const GIO_THU = '2026-12-09T10:00';   // thứ Tư
+process.env.CASA_GIO_THU = GIO_THU;   // dữ liệu mẫu và việc hẹn giờ gọi thẳng cũng theo đồng hồ này
+const T2 = congNgay(GIO_THU.slice(0, 10), -lech(GIO_THU.slice(0, 10)));
 const tuan = (k) => congNgay(T2, 7 * k);
 const ngayCua = (k) => [0, 1, 2, 3, 4].map(i => congNgay(tuan(k), i));
 const bua = (mon) => [
@@ -52,13 +58,14 @@ const soTinTieuDe = (t) => doc('SELECT COUNT(*) AS n FROM notifications WHERE ti
 const luiTin = () => ghi("UPDATE notifications SET createdAt = ? WHERE title LIKE 'Thực đơn%'",
   new Date(Date.now() - 3 * 86400000).toISOString());
 
-const { BASE } = await dungMayChu({ port: Number(process.env.TEST_PORT || 7203), dir: DIR });
+const { BASE } = await dungMayChu({ port: Number(process.env.TEST_PORT || 7203), dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
 const req = taoReq(BASE);
 const login = taoLogin(req);
 
-function baoTuanSau(homNay) {
+// Một lượt việc hẹn giờ công bố (Đ268) lúc 17:31 của `homNay`.
+function congBoTheoLich(homNay) {
   const ra = execFileSync(process.execPath, ['-e', `
-    const kq = require('./lib/thuc-don-mau').baoTuanSau({ homNay: process.argv[1], gio: '09:00' });
+    const kq = require('./lib/thuc-don-mau').congBoTheoLich({ homNay: process.argv[1], gio: '17:31' }).map(x => x.campusId);
     setTimeout(() => { require('fs').writeSync(1, '@@' + JSON.stringify(kq)); process.exit(0); }, 300);
   `, homNay], { cwd: GOC, encoding: 'utf8', env: { ...process.env, DATA_DIR: DIR, HEN_GIO_PHUT: '0' } });
   return JSON.parse(ra.split('@@').pop());
@@ -130,17 +137,18 @@ try {
   {
     luiTin();
     const r = await req('PUT', '/api/menu/tuan', { cookie: QT, body: {
-      campusId: 'cs1', ngay: [{ date: ngayCua(1)[1], meals: bua('riêng cs1 T3') }], guiPhuHuynh: true } });
-    check('đối chứng — cơ sở 1 lưu một ngày tuần sau', r.data.daLuu === 1, r.data);
+      campusId: 'cs1', ngay: [{ date: ngayCua(1)[1], meals: bua('riêng cs1 T3') }], congBo: { ngay: true } } });
+    check('đối chứng — cơ sở 1 lưu một ngày tuần sau và công bố ngay', r.data.daLuu === 1 && r.data.congBo && r.data.congBo.ngay === true, r.data);
     const tin = await tinCua(PH, tieuDeTuan(1));
     check('(a) nhà có hai con ở Chồi 2 và Lá 1 chỉ thấy MỘT tin', tin.length === 1, tin.map(n => n.audience));
     check('(a) nhà chỉ có con ở Lá 1 vẫn thấy tin', (await tinCua(PH6, tieuDeTuan(1))).length === 1);
     check('(b) bấm vào mở đúng tuần của tin', tin[0] && tin[0].lienKet === `#/menu/tuan/${tuan(1)}`, tin[0] && tin[0].lienKet);
 
-    // Dùng chung (gửi mọi nhóm) cũng một tin mỗi nhà.
+    // Dùng chung (gửi mọi nhóm đang ăn theo nó) cũng một tin mỗi nhà. Tuần này
+    // đã công bố: tin là tin điều chỉnh, kèm lý do (Đ268).
     luiTin();
-    const c = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { ngay: [{ date: ngayCua(0)[4], meals: bua('chung T6') }], guiPhuHuynh: true } });
-    const tieuDeC = tieuDeTuan(0);
+    const c = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { ngay: [{ date: ngayCua(0)[4], meals: bua('chung T6') }], lyDo: 'Bài thử: đổi món' } });
+    const tieuDeC = `Thực đơn thứ Sáu ${ddmm(ngayCua(0)[4])} được điều chỉnh`;
     check('đối chứng — lưu bản dùng chung tuần này', c.data.daLuu === 1, c.data);
     check('(a) bản dùng chung: nhà hai con cũng chỉ một tin', (await tinCua(PH, tieuDeC)).length === 1, (await tinCua(PH, tieuDeC)).length);
 
@@ -150,7 +158,7 @@ try {
     const capNhatTruoc = doc('SELECT capNhatLuc FROM menu_campus WHERE campusId = ? AND date = ?', 'cs1', ngayCua(1)[1])[0].capNhatLuc;
     const xem = (await req('GET', '/api/menu?week=1&campusId=cs1', { cookie: QT })).data;
     const y = await req('PUT', '/api/menu/tuan', { cookie: QT, body: {
-      campusId: 'cs1', ngay: xem.menus.map(m => ({ date: m.date, meals: m.meals })), guiPhuHuynh: true } });
+      campusId: 'cs1', ngay: xem.menus.map(m => ({ date: m.date, meals: m.meals })), congBo: { ngay: true } } });
     check('(c) "Lưu cả tuần" không đổi món nào: không ghi gì', y.data.daLuu === 0 && y.data.khongDoi === 5, y.data);
     check('(c) …và KHÔNG gửi tin nào', doc("SELECT COUNT(*) AS n FROM notifications WHERE title LIKE 'Thực đơn%'")[0].n === truoc);
     check('(c) dòng riêng đang có không bị ghi lại',
@@ -162,8 +170,8 @@ try {
     check('(d) sửa riêng một ngày tuần +2: lưu được', xa.data.daLuu === 1, xa.data);
     check('(d) …nhưng KHÔNG báo gia đình ngay', soTinTieuDe(`Thực đơn tuần từ ${ddmm(ngayCua(2)[2])} đã có`) === 0
       && soTinTieuDe(tieuDeTuan(2)) === 0);
-    check('(d) …và không ghi dấu "đã báo" cho tuần đó',
-      doc('SELECT COUNT(*) AS n FROM menu_mau_bao WHERE thuHai = ?', tuan(2))[0].n === 0);
+    check('(d) …và tuần đó chưa công bố',
+      doc('SELECT COUNT(*) AS n FROM menu_cong_bo WHERE thuHai = ?', tuan(2))[0].n === 0);
     const tepXa = await tepTuan(QT, 3, 'cs1', (hang) => {
       const iTrua = hang.findIndex(h => /^Bữa trưa/.test(String(h[0] || '')));
       hang[iTrua][1] = 'Cơm tuần +3';
@@ -171,8 +179,8 @@ try {
     const nx = await req('POST', '/api/menu/nap-excel', { cookie: QT, body: { campusId: 'cs1', tep: tepXa, tuan: tuan(3), luu: true } });
     check('(d) nạp Excel tuần +3: lưu được nhưng không báo ngay',
       nx.data.daGhi === 1 && soTinTieuDe(`Thực đơn từ ${ddmm(tuan(3))} đến ${ddmm(tuan(3))} đã có`) === 0, nx.data);
-    const kq = baoTuanSau(congNgay(tuan(1), 4));
-    check('(d) thứ Sáu tuần +1: việc hẹn giờ báo tuần +2 cho cơ sở 1', kq.includes('cs1'), kq);
+    const kq = congBoTheoLich(congNgay(tuan(1), 4));
+    check('(d) 17:31 thứ Sáu tuần +1: việc hẹn giờ tự công bố tuần +2 cho cơ sở 1', kq.includes('cs1'), kq);
     const tinXa = await tinCua(PH, tieuDeTuan(2));
     check('(d) nhà hai con nhận đúng MỘT tin, mở đúng tuần +2',
       tinXa.length === 1 && tinXa[0].lienKet === `#/menu/tuan/${tuan(2)}`, tinXa.map(n => [n.audience, n.lienKet]));

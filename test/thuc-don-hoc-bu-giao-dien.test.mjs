@@ -72,7 +72,8 @@ try {
     await page.goto(BASE + '/#/menu', { waitUntil: 'networkidle' });
     // Đ264c: người soạn luôn thấy cả tuần dạng lưới gõ được (không còn dải
     // T2…CN và nút "Soạn cả tuần" riêng); thẻ ngày học bù vẫn có ở thẻ 1.
-    await page.waitForSelector('#td-luu-tuan', { timeout: 8000 });
+    // Tuần này đã công bố cho gia đình (Đ268): lưu là "Lưu và gửi điều chỉnh", kèm lý do.
+    await page.waitForSelector('#td-luu-dieu-chinh', { timeout: 8000 });
     const theSoan = page.locator('.luoi-tuan.dang-soan > .card');
     check('lưới tuần có 6 ngày, ngày cuối là "Chủ nhật, 06/12" mang nhãn học bù', await theSoan.count() === 6
       && /Chủ nhật, 06\/12/.test(await theSoan.nth(5).innerText()) && /Học bù: Bù ngày 2\/9/.test(await theSoan.nth(5).innerText()),
@@ -81,7 +82,8 @@ try {
     const tran2 = await khongTranNgang(page);
     check('lưới thực đơn tuần không tràn ngang (390px)', tran2.ok, tran2);
     await page.fill('#tt-mon-5-2', 'Cháo gà ác\nCanh bí đỏ');
-    await page.click('#td-luu-tuan');
+    await page.fill('#td-ly-do', 'Thêm thực đơn ngày học bù');
+    await page.click('#td-luu-dieu-chinh');
     // Chờ ĐÚNG lời báo lưu: lời chào lúc đăng nhập ("Xin chào …") có thể còn
     // đang hiện, và chờ `.toast` bất kỳ thì máy chậm (CI) đọc nhầm lời chào.
     await page.waitForFunction(() => [...document.querySelectorAll('.toast')]
