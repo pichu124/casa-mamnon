@@ -251,7 +251,7 @@ Object.assign(App.views.admin, {
       // Xuất báo cáo (Đ239c)
       'xuatbaocao-diemdanh-be': 'Xuất báo cáo điểm danh của bé',
       'xuatbaocao-diemdanh-co': 'Xuất báo cáo điểm danh cô và nhân viên',
-      'xuatbaocao-baocao-hoctap': 'Xuất báo cáo tháng / 6 tháng',
+      'xuatbaocao-baocao-hoctap': 'Xuất báo cáo học tập',
       'xuatbaocao-kehoach-be': 'Xuất kế hoạch của bé',
       // Đợt góp ý 18/11 (Đ260)
       'consent-mac-dinh-giay-nhap-hoc': 'Ghi đồng ý mặc định theo giấy nhập học',

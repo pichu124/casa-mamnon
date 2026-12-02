@@ -30,6 +30,8 @@ App.views.baocaohoctap = {
   _tuNgay: null,
   _denNgay: null,
   _loai: 'thang',
+  _loaiList: [],
+  _mauId: '',         // mẫu đang chọn ở Sổ của nhóm (Đ270)
   _banId: null,
   _ban: null,
   _mau: [],
@@ -39,6 +41,7 @@ App.views.baocaohoctap = {
   _kieuCau: [],
   _luaChonGoiY: [],
   _goc: [],
+  _oVietCuoi: null,   // ô viết cô bấm vào gần nhất ở màn soạn — nơi nhận chữ mời
 
   // Không cái nào đỏ — cùng luật với Hành trình học tập và Kế hoạch của bé.
   MAU_MUC: {
@@ -77,6 +80,12 @@ App.views.baocaohoctap = {
     return t ? `${Number(t)}/${n}` : String(thang || '');
   },
 
+  // Ô chọn loại báo cáo — danh sách loại do máy chủ trả (Đ270: tháng, định kỳ,
+  // Cambridge, thể chất), không kể lại ở đây.
+  oLoai(chon) {
+    return this._loaiList.map(l => `<option value="${UI.esc(l.ma)}" ${l.ma === chon ? 'selected' : ''}>${UI.esc(l.ten)}</option>`).join('');
+  },
+
   tenMuc(ma) {
     const m = (this._mucList || []).find(x => x.ma === ma);
     return m ? m.ten : '';
@@ -102,7 +111,7 @@ App.views.baocaohoctap = {
     this._tuNgay = this._tuNgay || ky.tu;
     this._denNgay = this._denNgay || ky.den;
 
-    // Gia đình cũng cần bảng năm mức: thiếu nó thì ô mức của báo cáo 6 tháng
+    // Gia đình cũng cần bảng năm mức: thiếu nó thì ô mức của báo cáo định kỳ
     // chỉ còn màu, không còn chữ (lỗi R3-1, đợt 26/11).
     if (this.laGiaDinh()) {
       const m = await API.get('/api/baocaohoctap/mau');
@@ -123,6 +132,7 @@ App.views.baocaohoctap = {
     // ngưng dùng không quay về danh sách soạn.
     const d = await API.get(`/api/baocaohoctap/mau${this.laQuanTri() ? '?tatCa=1' : ''}`);
     this._mau = d.mau || [];
+    this._loaiList = d.loai || [];
     this._mucList = d.muc || [];
     this._kieuCau = d.kieuCau || [];
     this._luaChonGoiY = d.luaChonGoiY || [];
@@ -333,20 +343,27 @@ App.views.baocaohoctap = {
     const q = `?classId=${encodeURIComponent(this._classId)}&tuNgay=${encodeURIComponent(this._tuNgay)}`
       + `&denNgay=${encodeURIComponent(this._denNgay)}&loai=${encodeURIComponent(this._loai)}`;
     const d = await API.get(`/api/baocaohoctap/nhom${q}`);
+    const ds = d.danhSach || [];
 
+    // CHỌN LOẠI → MẪU → BÉ (phiếu thử 02/12). Bản trước tự chọn MỘT mẫu theo
+    // tuổi từng bé, nên một lứa tuổi có nhiều mẫu thì chỉ mẫu đầu hiện ra.
+    // Nay cô chọn mẫu; mọi bé của nhóm hiện với trạng thái theo đúng mẫu ấy.
+    //
     // `m.active !== false`: quản trị xin cả mẫu đang tắt để bật lại được, nên
     // chỗ CHỌN MẪU ĐỂ SOẠN phải tự lọc ra. Với cô thì danh sách vốn đã chỉ có
     // mẫu đang bật — so sánh này không đổi gì.
-    const mauHop = this._mau.filter(m => m.loai === this._loai && m.active !== false);
+    const mauHop = this.sapMau(this._mau.filter(m => m.loai === this._loai && m.active !== false), ds);
+    if (!mauHop.some(m => m.id === this._mauId)) this._mauId = (mauHop[0] || {}).id || '';
+    const mau = mauHop.find(m => m.id === this._mauId);
     than.innerHTML = `
       <div class="card">
         <div class="field"><label>Loại báo cáo</label>
-          <select id="bc-loai">
-            <option value="thang" ${this._loai === 'thang' ? 'selected' : ''}>Báo cáo tháng</option>
-            <option value="hocky" ${this._loai === 'hocky' ? 'selected' : ''}>Báo cáo 6 tháng</option>
-            <option value="cambridge" ${this._loai === 'cambridge' ? 'selected' : ''}>Báo cáo Cambridge</option>
-          </select>
+          <select id="bc-loai">${this.oLoai(this._loai)}</select>
         </div>
+        ${mauHop.length ? `<div class="field"><label>Mẫu báo cáo</label>
+          <select id="bc-mau">${mauHop.map(m => `<option value="${UI.esc(m.id)}" ${m.id === this._mauId ? 'selected' : ''}>${
+            UI.esc(m.ten)} (${UI.esc(String(m.tuThang))}–${UI.esc(String(m.denThang))} tháng)</option>`).join('')}</select>
+        </div>` : ''}
         ${cls.length > 1 ? `<div class="field"><label>Nhóm</label>
           <select id="bc-nhom">${cls.map(c => `<option value="${UI.esc(c.id)}" ${c.id === this._classId ? 'selected' : ''}>${UI.esc(c.name)}</option>`).join('')}</select>
         </div>` : ''}
@@ -356,15 +373,15 @@ App.views.baocaohoctap = {
         </div>
       </div>
 
-      ${!mauHop.length ? `<div class="card"><div class="muted small" style="line-height:1.7">
+      ${!mau ? `<div class="card"><div class="muted small" style="line-height:1.7">
         Chưa có mẫu nào cho loại báo cáo này. ${this.laQuanTri()
           ? 'Sang thẻ <b>Mẫu báo cáo</b> để tạo mẫu.'
           : 'Nhờ nhà trường tạo mẫu ở phần Quản trị giúp cô nhé.'}
-      </div></div>` : ''}
+      </div></div>` : ds.map(x => this.theBe(x, mau, mauHop)).join('')}`;
 
-      ${(d.danhSach || []).map(x => this.theBe(x, mauHop)).join('')}`;
-
-    document.getElementById('bc-loai').onchange = (e) => { this._loai = e.target.value; App.route(); };
+    document.getElementById('bc-loai').onchange = (e) => { this._loai = e.target.value; this._mauId = ''; App.route(); };
+    const oMau = document.getElementById('bc-mau');
+    if (oMau) oMau.onchange = (e) => { this._mauId = e.target.value; App.route(); };
     const sel = document.getElementById('bc-nhom');
     if (sel) sel.onchange = (e) => { this._classId = e.target.value; App.route(); };
     document.getElementById('bc-tu').onchange = (e) => { this._tuNgay = e.target.value; App.route(); };
@@ -378,35 +395,44 @@ App.views.baocaohoctap = {
     }
   },
 
-  // Mẫu hợp lứa tuổi của bé. Không tự chọn thay cô khi có nhiều mẫu cùng hợp —
-  // chỉ đưa lên trước.
-  mauChoBe(x, mauHop) {
-    const t = x.thangTuoi;
-    if (t == null) return mauHop;
-    const hop = mauHop.filter(m => t >= m.tuThang && t < m.denThang);
-    return hop.length ? hop : mauHop;
+  trongTuoi(x, m) { return x.thangTuoi != null && x.thangTuoi >= m.tuThang && x.thangTuoi < m.denThang; },
+
+  // Mẫu hợp tuổi nhiều bé của nhóm nhất đứng trước; còn lại giữ thứ tự máy chủ
+  // trả (loại, tuổi, tên). Không ẩn mẫu nào.
+  sapMau(mau, ds) {
+    const so = new Map(mau.map(m => [m.id, ds.filter(x => this.trongTuoi(x, m)).length]));
+    return [...mau].sort((a, b) => so.get(b.id) - so.get(a.id));
   },
 
-  theBe(x, mauHop) {
-    const hop = this.mauChoBe(x, mauHop);
+  // Một bé theo mẫu đang chọn. Bản viết theo bản cũ của mẫu (Đ266 lưu thành
+  // bản mới) vẫn là bản của mẫu này — máy chủ kèm `mauMoiNhat`.
+  //
+  // Bản của một mẫu nhà trường ĐÃ TẮT không thuộc mẫu nào trong ô chọn — vẫn
+  // phải mở được (trước 02/12 sổ tra theo loại nên luôn thấy), nên hiện thêm
+  // một nút mở kèm tên mẫu.
+  theBe(x, mau, mauHop) {
+    const cua = (c, m) => c.mauId === m.id || c.mauMoiNhat === m.id;
+    const b = (x.cacBan || []).find(c => cua(c, mau)) || null;
+    const lac = (x.cacBan || []).filter(c => !mauHop.some(m => cua(c, m)));
     const tuoi = x.thangTuoi == null ? '' : `${x.thangTuoi} tháng`;
+    // Bé ngoài khoảng tuổi của mẫu vẫn soạn được: một dòng nhỏ, màu trung tính.
+    const ngoaiTuoi = x.thangTuoi != null && !this.trongTuoi(x, mau);
     return `
-      <div class="card">
+      <div class="card" data-be="${UI.esc(x.studentId)}">
         <div class="row-between">
           <div>
             <div style="font-weight:600">${UI.esc(x.hoTen)}</div>
-            ${tuoi ? `<div class="muted small">${UI.esc(tuoi)}</div>` : ''}
+            ${tuoi ? `<div class="muted small">${UI.esc(tuoi)}${ngoaiTuoi ? ' · ngoài độ tuổi của mẫu' : ''}</div>` : ''}
           </div>
-          ${x.banId ? UI.badge(...this.nhanBuoc(x.buoc, x.ngayCongBo)) : ''}
+          ${b ? UI.badge(...this.nhanBuoc(b.buoc, b.ngayCongBo)) : UI.badge('Chưa soạn', 'gray')}
         </div>
-        ${x.buoc === 'tra-lai' && x.yKien ? `<div class="small mt-8" style="line-height:1.6;border-left:3px solid var(--line);padding-left:10px">Quản lý trả lại: ${UI.esc(x.yKien)}</div>` : ''}
-        ${x.banId
-          ? `<button class="btn outline block mt-8" data-mo="${UI.esc(x.banId)}">${UI.icon('edit', 16)} Mở báo cáo</button>`
-          : (hop.length
-            ? `<button class="btn outline block mt-8" data-tao="${UI.esc(x.studentId)}" data-mau="${UI.esc(hop[0].id)}">
-                 ${UI.icon('plus', 16)} Soạn ${UI.esc(hop[0].ten)}
-               </button>`
-            : '')}
+        ${b && b.buoc === 'tra-lai' && b.yKien ? `<div class="small mt-8" style="line-height:1.6;border-left:3px solid var(--line);padding-left:10px">Quản lý trả lại: ${UI.esc(b.yKien)}</div>` : ''}
+        ${b
+          ? `<button class="btn outline block mt-8" data-mo="${UI.esc(b.banId)}">${UI.icon('edit', 16)} Mở báo cáo</button>`
+          : `<button class="btn outline block mt-8" data-tao="${UI.esc(x.studentId)}" data-mau="${UI.esc(mau.id)}">
+               ${UI.icon('plus', 16)} Soạn
+             </button>`}
+        ${lac.map(c => `<button class="btn sm outline block mt-8" data-mo="${UI.esc(c.banId)}">Mở ${UI.esc(c.mauTen || 'báo cáo')} (mẫu đã tắt)</button>`).join('')}
       </div>`;
   },
 
@@ -495,19 +521,7 @@ App.views.baocaohoctap = {
           }).join('')}
         </div>`).join('')}
 
-      <div class="card">
-        <div class="card-title">Cô kể thêm</div>
-        <div class="field"><label>Báo cáo tổng hợp</label>
-          <textarea id="bc-tong" class="bc-o-viet" rows="5" placeholder="Vài dòng cô muốn nhắn gia đình">${UI.esc(b.tongHop)}</textarea></div>
-        <div class="field"><label>Ở lớp cô sẽ làm tiếp</label>
-          <textarea id="bc-lop" class="bc-o-viet" rows="2">${UI.esc(b.oLopLamGi)}</textarea></div>
-        <div class="field"><label>Ở nhà gia đình chơi cùng con</label>
-          <textarea id="bc-nha" class="bc-o-viet" rows="2">${UI.esc(b.oNhaChoiGi)}</textarea>
-          <div class="hint">Bản nào có ghi nhận điều cô <b>đã quan sát thấy</b> ở bé (mức W, S, M,
-          một ô lựa chọn đã chọn, hay dòng "Đã thấy con làm được") thì cần ít nhất một trong hai ô trên mới gửi được —
-          đây là màn hình duy nhất gia đình đọc được các mức đánh giá, và đọc xong họ cần biết
-          làm gì tiếp. Dòng "Tiếp tục cùng con" trong ô ở trên chưa tính là việc làm tiếp.</div></div>
-      </div>
+      ${this.theKeThemCu(b)}
 
       ${b.daGui ? '' : `<button class="btn block mt-14" id="bc-luu">${UI.icon('check', 18)} Lưu nháp</button>`}
       ${this.nutCuoiTrang(b)}`;
@@ -528,6 +542,8 @@ App.views.baocaohoctap = {
     for (const nut of than.querySelectorAll('[data-mo-khoa]')) {
       nut.onclick = () => this.moKhoa(nut.dataset.moKhoa);
     }
+    this._oVietCuoi = null;
+    for (const t of than.querySelectorAll('textarea')) t.addEventListener('focus', () => { this._oVietCuoi = t; });
 
     for (const seg of than.querySelectorAll('[data-muc-cua]')) {
       if (seg.dataset.chiDoc) continue;
@@ -552,6 +568,27 @@ App.views.baocaohoctap = {
     }
   },
 
+  // KHỐI "CÔ KỂ THÊM" ĐÃ BỎ khỏi màn soạn (chủ dự án 02/12: cô cần thì người
+  // soạn mẫu thêm một câu Trả lời dài vào mẫu). Bản soạn trước đó có chữ ở ô
+  // nào thì ô ấy còn hiện để cô đọc và sửa; ô trống không hiện. Cô xoá hết chữ
+  // một ô rồi lưu thì lần sau ô ấy không hiện nữa.
+  O_KE_THEM_CU: [
+    ['tongHop', 'bc-tong', 'Báo cáo tổng hợp', 5],
+    ['oLopLamGi', 'bc-lop', 'Ở lớp cô sẽ làm tiếp', 2],
+    ['oNhaChoiGi', 'bc-nha', 'Ở nhà gia đình chơi cùng con', 2],
+  ],
+  theKeThemCu(b) {
+    const co = this.O_KE_THEM_CU.filter(([k]) => b[k]);
+    if (!co.length) return '';
+    return `
+      <div class="card">
+        <div class="card-title">Cô kể thêm</div>
+        ${co.map(([k, id, nhan, dong]) => `<div class="field"><label>${UI.esc(nhan)}</label>
+          <textarea id="${id}" class="bc-o-viet" rows="${dong}" ${b.daGui ? 'disabled' : ''}>${UI.esc(b[k])}</textarea></div>`).join('')}
+        <div class="hint">Phần này chỉ còn ở báo cáo soạn trước đây. Xoá hết chữ ở ô nào rồi lưu thì ô ấy ẩn đi.</div>
+      </div>`;
+  },
+
   // Ô chữ của màn soạn theo loại câu hỏi (Đ266): Trả lời ngắn là một dòng;
   // Lựa chọn là hàng nút như ô mức, cùng một màu cho mọi lựa chọn, bấm lại
   // nút đang chọn thì bỏ chọn; Trả lời dài là ô chữ như cũ.
@@ -568,7 +605,7 @@ App.views.baocaohoctap = {
               style="white-space:normal;min-width:0">${UI.esc(l)}</button>`).join('')}
         </div>`;
     }
-    return `<textarea class="mt-8 bc-o-viet" rows="3" data-chu="${UI.esc(x.id)}" ${chiDoc ? 'disabled' : ''}
+    return `<textarea class="mt-8 bc-o-viet" rows="3" data-chu="${UI.esc(x.id)}" data-goc="${UI.esc(x.gocLinhVuc || '')}" ${chiDoc ? 'disabled' : ''}
                     placeholder="Cô kể lại điều đã thấy">${UI.esc(x.chu)}</textarea>`;
   },
 
@@ -664,12 +701,13 @@ App.views.baocaohoctap = {
   async luu(im) {
     const than = document.getElementById('bc-than');
     try {
-      await API.put(`/api/baocaohoctap/ban/${encodeURIComponent(this._banId)}`, {
-        o: this.thuThapO(than),
-        tongHop: document.getElementById('bc-tong').value,
-        oLopLamGi: document.getElementById('bc-lop').value,
-        oNhaChoiGi: document.getElementById('bc-nha').value,
-      });
+      const goi = { o: this.thuThapO(than) };
+      // Chỉ gửi ô "kể thêm" còn hiện; ô không hiện thì máy chủ giữ nguyên.
+      for (const [k, id] of this.O_KE_THEM_CU) {
+        const o = document.getElementById(id);
+        if (o) goi[k] = o.value;
+      }
+      await API.put(`/api/baocaohoctap/ban/${encodeURIComponent(this._banId)}`, goi);
       if (!im) { UI.toast('Đã lưu nháp', 'success'); App.route(); }
       return true;
     } catch (e) { UI.toast(e.message || 'Chưa lưu được', 'error'); return false; }
@@ -715,7 +753,7 @@ App.views.baocaohoctap = {
     UI.modal(`
       <div class="muted small" style="line-height:1.7;margin-bottom:10px">
         Đây là chữ cô đã ghi ở <b>Kế hoạch của bé</b> tháng ${UI.esc(this.thangSo(d.thang))}.
-        Bấm <b>Chép</b> để đưa vào ô tổng hợp rồi sửa lại cho gia đình đọc.
+        Bấm <b>Chép</b> để đưa vào ô viết của báo cáo rồi sửa lại cho gia đình đọc.
       </div>
       ${(d.goiY || []).map((g, i) => `
         <div class="card" style="margin-bottom:8px">
@@ -729,16 +767,30 @@ App.views.baocaohoctap = {
     for (const b of ov.querySelectorAll('[data-chep]')) {
       b.onclick = () => {
         const g = d.goiY[Number(b.dataset.chep)];
-        const o = document.getElementById('bc-tong');
+        const o = this.oNhanChuMoi(g.gocLinhVuc);
+        if (!o) return UI.toast('Mẫu này chưa có câu Trả lời dài để chép vào — nhờ người soạn mẫu thêm một câu', 'error');
         // Bài đã tích: chép cả tên bài lẫn nhận xét — nhận xét "Tháp hồng: …"
         // đứng một mình thì mất các bài cô chưa kịp ghi gì.
         const chu = g.loai === 'bai' ? [g.noiDung, g.nhanXet].filter(Boolean).join('\n') : (g.nhanXet || g.noiDung);
         const them = [g.tenGoc, chu].filter(Boolean).join(': ');
         o.value = (o.value ? `${o.value}\n` : '') + them;
         UI.closeModal();
-        UI.toast('Đã chép vào ô tổng hợp, cô sửa lại rồi lưu nhé', 'success');
+        UI.toast('Đã chép vào ô viết, cô sửa lại rồi lưu nhé', 'success');
       };
     }
+  },
+
+  // Ô nhận chữ mời (khối "Cô kể thêm" đã bỏ 02/12): ô Trả lời dài cùng góc kế
+  // hoạch, rồi ô cô vừa bấm vào, rồi ô tổng hợp của bản cũ, rồi ô Trả lời dài
+  // đầu tiên. Ô đang khoá (cô khác ghi, hay bản đã gửi) thì bỏ qua.
+  oNhanChuMoi(goc) {
+    const than = document.getElementById('bc-than');
+    const mo = [...than.querySelectorAll('textarea[data-chu], textarea#bc-tong')].filter(t => !t.disabled);
+    return (goc && mo.find(t => t.dataset.goc === goc))
+      || (mo.includes(this._oVietCuoi) ? this._oVietCuoi : null)
+      || mo.find(t => t.id === 'bc-tong')
+      || mo.find(t => t.dataset.chu)
+      || null;
   },
 
   // ==================== Mẫu báo cáo (quản trị) ====================
@@ -874,10 +926,10 @@ App.views.baocaohoctap = {
       <div class="card bm-the" data-i="${i}">
         <div class="field"><label>Câu hỏi</label>
           <input class="bm-tieu-de" maxlength="200" value="${UI.esc(c.tieuDe)}" placeholder="Ví dụ: Tự xúc cơm"></div>
-        <div class="grid-2">
-          <div class="field" style="margin:0;min-width:0"><label>Loại câu hỏi</label>
+        <div style="display:flex;flex-wrap:wrap;gap:13px">
+          <div class="field" style="margin:0;min-width:0;flex:1 1 180px"><label>Loại câu hỏi</label>
             <select class="bm-kieu">${this._kieuCau.map(k => `<option value="${UI.esc(k.ma)}" ${c.kieu === k.ma ? 'selected' : ''}>${UI.esc(k.ten)}</option>`).join('')}</select></div>
-          <div class="field" style="margin:0;min-width:0"><label>Phần</label>
+          <div class="field" style="margin:0;min-width:0;flex:3 1 240px"><label>Phần</label>
             <input class="bm-nhom" list="bm-ds-phan" maxlength="200" value="${UI.esc(c.nhom)}" placeholder="I. TỰ PHỤC VỤ"></div>
         </div>
         ${c.kieu === 'chon' ? `
@@ -931,11 +983,7 @@ App.views.baocaohoctap = {
         <div class="field mt-8"><label>Tên mẫu</label>
           <input id="bm-ten" value="${UI.esc(m.ten)}" placeholder="Báo cáo tháng 0–3"></div>
         <div class="field"><label>Loại</label>
-          <select id="bm-loai">
-            <option value="thang" ${m.loai === 'thang' ? 'selected' : ''}>Báo cáo tháng</option>
-            <option value="hocky" ${m.loai === 'hocky' ? 'selected' : ''}>Báo cáo 6 tháng</option>
-            <option value="cambridge" ${m.loai === 'cambridge' ? 'selected' : ''}>Báo cáo Cambridge</option>
-          </select></div>
+          <select id="bm-loai">${this.oLoai(m.loai)}</select></div>
         <div class="grid-2">
           <div class="field" style="margin:0;min-width:0"><label>Từ (tháng tuổi)</label>
             <input type="number" id="bm-tu" min="0" max="240" value="${UI.esc(String(m.tuThang))}"></div>
@@ -1079,11 +1127,7 @@ App.views.baocaohoctap = {
       ${mauId ? '' : `
         <div class="field mt-14"><label>Tên mẫu</label><input id="bm-xl-ten" placeholder="Báo cáo tháng 3–6"></div>
         <div class="field"><label>Loại</label>
-          <select id="bm-xl-loai">
-            <option value="thang">Báo cáo tháng</option>
-            <option value="hocky">Báo cáo 6 tháng</option>
-            <option value="cambridge">Báo cáo Cambridge</option>
-          </select></div>
+          <select id="bm-xl-loai">${this.oLoai('thang')}</select></div>
         <div class="grid-2">
           <div class="field" style="margin:0;min-width:0"><label>Từ (tháng tuổi)</label><input type="number" id="bm-xl-tu" min="0" max="240" value="0"></div>
           <div class="field" style="margin:0;min-width:0"><label>Đến (tháng tuổi)</label><input type="number" id="bm-xl-den" min="1" max="240" value="72"></div>

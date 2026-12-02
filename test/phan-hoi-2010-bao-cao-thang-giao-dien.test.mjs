@@ -7,8 +7,12 @@
 //      dòng. Trên điện thoại, từ góp ý 18/11 (Đ260a): rộng hết cột, cao tối
 //      thiểu ~5 dòng (bài canh riêng: phan-hoi-1811-viec-nho-giao-dien).
 //   2. O3 — bấm "Mời chữ từ Kế hoạch của bé" khi kế hoạch chỉ có bài đã tích:
-//      hộp mời hiện tên bài, bấm Chép thì chữ vào ô tổng hợp, CHƯA lưu gì.
+//      hộp mời hiện tên bài, bấm Chép thì chữ vào ô viết, CHƯA lưu gì.
 //   3. O5 — màn soạn không còn ô "Cô ký tên"; bản gia đình đọc không in tên cô.
+//
+// Đ270 (chủ dự án bỏ khối "Cô kể thêm" khỏi màn soạn 02/12): bản mới không còn
+// ô tổng hợp / ở lớp / ở nhà, nên chữ mời chép vào ô Trả lời dài của mẫu, và
+// phép đo "ô tổng hợp và ô việc làm tiếp cao ~8 dòng" bỏ đi.
 import { chromium } from 'playwright';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
@@ -53,17 +57,15 @@ async function moBan(page, banId) {
   await page.goto(`${sv.BASE}/#/baocaohoctap`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(800);
   await page.evaluate((id) => { App.views.baocaohoctap._banId = id; App.route(); }, banId);
-  await page.waitForSelector('#bc-tong', { timeout: 10000 });
+  await page.waitForSelector('#bc-luu', { timeout: 10000 });
 }
 const kichThuoc = (page) => page.evaluate(() => {
   const o = (el) => { const r = el.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
-  const cot = document.querySelector('#bc-tong').closest('.card');
+  const cot = document.querySelector('textarea[data-chu]').closest('.card');
   const pad = parseFloat(getComputedStyle(cot).paddingLeft) + parseFloat(getComputedStyle(cot).paddingRight);
   return {
     cot: Math.round(cot.getBoundingClientRect().width - pad),
     dong: o(document.querySelector('textarea[data-chu]')),
-    tong: o(document.getElementById('bc-tong')),
-    lop: o(document.getElementById('bc-lop')),
     dongChu: parseFloat(getComputedStyle(document.querySelector('textarea[data-chu]')).lineHeight),
   };
 });
@@ -99,8 +101,6 @@ try {
   const mt = await kichThuoc(mayTinh.page);
   check('máy tính: ô của từng dòng mẫu rộng hết cột', Math.abs(mt.dong.w - mt.cot) <= 2, mt);
   check('máy tính: ô của từng dòng mẫu cao tối thiểu ~8 dòng chữ', mt.dong.h >= 8 * mt.dongChu, mt);
-  check('máy tính: ô tổng hợp và ô việc làm tiếp cũng cao ~8 dòng',
-    mt.tong.h >= 8 * mt.dongChu && mt.lop.h >= 8 * mt.dongChu, mt);
 
   dienThoai = await moTrang({ width: 390, height: 844 }, true);
   await dangNhap(dienThoai.page, 'giaovien', '123456');
@@ -112,7 +112,7 @@ try {
   const dtCu = await dienThoai.page.evaluate(() => {
     for (const t of document.querySelectorAll('textarea.bc-o-viet')) t.classList.remove('bc-o-viet');
     const r = (el) => { const b = el.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height) }; };
-    return { dong: r(document.querySelector('textarea[data-chu]')), tong: r(document.getElementById('bc-tong')) };
+    return { dong: r(document.querySelector('textarea[data-chu]')) };
   });
   check('điện thoại: ô của từng dòng mẫu rộng hết cột, cao tối thiểu ~5 dòng, to hơn khi chưa có lớp',
     Math.abs(dt.dong.w - dt.cot) <= 2 && dt.dong.h >= 5 * dt.dongChu && dt.dong.h > dtCu.dong.h, { dt, dtCu });
@@ -129,11 +129,11 @@ try {
     check('hộp mời chữ hiện bài đã tích kèm nhãn: Tháp hồng (ôn tập)', /Tháp hồng \(ôn tập\)/.test(hop), hop);
     await page.locator('#modal-overlay [data-chep]').first().click();
     await page.waitForTimeout(400);
-    const o = await page.inputValue('#bc-tong');
-    check('bấm Chép: chữ vào ô tổng hợp để cô sửa', /Tháp hồng \(ôn tập\)/.test(o), o);
+    const o = await page.inputValue('textarea[data-chu]');
+    check('bấm Chép: chữ vào ô viết của mẫu để cô sửa', /Tháp hồng \(ôn tập\)/.test(o), o);
     check('và CHƯA gửi gì lên máy chủ (chữ mời là nháp)', guiDi.length === 0, guiDi);
     const ban = (await req('GET', `/api/baocaohoctap/ban/${banId}`, { cookie: GV })).data.ban;
-    check('bản báo cáo trên máy chủ vẫn trống ô tổng hợp', ban.tongHop === '', ban.tongHop);
+    check('bản báo cáo trên máy chủ vẫn trống ô ấy', ban.dong[0].chu === '' && ban.tongHop === '', ban.dong[0]);
   }
 
   // =========================================================================
@@ -142,11 +142,13 @@ try {
     const page = mayTinh.page;
     const man = await page.locator('#view').innerText();
     check('màn soạn không còn ô "Cô ký tên"', !/Cô ký tên/.test(man) && await page.locator('#bc-ky').count() === 0);
-    await page.fill('#bc-tong', 'Tháng này con vui vẻ.');
+    await page.fill('textarea[data-chu]', 'Tháng này con vui vẻ.');
     await page.click('#bc-luu');
     await page.waitForTimeout(800);
     const ban = (await req('GET', `/api/baocaohoctap/ban/${banId}`, { cookie: GV })).data.ban;
-    check('Lưu nháp từ màn mới giữ nguyên chữ ký cũ trong dữ liệu', ban.tongHop === 'Tháng này con vui vẻ.' && ban.coKy === 'Cô Lan Ký', ban);
+    check('Lưu nháp từ màn mới giữ nguyên chữ ký cũ trong dữ liệu', ban.dong[0].chu === 'Tháng này con vui vẻ.' && ban.coKy === 'Cô Lan Ký', ban);
+    // Bản cũ có chữ ở ô tổng hợp: khối "Cô kể thêm" gia đình đọc vẫn hiện chữ ấy.
+    await req('PUT', `/api/baocaohoctap/ban/${banId}`, { cookie: GV, body: { tongHop: 'Tháng này con vui vẻ.' } });
     const doc = await page.evaluate(async (id) => {
       const d = await API.get(`/api/baocaohoctap/ban/${encodeURIComponent(id)}`);
       return App.views.baocaohoctap.theTongHop(d.ban);

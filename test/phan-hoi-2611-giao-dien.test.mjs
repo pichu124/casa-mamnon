@@ -5,9 +5,9 @@
 //
 //   1. R3-1 — gia đình đọc báo cáo 6 tháng: ô mức có chữ ("Đã vững (S)",
 //      "Chưa quan sát thấy (N)"), mức N màu xám (QUY TẮC 2).
-//   2. R3-12 (QUY TẮC 5) — cô bấm "Gửi quản lý duyệt" ở báo cáo tháng có
-//      "Đã thấy con làm được" mà hai ô việc làm tiếp trống: bị chặn, có lời
-//      nhắc, bản vẫn là nháp.
+//   2. R3-12 — cô bấm "Gửi quản lý duyệt" ở báo cáo tháng có "Đã thấy con làm
+//      được", không có ô việc làm tiếp: trước 02/12 bị chặn; chủ dự án bỏ luật
+//      ấy ở báo cáo học tập 02/12 (Đ270) — nay sang chờ duyệt, không lời nhắc.
 //   3. R3-4 — gia đình chạm tin "Thực đơn tuần từ … đã có" của tuần sau: màn
 //      Thực đơn mở ở "Tuần sau", đúng ngày của tuần ấy; nhà hai con chỉ một tin.
 //   4. R3-5 — quản lý cơ sở nạp tệp Excel tuần sau chỉ sửa một ngày: ngày lấy
@@ -119,7 +119,10 @@ try {
   }
 
   // =========================================================================
-  console.log('\n[2] R3-12 — báo cáo tháng có nhận định mà chưa có việc làm tiếp: chặn gửi');
+  // Trước 02/12 bản này bị chặn gửi vì chưa có việc ở lớp / ở nhà (R3-12).
+  // Chủ dự án bỏ luật ấy ở báo cáo học tập 02/12 (Đ270), lý do: "hành động đó
+  // đã được cô ghi rõ ở trong ảnh hay nhận xét trong hành trình của bé rồi".
+  console.log('\n[2] R3-12 — báo cáo tháng có nhận định, không có việc làm tiếp: gửi duyệt được (chủ dự án bỏ luật chặn 02/12)');
   {
     const THANG = HOM.slice(0, 7);
     const dm = (await req('GET', '/api/kehoachbe/bai-hoc', { cookie: GV })).data.baiHoc;
@@ -152,18 +155,13 @@ try {
     check(`[5] hộp "Mời chữ" ghi "Kế hoạch của bé ${chuThang}", không ghi "${THANG}"`,
       hopMoi.includes(`Kế hoạch của bé ${chuThang}`) && !hopMoi.includes(THANG), hopMoi.slice(0, 300));
     await page.evaluate(() => UI.closeModal());
+    check('màn soạn không còn ô "Ở nhà gia đình chơi cùng con"', await page.locator('#bc-nha').count() === 0);
     await page.click('#bc-gui');
     await page.waitForTimeout(1200);
     const loi = await page.locator('#toast, .toast').allInnerTexts().catch(() => []);
-    check('lời nhắc hiện ra: cần ghi "ở lớp cô làm gì tiếp" hoặc "ở nhà…"',
-      loi.some(t => /ở lớp cô làm gì tiếp/.test(t)), loi);
-    const ban = (await req('GET', `/api/baocaohoctap/ban/${banId}`, { cookie: GV })).data.ban;
-    check('bản vẫn là nháp, chưa sang chờ duyệt', ban.trangThai === 'nhap', ban.buoc);
-    await page.fill('#bc-nha', 'Cho con xếp chồng các hộp sữa từ to đến nhỏ.');
-    await page.click('#bc-gui');
-    await page.waitForTimeout(1200);
+    check('không còn lời nhắc "ở lớp cô làm gì tiếp"', !loi.some(t => /ở lớp cô làm gì tiếp/.test(t)), loi);
     const sau = (await req('GET', `/api/baocaohoctap/ban/${banId}`, { cookie: GV })).data.ban;
-    check('ghi một dòng "Ở nhà gia đình chơi cùng con" rồi bấm gửi: sang chờ duyệt', sau.buoc === 'cho-duyet', sau.buoc);
+    check('bấm gửi: bản sang chờ duyệt', sau.buoc === 'cho-duyet', sau.buoc);
     await ctx.close();
   }
 

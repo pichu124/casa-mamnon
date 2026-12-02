@@ -84,7 +84,8 @@ try {
       (be(so2, 's1').cacBan || []).map(x => x.mauId).sort().join(',') === [A, B].sort().join(','), be(so2, 's1').cacBan);
     check('chọn mẫu B: bé Bảo An mở đúng bản mẫu B', banTheoMau(be(so2, 's1'), B)?.banId === b1.data.ban?.id, be(so2, 's1').cacBan);
     check('chọn mẫu A: bé Bảo An mở đúng bản mẫu A', banTheoMau(be(so2, 's1'), A)?.banId === a1.data.ban?.id);
-    check('mỗi bản kèm bước của nó (cô đang soạn)', (be(so2, 's1').cacBan || []).every(x => x.buoc === 'nhap'), be(so2, 's1').cacBan);
+    check('mỗi bản kèm bước và tên mẫu của nó', (be(so2, 's1').cacBan || []).every(x => x.buoc === 'nhap')
+      && banTheoMau(be(so2, 's1'), B)?.mauTen === '[TEST] Tháng B', be(so2, 's1').cacBan);
     check('chọn mẫu chưa ai soạn: bé Bảo An CHƯA có bản theo mẫu ấy (không mượn bản mẫu A/B)',
       banTheoMau(be(so2, 's1'), NHO) === null);
     check('chọn mẫu B: vẫn đủ mọi bé của nhóm, bé khác chưa có bản',

@@ -920,15 +920,19 @@ module.exports = (app, { db, modules }) => {
     if (dsBe.length) {
       const marks = dsBe.map(() => '?').join(',');
       const moiNhat = new Map();
+      const tenMau = new Map();
       for (const x of db.all('baocaohoctap_ban',
         `SELECT b.* FROM baocaohoctap_ban b
            JOIN baocaohoctap_mau m ON m.id = b.mauId
           WHERE b.studentId IN (${marks}) AND b.tuNgay = ? AND b.denNgay = ? AND m.loai = ?`,
         [...dsBe.map(b => b.id), tuNgay, denNgay, loai])) {
-        if (!moiNhat.has(x.mauId)) moiNhat.set(x.mauId, mauMoiNhat(x.mauId));
+        if (!moiNhat.has(x.mauId)) {
+          moiNhat.set(x.mauId, mauMoiNhat(x.mauId));
+          tenMau.set(x.mauId, (layMau(x.mauId) || {}).ten || '');
+        }
         ban.set(x.studentId, x);
         if (!cacBan.has(x.studentId)) cacBan.set(x.studentId, []);
-        cacBan.get(x.studentId).push({ ...x, mauMoiNhat: moiNhat.get(x.mauId) });
+        cacBan.get(x.studentId).push({ ...x, mauMoiNhat: moiNhat.get(x.mauId), mauTen: tenMau.get(x.mauId) });
       }
     }
     const trangThaiBan = (x) => {
@@ -953,8 +957,10 @@ module.exports = (app, { db, modules }) => {
         // mẫu cùng loại, và một bé có thể có nhiều bản cùng kỳ nếu khác mẫu: các
         // ô ở trên chỉ nói về MỘT bản. `cacBan` là mọi bản cùng loại trong kỳ,
         // kèm `mauMoiNhat` để bản viết theo bản cũ của mẫu (Đ266) vẫn khớp với
-        // mẫu cô đang chọn.
-        cacBan: (cacBan.get(b.id) || []).map(x => ({ mauId: x.mauId, mauMoiNhat: x.mauMoiNhat, ...trangThaiBan(x) })),
+        // mẫu cô đang chọn, và `mauTen` để bản của mẫu đã tắt vẫn mở được.
+        cacBan: (cacBan.get(b.id) || []).map(x => ({
+          mauId: x.mauId, mauMoiNhat: x.mauMoiNhat, mauTen: x.mauTen, ...trangThaiBan(x),
+        })),
       })),
     });
   });
