@@ -58,15 +58,22 @@ const lechThuHai = (s) => {
   return t === 0 ? 6 : t - 1;
 };
 const congNgay = (s, n) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-const THU_HAI = congNgay(HOM_NAY(), -lechThuHai(HOM_NAY()));
+// Đ268: gia đình chỉ xem MỘT tuần — tuần này, hay tuần sau từ chiều thứ Sáu khi
+// tuần sau đã công bố. Sau khi đăng nhập, bài lấy đúng tuần gia đình đang xem
+// rồi treo tệp vào tuần ấy, để kết quả không đổi theo thứ trong tuần.
+let THU_HAI = congNgay(HOM_NAY(), -lechThuHai(HOM_NAY()));
+let TUAN = 0;
 
-const xemTuan = async (cookie, q = '') => (await req('GET', `/api/menu${q}`, { cookie })).data;
+const xemTuan = async (cookie, q = '') => (await req('GET', `/api/menu${q || `?week=${TUAN}`}`, { cookie })).data;
 
 try {
   const QT = await vao('td_qt', mkQT);
   const CS2 = await vao('td_cs2', mkCS2);
   const GV = (await login('giaovien', '123456')).cookie;
   const PH = (await login('phuhuynh', '123456')).cookie;
+  const tuanGiaDinh = await xemTuan(PH);
+  THU_HAI = tuanGiaDinh.from;
+  TUAN = tuanGiaDinh.week;
 
   // =========================================================================
   console.log('\n[1] Văn phòng treo được tệp cho cả tuần');
@@ -195,7 +202,9 @@ try {
   {
     // Gõ thực đơn cho thứ Hai, rồi treo tệp, rồi kiểm cả hai còn nguyên.
     const luu = await req('PUT', `/api/menu/${THU_HAI}`, { cookie: QT, body: {
-      meals: [{ type: 'lunch', label: 'Bữa trưa', time: '10:45', items: ['Cá kho', 'Canh bí'] }] } });
+      meals: [{ type: 'lunch', label: 'Bữa trưa', time: '10:45', items: ['Cá kho', 'Canh bí'] }],
+      // Tuần gia đình đang xem đã công bố: sửa món phải kèm lý do (Đ268).
+      lyDo: 'Bài thử: bếp đổi món' } });
     check('văn phòng gõ được thực đơn thứ Hai', luu.status === 200, `${luu.status} ${JSON.stringify(luu.data).slice(0, 120)}`);
 
     const sau = await xemTuan(PH);

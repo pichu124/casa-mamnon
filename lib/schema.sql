@@ -684,7 +684,8 @@ CREATE INDEX IF NOT EXISTS idx_menu_lich_xoay_coso ON menu_lich_xoay(campusId, h
 
 -- Dấu "đã báo gia đình thực đơn tuần này" của việc hẹn giờ thứ Sáu. Đồng hồ
 -- chạy lại mỗi 15 phút và mỗi lần máy chủ khởi động; thiếu dấu này là mỗi lượt
--- một tiếng chuông.
+-- một tiếng chuông. Từ Đ268 không ghi thêm (dấu công bố ở `menu_cong_bo`); chỉ
+-- còn đọc một lần lúc chuyển đổi để tuần đã báo coi là đã công bố.
 CREATE TABLE IF NOT EXISTS menu_mau_bao (
   campusId TEXT NOT NULL DEFAULT '',
   thuHai   TEXT NOT NULL,
@@ -695,7 +696,8 @@ CREATE TABLE IF NOT EXISTS menu_mau_bao (
 -- Thực đơn tuần gia đình đã được báo trông thế nào (Đ264c). Văn phòng bấm "Lưu
 -- và gửi cho phụ huynh" lần hai mà món không đổi thì không gửi lại: so `vanTay`
 -- (băm các ngày gia đình xem được) với lần gửi gần nhất. Mọi đường báo (nút
--- gửi, nạp Excel, việc hẹn giờ thứ Sáu) đều ghi vào đây.
+-- gửi, nạp Excel, việc hẹn giờ thứ Sáu) đều ghi vào đây. Từ Đ268: ghi lúc công bố
+-- tuần (`lib/thuc-don-mau.js`, `congBoTuan`).
 CREATE TABLE IF NOT EXISTS menu_tuan_da_gui (
   campusId TEXT NOT NULL DEFAULT '',
   thuHai   TEXT NOT NULL,
@@ -703,6 +705,39 @@ CREATE TABLE IF NOT EXISTS menu_tuan_da_gui (
   guiLuc   TEXT,
   PRIMARY KEY (campusId, thuHai)
 );
+
+-- Công bố thực đơn tuần cho gia đình (Đ268, chủ dự án 02/12). Gia đình chỉ xem
+-- tuần đã công bố (`congBoLuc` có giá trị) của bếp mình; `campusId` '' = bản
+-- dùng chung. `henLuc` là giờ văn phòng hẹn (ISO), trống thì app tự công bố lúc
+-- 17:30 thứ Sáu trước tuần đó. `cach`: ngay | hen | tu-dong | chuyen-doi.
+-- `baoLuc`: lúc gia đình đã được báo; trống mà đã công bố = gửi tin hỏng, việc
+-- hẹn giờ gửi bù đúng một lần.
+CREATE TABLE IF NOT EXISTS menu_cong_bo (
+  campusId    TEXT NOT NULL DEFAULT '',
+  thuHai      TEXT NOT NULL,
+  henLuc      TEXT,
+  nguoiHen    TEXT,
+  congBoLuc   TEXT,
+  nguoiCongBo TEXT,
+  cach        TEXT,
+  baoLuc      TEXT,
+  PRIMARY KEY (campusId, thuHai)
+);
+
+-- Lịch sử sửa thực đơn SAU KHI đã công bố (Đ268): mỗi ngày đổi món một dòng,
+-- kèm lý do bắt buộc. `truoc` / `sau` là JSON bữa ăn của ngày đó (`truoc` trống
+-- = ngày ấy chưa có món). Chỉ thêm dòng, không sửa không xoá.
+CREATE TABLE IF NOT EXISTS menu_dieu_chinh (
+  id       TEXT PRIMARY KEY,
+  campusId TEXT NOT NULL DEFAULT '',
+  date     TEXT NOT NULL,
+  truoc    TEXT,
+  sau      TEXT,
+  lyDo     TEXT NOT NULL,
+  nguoiSua TEXT,
+  luc      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_menu_dieu_chinh_ngay ON menu_dieu_chinh(campusId, date);
 
 -- ===== Thời khóa biểu (một dòng mỗi lớp) =====
 CREATE TABLE IF NOT EXISTS timetable (

@@ -208,20 +208,24 @@ console.log('\n[6] Thực đơn — phân quyền và thân yêu cầu sai');
 
 console.log('\n[7] Thực đơn — quản trị soạn, phụ huynh thấy ngay');
 {
-  const thuTu = ngayTuan(0, 2); // Thứ Tư tuần này
+  // Đ268 (chủ dự án 02/12): gia đình chỉ xem MỘT tuần đã công bố — tuần này,
+  // hay tuần sau từ chiều thứ Sáu. Soạn vào Thứ Tư của đúng tuần ấy; tuần đã
+  // công bố thì sửa món phải kèm lý do điều chỉnh.
+  const tuanPH = (await req('GET', '/api/menu', { cookie: PH })).data.from;
+  const thuTu = new Date(Date.parse(`${tuanPH}T00:00:00Z`) + 2 * 86400000).toISOString().slice(0, 10);
   const r = await req('PUT', `/api/menu/${thuTu}`, {
     cookie: A,
     body: { meals: [
       { type: 'lunch', label: 'Bữa trưa', time: '10:45', items: ['Cơm gà kiểm thử', '   ', 'Canh chua'] },
       { type: 'snack', label: 'Bữa xế', time: '14:30', items: ['x'.repeat(150)] },
-    ] },
+    ], lyDo: 'Bài thử: đổi món' },
   });
   check('quản trị soạn được một ngày → 200', r.status === 200, r);
   check('món để trống bị loại, món thật giữ nguyên',
     bang(r.data.meals[0].items, ['Cơm gà kiểm thử', 'Canh chua']), r.data.meals[0]);
   check('tên món quá dài bị cắt còn 100 ký tự', r.data.meals[1].items[0].length === 100, r.data.meals[1]);
 
-  const ph = await req('GET', '/api/menu?week=0', { cookie: PH });
+  const ph = await req('GET', '/api/menu', { cookie: PH });
   const ngay = (ph.data.menus || []).find(m => m.date === thuTu);
   check('phụ huynh thấy ngay thực đơn vừa soạn', !!ngay && ngay.meals[0].items[0] === 'Cơm gà kiểm thử', ngay?.meals?.[0]);
 }
@@ -234,13 +238,20 @@ console.log('\n[8] Thực đơn — xem tuần trước và chép tuần');
     cookie: A, body: { meals: [{ type: 'lunch', label: 'Bữa trưa', time: '10:45', items: ['Món tuần trước'] }] },
   });
   check('soạn được ngày chưa từng có thực đơn → 200', r.status === 200, r);
+  // Đ268: gia đình chỉ xem một tuần — `?week=-1` bị bỏ qua; cô vẫn xem lại được.
   r = await req('GET', '/api/menu?week=-1', { cookie: PH });
-  check('phụ huynh xem lại được tuần trước (?week=-1)',
+  check('phụ huynh KHÔNG xem tuần trước (?week=-1 bị bỏ qua)',
+    r.status === 200 && r.data.from > thuHaiTruoc && !(r.data.menus || []).some(m => m.date === thuHaiTruoc), r.data?.from);
+  r = await req('GET', '/api/menu?week=-1', { cookie: T1 });
+  check('cô xem lại được tuần trước (?week=-1)',
     r.status === 200 && (r.data.menus || []).some(m => m.date === thuHaiTruoc), r.data?.menus?.length);
 
   // Đánh dấu Thứ Tư tuần này, xóa Thứ Tư tuần sau (thao tác thẳng vào CSDL tạm
   // vì app cố ý không có API xóa), rồi chép: chỉ ngày trống được đổ vào.
   const thuTuSau = ngayTuan(1, 2);
+  // Món Thứ Tư tuần này — nguồn của lượt chép. Đọc lại chứ không lấy từ [7]:
+  // từ chiều thứ Sáu [7] soạn vào tuần sau, tuần gia đình đang xem (Đ268).
+  const nguonThuTu = (await req('GET', '/api/menu?week=0', { cookie: A })).data.menus.find(m => m.date === ngayTuan(0, 2));
   const truocKhiChep = (await req('GET', '/api/menu?week=1', { cookie: A })).data.menus.find(m => m.date === ngayTuan(1, 0));
   const require2 = createRequire(import.meta.url);
   const Database = require2('better-sqlite3');
@@ -258,7 +269,7 @@ console.log('\n[8] Thực đơn — xem tuần trước và chép tuần');
   const sau = (await req('GET', '/api/menu?week=1', { cookie: A })).data.menus;
   const tuSau = sau.find(m => m.date === thuTuSau);
   check('ngày trống nhận đúng nội dung của tuần trước nó',
-    !!tuSau && tuSau.meals[0].items[0] === 'Cơm gà kiểm thử', tuSau?.meals?.[0]);
+    !!tuSau && !!nguonThuTu && tuSau.meals[0].items[0] === nguonThuTu.meals[0].items[0], tuSau?.meals?.[0]);
   check('ngày đã soạn sẵn không bị ghi đè',
     bang(sau.find(m => m.date === ngayTuan(1, 0)), truocKhiChep), sau.find(m => m.date === ngayTuan(1, 0)));
 }

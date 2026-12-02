@@ -14,7 +14,12 @@
 //   2. Quá khứ không bị viết lại: sửa mẫu xong, tuần đã ăn giữ đúng món đã ăn
 //      (Nhật ký và thực đơn tháng trước đọc từ đó).
 //   3. Gia đình được báo khi tuần sau lấy từ mẫu — không ai bấm Lưu nên đường
-//      báo cũ không chạy; việc hẹn giờ thứ Sáu thay chỗ nó, và chỉ báo một lần.
+//      báo cũ không chạy; việc hẹn giờ tự công bố lúc 17:30 thứ Sáu (Đ268) thay
+//      chỗ nó, và chỉ báo một lần.
+//
+// Phần API chạy trên ĐỒNG HỒ THỬ (thứ Tư 09/12/2026, Đ268): tuần gia đình xem
+// và giờ tự công bố phụ thuộc thứ trong tuần. Gia đình chỉ xem MỘT tuần đã công
+// bố, nên các phép xem tuần trước / tuần sau đọc qua màn của cô (cùng bếp cơ sở 1).
 import { thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, daDoiMatKhau, dungMayChu, taoBoDem, taoReq, taoLogin, khoaVaoCoSo, HOM_NAY, GOC } from './_chung.mjs';
 import path from 'path';
 import { createRequire } from 'module';
@@ -27,8 +32,8 @@ const require = createRequire(import.meta.url);
 const congNgay = (s, n) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const lech = (s) => (new Date(`${s}T00:00:00Z`).getUTCDay() + 6) % 7;
 const ddmm = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
-const HOM = HOM_NAY();
-const T2 = congNgay(HOM, -lech(HOM));          // Thứ Hai tuần này
+let HOM = HOM_NAY();
+let T2 = congNgay(HOM, -lech(HOM));            // Thứ Hai tuần này (phần API: theo đồng hồ thử)
 const tuan = (k) => congNgay(T2, 7 * k);       // Thứ Hai cách tuần này k tuần
 
 // Năm ngày của một mẫu, món ghi rõ mẫu nào thứ mấy để đọc ra là biết ngay.
@@ -117,20 +122,25 @@ try {
       !!mau.kiemLich('', { tuNgay: tuan(20), denNgay: tuan(19), thuTu: [M[0].id] }).loi);
   }
 
-  console.log('\n[4] Đặt lịch phủ ngày đã qua: ngày chưa có thực đơn vẫn trống');
+  // Chủ dự án đổi 02/12 (Đ268): ngày đã qua CHƯA TỪNG có món thì lấy món của
+  // mẫu (trước đó: để trống). Ngày đã có món giữ nguyên — xem test/thuc-don-cong-bo.
+  console.log('\n[4] Đặt lịch phủ ngày đã qua: ngày chưa từng có món lấy món của mẫu');
   let lichQuaKhu;
   {
     const P = mau.themMau('', { ngay: ngayMau('quá khứ') }).mau;
     lichQuaKhu = mau.themLich('', { tuNgay: tuan(-3), denNgay: congNgay(tuan(-1), 6), thuTu: [P.id] }).lich;
     const g = mau.giaiKhoang(null, tuan(-3), congNgay(tuan(-1), 6));
-    check('ba tuần đã qua chưa có thực đơn: đặt lịch xong vẫn không hiện món mẫu', g.size === 0, [...g.keys()]);
-    check('…và không ghi dòng thực đơn nào cho các ngày đó',
-      db.count('SELECT COUNT(*) FROM menus WHERE date BETWEEN ? AND ?', [tuan(-3), congNgay(tuan(-1), 6)]) === 0);
+    check('ba tuần đã qua chưa có thực đơn: thứ Hai – thứ Sáu lấy món của mẫu',
+      g.size === 15 && trua(g.get(tuan(-3))) === 'Trưa quá khứ T2' && trua(g.get(congNgay(tuan(-1), 4))) === 'Trưa quá khứ T6', [...g.keys()]);
+    check('…ghi thành dòng thật (15 ngày, không ghi thứ Bảy, Chủ nhật)',
+      db.count('SELECT COUNT(*) FROM menus WHERE date BETWEEN ? AND ?', [tuan(-3), congNgay(tuan(-1), 6)]) === 15);
   }
 
   console.log('\n[4b] chotQuaKhu: chép đúng các ngày tới mốc, không đè dòng thật');
   {
     // Giả như đoạn lịch trên đã đặt từ trước tuần (-3): các tuần đó ăn theo mẫu.
+    // Bỏ các dòng [4] vừa lấp để dựng lại đúng ca ấy.
+    db.run('DELETE FROM menus WHERE date BETWEEN ? AND ?', [tuan(-3), congNgay(tuan(-1), 6)]);
     db.update('menu_lich_xoay', lichQuaKhu.id, { capNhatLuc: `${congNgay(tuan(-3), -1)}T00:00:00.000Z` });
     check('lịch đặt từ trước: tuần (-3) lấy món mẫu', trua(mau.giaiKhoang(null, tuan(-3), tuan(-3)).get(tuan(-3))) === 'Trưa quá khứ T2');
     db.insert('menus', { id: 'menu_that_qua_khu', date: tuan(-2), meals: buaMau('đã ăn thật', 0) });
@@ -151,6 +161,10 @@ try {
 // =========================================================================
 // PHẦN API — máy chủ thật
 // =========================================================================
+const GIO_THU = '2026-12-09T10:00';   // thứ Tư
+process.env.CASA_GIO_THU = GIO_THU;   // dữ liệu mẫu và việc hẹn giờ gọi thẳng cũng theo đồng hồ này
+HOM = GIO_THU.slice(0, 10);
+T2 = congNgay(HOM, -lech(HOM));
 const DIR = thuMucTam('thuc-don-mau');
 sinhDuLieu(DIR);
 const mkCap1 = taoQuanTri(DIR, 'Ban Giám Hiệu', 'tdm_cap1');
@@ -168,15 +182,16 @@ const docCsdl = (fn) => { const c = new Database(path.join(DIR, 'school.db'), { 
 const ghiCsdl = (fn) => { const c = new Database(path.join(DIR, 'school.db')); try { return fn(c); } finally { c.close(); } };
 const demThongBao = () => docCsdl(c => c.prepare('SELECT COUNT(*) AS n FROM notifications').get().n);
 
-const { BASE, dung } = await dungMayChu({ port: Number(process.env.TEST_PORT || 5260), dir: DIR });
+const { BASE, dung } = await dungMayChu({ port: Number(process.env.TEST_PORT || 5260), dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
 const req = taoReq(BASE);
 const login = taoLogin(req);
 
-// Một lượt của việc hẹn giờ, gọi thẳng hàm (không chờ đồng hồ), ở tiến trình riêng.
-function baoTuanSau(homNay, gio = '09:00') {
+// Một lượt của việc hẹn giờ công bố (Đ268), gọi thẳng hàm (không chờ đồng hồ),
+// ở tiến trình riêng. Trả các cơ sở vừa được công bố.
+function baoTuanSau(homNay, gio = '17:31') {
   const ra = execFileSync('node', ['-e', `
     const mau = require('./lib/thuc-don-mau');
-    const kq = mau.baoTuanSau({ homNay: process.argv[1], gio: process.argv[2] });
+    const kq = mau.congBoTheoLich({ homNay: process.argv[1], gio: process.argv[2] }).map(x => x.campusId);
     setTimeout(() => { require('fs').writeSync(1, '@@' + JSON.stringify(kq)); process.exit(0); }, 300);
   `, homNay, gio], { cwd: GOC, encoding: 'utf8', env: { ...process.env, DATA_DIR: DIR, HEN_GIO_PHUT: '0' } });
   return JSON.parse(ra.split('@@').pop());
@@ -267,21 +282,28 @@ try {
     check('lưu mẫu và lịch KHÔNG gửi thông báo nào', demThongBao() === soTb0, { truoc: soTb0, sau: demThongBao() });
 
     const w = async (q) => (await xem(ph, q)).menus || [];
-    const truocKhiLui = await w('week=-1');
-    check('tuần trước chưa có thực đơn: đặt lịch phủ lên vẫn trống, không hiện món mẫu', truocKhiLui.length === 0, truocKhiLui.map(m => [m.date, trua(m)]));
+    const wCo = async (q) => (await xem(co, q)).menus || [];
+    // Chủ dự án đổi 02/12 (Đ268): ngày đã qua chưa từng có món lấy món của mẫu.
+    const truocKhiLui = await wCo('week=-1');
+    check('tuần trước chưa có thực đơn: đặt lịch phủ lên → mỗi ngày lấy món Thực đơn 1, ghi thành dòng thật',
+      truocKhiLui.length === 5 && truocKhiLui.every((m, i) => m.tuMau === null && trua(m) === `Trưa M1 T${i + 2}`), truocKhiLui.map(m => [m.date, trua(m)]));
     const nay = await w('week=0');
     const daQua = nay.filter(m => m.date <= HOM);
     const chuaToi = nay.filter(m => m.date > HOM);
     check('tuần này: ngày đã qua (tới hôm nay) giữ đúng món đã đăng trước khi đặt lịch',
       daQua.every(m => m.tuMau === null && JSON.stringify(m.meals) === JSON.stringify((tuan0Truoc.menus.find(x => x.date === m.date) || {}).meals)),
       daQua.map(m => [m.date, trua(m)]));
-    check('tuần này: ngày chưa tới lấy Thực đơn 2', chuaToi.every(m => m.tuMau && m.tuMau.so === 2), chuaToi.map(m => m.tuMau));
+    // Tuần này đã công bố cho gia đình (chuyển đổi lúc cập nhật, Đ268): mẫu đặt
+    // về sau không che món dùng chung gia đình đang xem.
+    check('tuần này đã công bố: ngày chưa tới giữ món đang có, mẫu không che',
+      chuaToi.length > 0 && chuaToi.every(m => m.tuMau === null && JSON.stringify(m.meals) === JSON.stringify((tuan0Truoc.menus.find(x => x.date === m.date) || {}).meals)),
+      chuaToi.map(m => [m.date, trua(m)]));
     // Từ đây giả như đoạn lịch đã đặt từ trước tuần trước, để có "tuần đã ăn theo mẫu".
     ghiCsdl(c => c.prepare('UPDATE menu_lich_xoay SET capNhatLuc = ? WHERE id = ?').run(`${congNgay(tuan(-1), -1)}T00:00:00.000Z`, lichCs1.id));
-    const truoc = await w('week=-1');
-    check('lịch đặt từ trước: tuần trước cả 5 ngày là Thực đơn 1', truoc.length === 5 && truoc.every(m => m.tuMau && m.tuMau.so === 1), truoc.map(m => m.tuMau));
-    const sau = await w('week=1');
-    check('tuần sau: Thực đơn 3, mẫu cơ sở thắng dòng dùng chung của dữ liệu mẫu',
+    const truoc = await wCo('week=-1');
+    check('lịch đặt từ trước: tuần trước cả 5 ngày là Thực đơn 1', truoc.length === 5 && truoc.every((m, i) => trua(m) === `Trưa M1 T${i + 2}`), truoc.map(trua));
+    const sau = await wCo('week=1');
+    check('cô xem tuần sau: Thực đơn 3, mẫu cơ sở thắng dòng dùng chung của dữ liệu mẫu',
       sau.length === 5 && sau.every(m => m.tuMau && m.tuMau.so === 3) && trua(sau[0]) === 'Trưa M3 T2', sau.map(m => trua(m)));
     const xa3 = await xem(cap1, `campusId=cs1&tuan=${congNgay(tuan(3), 2)}`);
     check('quản trị mở ?tuan= +3 tuần: quay vòng về Thực đơn 1',
@@ -306,34 +328,39 @@ try {
     const gui = tuanSau.map((m, i) => ({ date: m.date, meals: i === 0
       ? [{ type: 'lunch', label: 'Bữa trưa', time: '11:20', items: ['Hết táo — đổi sang lê'] }] : m.meals }));
     const soTb = demThongBao();
-    // Đ264c (chủ dự án đổi 01/12): lưu không tự báo nữa — người soạn bấm "Lưu và
-    // gửi cho phụ huynh" (`guiPhuHuynh: true`). Phép canh dưới giữ lời hứa "sửa
-    // riêng một tuần lấy từ mẫu vẫn báo được gia đình" theo đường mới.
-    const r = await req('PUT', '/api/menu/tuan', { cookie: cap1, body: { campusId: 'cs1', ngay: gui, guiPhuHuynh: true } });
+    // Đ268 (chủ dự án đổi 02/12): tuần chưa công bố thì "Lưu" im lặng; báo gia
+    // đình là lúc công bố ("Lưu và công bố ngay" hay app tự công bố thứ Sáu).
+    const r = await req('PUT', '/api/menu/tuan', { cookie: cap1, body: { campusId: 'cs1', ngay: gui } });
     check('lưu cả tuần: 1 ngày sửa riêng, 4 ngày giống mẫu không ghi', r.status === 200 && r.data.daLuu === 1 && r.data.giongMau === 4, r.data);
     const dong = docCsdl(c => c.prepare("SELECT COUNT(*) AS n FROM menu_campus WHERE campusId = 'cs1' AND date BETWEEN ? AND ?").get(tuan(1), congNgay(tuan(1), 4)).n);
     check('chỉ đúng 1 dòng riêng được ghi', dong === 1, dong);
-    check('sửa riêng một tuần rồi "Lưu và gửi": VẪN báo được gia đình', demThongBao() > soTb, { truoc: soTb, sau: demThongBao() });
+    check('tuần chưa công bố: "Lưu" không báo ai', demThongBao() === soTb, { truoc: soTb, sau: demThongBao() });
+    // Lời hứa cũ "tuần lấy từ mẫu vẫn báo được gia đình" theo đường mới, ở tuần +5.
+    const cb = await req('PUT', '/api/menu/tuan', { cookie: cap1, body: { campusId: 'cs1', ngay: [{ date: tuan(5), meals: [
+      { type: 'lunch', label: 'Bữa trưa', time: '11:20', items: ['Sửa riêng tuần +5'] }] }], congBo: { ngay: true } } });
+    const dong5 = docCsdl(c => c.prepare("SELECT COUNT(*) AS n FROM menu_campus WHERE campusId = 'cs1' AND date BETWEEN ? AND ?").get(tuan(5), congNgay(tuan(5), 4)).n);
+    check('sửa riêng một tuần lấy từ mẫu rồi "Lưu và công bố ngay": báo gia đình, món mẫu chốt thành dòng thật',
+      cb.status === 200 && cb.data.congBo && cb.data.congBo.ngay === true && demThongBao() > soTb && dong5 === 5, { kq: cb.data, dong5 });
 
     const m3 = await req('PUT', `/api/menu/mau/${M[2].id}`, { cookie: cap1, body: { ngay: ngayMau('M3 mới') } });
     check('sửa được Thực đơn 3', m3.status === 200, m3.data);
-    const sau = (await xem(ph, 'week=1')).menus;
+    const sau = (await xem(co, 'week=1')).menus;
     check('ngày đã sửa riêng giữ nguyên', trua(sau[0]) === 'Hết táo — đổi sang lê', trua(sau[0]));
     check('bốn ngày còn lại đổi theo mẫu vừa sửa', sau.slice(1).every((m, i) => trua(m) === `Trưa M3 mới T${i + 3}`), sau.map(trua));
 
     const trong = await req('PUT', '/api/menu/tuan', { cookie: cap1, body: { campusId: 'cs1', ngay: [{ date: congNgay(tuan(1), 4),
       meals: [{ type: 'lunch', label: 'Bữa trưa', time: '11:20', items: [] }] }] } });
-    const t6 = (await xem(ph, 'week=1')).menus.find(m => m.date === congNgay(tuan(1), 4));
+    const t6 = (await xem(co, 'week=1')).menus.find(m => m.date === congNgay(tuan(1), 4));
     check('để trống một ngày của mẫu rồi lưu = bỏ ngày đó khỏi mẫu (ghi dòng rỗng)',
       trong.data.daLuu === 1 && t6 && t6.tuMau === null && !trua(t6), { kq: trong.data, t6 });
   }
 
   console.log('\n[9] Sửa mẫu không viết lại quá khứ');
   {
-    const truoc = (await xem(ph, 'week=-1')).menus;
+    const truoc = (await xem(co, 'week=-1')).menus;
     const r = await req('PUT', `/api/menu/mau/${M[0].id}`, { cookie: cap1, body: { ngay: ngayMau('M1 mới') } });
     check('sửa được Thực đơn 1', r.status === 200);
-    const sau = (await xem(ph, 'week=-1')).menus;
+    const sau = (await xem(co, 'week=-1')).menus;
     check('tuần trước giữ đúng món cũ của Thực đơn 1', JSON.stringify(sau.map(m => m.meals)) === JSON.stringify(truoc.map(m => m.meals)), sau.map(trua));
     const dong = docCsdl(c => c.prepare("SELECT COUNT(*) AS n FROM menu_campus WHERE campusId = 'cs1' AND date BETWEEN ? AND ?").get(tuan(-1), congNgay(tuan(-1), 4)).n);
     check('…vì tuần trước đã được chép thành dòng thật của cơ sở 1', dong === 5, dong);
@@ -345,10 +372,14 @@ try {
   {
     const r = await req('POST', '/api/menu/lich-xoay', { cookie: cs2, body: { tuNgay: tuan(1), denNgay: congNgay(tuan(2), 4), thuTu: [mauCs2.id] } });
     check('cs2 đặt lịch riêng', r.status === 201 && r.data.lich.campusId === 'cs2', r.data);
-    const g2 = (await xem(ph2, 'week=1&campusId=cs2')).menus;
-    check('gia đình cơ sở 2 thấy mẫu của bếp cơ sở 2', g2.length === 5 && g2.every(m => m.tuMau && m.tuMau.id === mauCs2.id), g2.map(m => m.tuMau));
-    const g1 = (await xem(ph2, 'week=1&campusId=cs1')).menus;
-    check('cùng gia đình, bé ở cơ sở 1: thấy mẫu cơ sở 1, không lẫn cơ sở 2', g1.every(m => !m.tuMau || m.tuMau.id !== mauCs2.id) && trua(g1[1]) === 'Trưa M3 mới T3', g1.map(trua));
+    // Tuần sau chưa công bố — gia đình chưa xem được (Đ268): đọc qua màn quản lý
+    // cơ sở 2 và màn cô cơ sở 1.
+    const g2 = (await xem(cs2, 'week=1')).menus;
+    check('bếp cơ sở 2 thấy mẫu của bếp cơ sở 2', g2.length === 5 && g2.every(m => m.tuMau && m.tuMau.id === mauCs2.id), g2.map(m => m.tuMau));
+    const g1 = (await xem(co, 'week=1')).menus;
+    check('cô cơ sở 1: thấy mẫu cơ sở 1, không lẫn cơ sở 2', g1.every(m => !m.tuMau || m.tuMau.id !== mauCs2.id) && trua(g1[1]) === 'Trưa M3 mới T3', g1.map(trua));
+    const p2Tuan = await xem(ph2, 'week=1&campusId=cs2');
+    check('gia đình gửi week=1 thì bị bỏ qua (vẫn tuần này)', p2Tuan.from === T2, p2Tuan.from);
     const mc = await req('POST', '/api/menu/mau', { cookie: cap1, body: { ngay: ngayMau('chung C1') } });
     const lc = await req('POST', '/api/menu/lich-xoay', { cookie: cap1, body: { tuNgay: tuan(7), denNgay: congNgay(tuan(12), 4), thuTu: [mc.data.mau.id] } });
     check('Cấp 1 đặt lịch dùng chung', lc.status === 201 && lc.data.lich.campusId === null, lc.data);
@@ -409,9 +440,9 @@ try {
     check('huỷ được đoạn lịch', r.status === 200, r.data);
     const conDong = docCsdl(c => c.prepare('SELECT huy FROM menu_lich_xoay WHERE id = ?').get(lichCs1.id));
     check('dòng lịch còn nguyên, chỉ đặt cờ huỷ', conDong && conDong.huy === 1, conDong);
-    const truoc = (await xem(ph, 'week=-1')).menus;
+    const truoc = (await xem(co, 'week=-1')).menus;
     check('tuần trước vẫn hiện món đã ăn', truoc.length === 5 && trua(truoc[0]) === 'Trưa M1 T2', truoc.map(trua));
-    const sau = (await xem(ph, 'week=1')).menus;
+    const sau = (await xem(co, 'week=1')).menus;
     check('tuần sau: ngày sửa riêng còn, ngày lấy từ mẫu quay về bản dùng chung',
       trua(sau[0]) === 'Hết táo — đổi sang lê' && sau.slice(1, 4).every(m => m.tuMau === null && !/M3/.test(trua(m))), sau.map(trua));
     const lai = await req('POST', `/api/menu/lich-xoay/${lichCs1.id}/huy`, { cookie: cap1 });
@@ -445,22 +476,22 @@ try {
     ghiCsdl(c => c.prepare("INSERT OR REPLACE INTO module_settings (moduleKey, enabled, updatedAt) VALUES ('thucdon', 1, ?)").run(new Date().toISOString()));
   }
 
-  console.log('\n[14] Thứ Sáu báo gia đình "Thực đơn tuần sau đã có" — đúng một lần');
+  console.log('\n[14] 17:30 thứ Sáu app tự công bố, báo gia đình "Thực đơn tuần sau đã có" — đúng một lần (Đ268)');
   {
     // Thứ Sáu của tuần +1 → báo cho tuần +2 (cơ sở 1: Thực đơn 1 theo lịch mới; cơ sở 2: mẫu cs2).
     const thuSau = congNgay(tuan(1), 4);
     const tieuDe = `Thực đơn tuần từ ${ddmm(tuan(2))} đã có`;
     const demTieuDe = () => docCsdl(c => c.prepare('SELECT audience FROM notifications WHERE title = ? ORDER BY audience').all(tieuDe).map(r => r.audience));
     check('thứ Năm: chưa gửi', baoTuanSau(congNgay(tuan(1), 3)).length === 0 && demTieuDe().length === 0);
-    check('thứ Sáu trước 8 giờ sáng: chưa gửi', baoTuanSau(thuSau, '06:30').length === 0 && demTieuDe().length === 0);
+    check('thứ Sáu trước 17:30: chưa gửi', baoTuanSau(thuSau, '17:29').length === 0 && demTieuDe().length === 0);
     const kq = baoTuanSau(thuSau);
-    check('thứ Sáu: báo cho cơ sở 1 và cơ sở 2 (cùng có tuần sau lấy từ mẫu)', kq.includes('cs1') && kq.includes('cs2'), kq);
+    check('thứ Sáu 17:31: công bố cho cơ sở 1 và cơ sở 2 (cùng có tuần sau lấy từ mẫu)', kq.includes('cs1') && kq.includes('cs2'), kq);
     const nhan = demTieuDe();
     check('mọi nhóm của cơ sở 1 và nhóm cơ sở 2 nhận tin', ['c1', 'c2', 'c3', 'c4'].every(c => nhan.includes(c)), nhan);
-    const hash = docCsdl(c => c.prepare('SELECT COUNT(*) AS n FROM menu_mau_bao WHERE thuHai = ?').get(tuan(2)).n);
-    check('ghi dấu đã báo theo (cơ sở, tuần)', hash >= 2, hash);
+    const hash = docCsdl(c => c.prepare('SELECT COUNT(*) AS n FROM menu_cong_bo WHERE thuHai = ? AND congBoLuc IS NOT NULL').get(tuan(2)).n);
+    check('ghi dấu công bố theo (cơ sở, tuần)', hash >= 2, hash);
     check('đồng hồ gọi lại (cùng hôm, hôm sau): KHÔNG gửi lần hai',
-      baoTuanSau(thuSau, '15:00').length === 0 && baoTuanSau(congNgay(thuSau, 1)).length === 0 && demTieuDe().length === nhan.length, demTieuDe());
+      baoTuanSau(thuSau, '18:00').length === 0 && baoTuanSau(congNgay(thuSau, 1)).length === 0 && demTieuDe().length === nhan.length, demTieuDe());
     const tuanKhong = congNgay(tuan(20), 4);
     check('tuần sau không lấy từ mẫu: không gửi', baoTuanSau(tuanKhong).length === 0);
     const viec = execFileSync('node', ['-e', `
