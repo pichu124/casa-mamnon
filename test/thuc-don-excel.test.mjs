@@ -35,12 +35,16 @@ import {
 const xlsx = createRequire(import.meta.url)(path.join(GOC, 'lib', 'xlsx.js'));
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('thuc-don-excel');
+// ĐỒNG HỒ THỬ (Đ268): "tuần sau" chưa công bố chỉ khi hôm nay chưa tới chiều thứ
+// Sáu — chạy cố định vào một thứ Tư để bài không đổi kết quả theo ngày chạy.
+const GIO_THU = '2026-10-14T10:00';   // thứ Tư; các tuần bài dùng không vắt qua năm mới
+process.env.CASA_GIO_THU = GIO_THU;
 sinhDuLieu(DIR);
 const mkQT = taoQuanTri(DIR, 'Hiệu Trưởng', 'hieutruong');
 const mkCS = taoQuanTri(DIR, 'Quản lý CS1', 'quanly1');
 khoaVaoCoSo(DIR, 'quanly1', 'cs1');
 
-const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 4794), dir: DIR });
+const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 4794), dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
 const req = taoReq(sv.BASE);
 const login = taoLogin(req);
 async function vao(u, m) {
@@ -337,17 +341,18 @@ console.log('\n[8] Nạp bảng của trường (LibreOffice lưu, ô bữa gộ
     { type: 'lunch', label: 'Bữa trưa', time: '10:45', items: ['Cơm trắng', 'Gà kho gừng'] },
     { type: 'snack', label: 'Bữa xế', time: '14:30', items: ['Bánh flan'] },
   ] }] } });
-  const truocNap = (((await req('GET', '/api/menu?week=1', { cookie: PH })).data?.menus || []).find(m => m.date === TUAN_SAU) || {}).meals || [];
+  // Gia đình chỉ xem tuần đã công bố (Đ268) — tuần sau chưa công bố, đọc qua màn của cô (cùng bếp cơ sở 1).
+  const truocNap = (((await req('GET', '/api/menu?week=1', { cookie: GV })).data?.menus || []).find(m => m.date === TUAN_SAU) || {}).meals || [];
   check('(đối chứng) Thứ Hai có "Bữa xế" 14:30 bếp đặt riêng, chưa có bữa phụ sáng',
     rieng.status === 200 && truocNap.some(b => b.type === 'snack' && b.label === 'Bữa xế' && b.time === '14:30')
     && !truocNap.some(b => b.type === 'snack_sang'), { s: rieng.status, truocNap });
 
   const luu = await req('POST', '/api/menu/nap-excel', { cookie: QT, body: { tep: dataUrl(TEP_TRUONG), tuan: TUAN_SAU, luu: true } });
   check('lưu: 200, ghi đủ 5 ngày', luu.status === 200 && luu.data?.daGhi === 5, luu.data);
-  const tuan = (await req('GET', '/api/menu?week=1', { cookie: PH })).data;
+  const tuan = (await req('GET', '/api/menu?week=1', { cookie: GV })).data;
   const ngayPH = (d) => (tuan?.menus || []).find(m => m.date === d) || {};
   const buaPH = (d, type) => (ngayPH(d).meals || []).find(b => b.type === type) || {};
-  check('gia đình mở Thực đơn tuần sau: Thứ Hai có đúng 3 món bữa sáng',
+  check('cô mở Thực đơn tuần sau: Thứ Hai có đúng 3 món bữa sáng',
     JSON.stringify(buaPH(TUAN_SAU, 'breakfast').items) === JSON.stringify(['Bún cá rau cải xanh', 'Bánh pancake bơ đậu phộng', 'Sữa đậu gà, óc chó']), buaPH(TUAN_SAU, 'breakfast'));
   check('Thứ Sáu: bữa trưa bỏ ô trống, bữa chiều đủ hai món',
     buaPH(congN(TUAN_SAU, 4), 'lunch').items?.length === 5 && JSON.stringify(buaPH(congN(TUAN_SAU, 4), 'snack').items) === JSON.stringify(['Bún gạo xào', 'Nước ép táo']),

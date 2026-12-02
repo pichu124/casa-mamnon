@@ -80,7 +80,8 @@ try {
       JSON.stringify((r.data.danhSach || [])[0]?.buaAn || []).slice(0, 200));
 
     // Văn phòng soạn thực đơn NĂM BỮA cho bếp cơ sở 1 (c4 thuộc cs1).
-    const td = await req('PUT', `/api/menu/${HOM_NAY}`, { cookie: C1, body: { campusId: 'cs1', meals: NAM_BUA } });
+    // Hôm nay thuộc tuần đã công bố cho gia đình: sửa món phải kèm lý do (Đ268).
+    const td = await req('PUT', `/api/menu/${HOM_NAY}`, { cookie: C1, body: { campusId: 'cs1', meals: NAM_BUA, lyDo: 'Bài thử: bếp soạn năm bữa' } });
     check('đối chứng — soạn được thực đơn năm bữa cho bếp cs1', td.status === 200, `${td.status} ${JSON.stringify(td.data).slice(0, 120)}`);
 
     const r2 = await req('GET', `/api/nhatky?classId=c4&ngay=${HOM_NAY}`, { cookie: GV_NT });

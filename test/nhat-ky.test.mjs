@@ -804,8 +804,10 @@ console.log('\n[14] THỰC ĐƠN TRONG NHẬT KÝ PHẢI LÀ BẾP CỦA CHÍNH 
   const monTrua = (r, loc) => (loc ? loc(r) : r)?.thucDon?.anTrua?.mon?.[0];
 
   // Bản DÙNG CHUNG trước — đây là thứ nhật ký vẫn đọc trước đợt này.
+  // Hôm nay thuộc tuần đã công bố cho gia đình: sửa món phải kèm lý do (Đ268).
+  const LY_DO = { lyDo: 'Bài thử: bếp đổi món' };
   const chung = await req('PUT', '/api/menu/tuan', {
-    cookie: C1, body: { ngay: [{ date: NGAY, meals: bua('Cơm chung cả trường') }] },
+    cookie: C1, body: { ngay: [{ date: NGAY, meals: bua('Cơm chung cả trường') }], ...LY_DO },
   });
   check('soạn được thực đơn dùng chung', chung.status === 200, chung.data);
 
@@ -816,7 +818,7 @@ console.log('\n[14] THỰC ĐƠN TRONG NHẬT KÝ PHẢI LÀ BẾP CỦA CHÍNH 
   // Nay cơ sở 1 soạn riêng bếp mình.
   const rieng = await req('PUT', '/api/menu/tuan', {
     cookie: C1,
-    body: { campusId: 'cs1', ngay: [{ date: NGAY, meals: bua('Cháo cá bếp cơ sở 1') }] },
+    body: { campusId: 'cs1', ngay: [{ date: NGAY, meals: bua('Cháo cá bếp cơ sở 1') }], ...LY_DO },
   });
   check('soạn được thực đơn riêng cho cơ sở 1', rieng.status === 200, rieng.data);
 
@@ -841,7 +843,7 @@ console.log('\n[14] THỰC ĐƠN TRONG NHẬT KÝ PHẢI LÀ BẾP CỦA CHÍNH 
   // Cơ sở 2 soạn bếp mình rồi thì mỗi bên một món, không bên nào đè bên nào.
   await req('PUT', '/api/menu/tuan', {
     cookie: C1,
-    body: { campusId: 'cs2', ngay: [{ date: NGAY, meals: bua('Bún riêu bếp cơ sở 2') }] },
+    body: { campusId: 'cs2', ngay: [{ date: NGAY, meals: bua('Bún riêu bếp cơ sở 2') }], ...LY_DO },
   });
   const cs2b = await req('GET', '/api/nhatky?classId=c3&ngay=' + NGAY, { cookie: C1 });
   check('cơ sở 2 soạn riêng rồi thì thấy đúng món của mình',

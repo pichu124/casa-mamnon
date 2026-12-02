@@ -60,33 +60,33 @@ Object.assign(App.views.admin, {
         <div class="muted small mt-8">Sửa trực tiếp bên dưới không khép đề xuất này.</div>
       </div>` : '';
 
+    // BỘ MỨC (Đ271, chủ dự án 02/12): ban giám hiệu thêm / ẩn mức, sửa ký tự,
+    // chữ, diễn giải, đổi thứ tự. Màn nhắc trước những lỗi dễ thấy; người gác
+    // chữ cấm và "luôn còn Chưa quan sát thấy" đứng ở máy chủ.
+    this._boMuc = (d.boMuc || []).map(m => ({ ...m }));
     const theBoChu = `
-      <div class="card">
-        <div class="card-title">🗂️ Chữ đánh giá dùng trong Kế hoạch của bé và Hành trình</div>
+      <div class="card" id="ad-ndg-bo-muc">
+        <div class="card-title">🗂️ Bộ mức đánh giá — Kế hoạch của bé, Hành trình, Báo cáo học tập</div>
         <div class="muted small" style="line-height:1.7">
-          Đây là các chữ cô chọn khi nhìn lại cuối tháng. Trường sửa được cho hợp
-          với cách nói của mình — ví dụ <b>Hoàn thành</b>, <b>Đang thực hiện</b>,
-          <b>Chưa học tới</b>.
+          Mỗi mức có <b>ký tự</b> ngắn (ví dụ HT), <b>chữ</b> (ví dụ Hoàn thành) và một câu
+          <b>diễn giải</b> — cô đọc khi chọn, gia đình đọc trong báo cáo.
           <div class="mt-8">
-            Đổi chữ ở đây <b>không làm đổi</b> bản báo cáo đã gửi gia đình tháng trước:
-            máy lưu lại lựa chọn của cô chứ không lưu chữ, nên chỉ chữ hiện ra từ nay
-            là đổi. Bộ chữ này <b>dùng chung cho cả ba cơ sở</b>.
+            Bộ mức <b>dùng chung cho cả ba cơ sở</b>. Mức đã có bé được chấm <b>không bị xoá</b>:
+            bấm Ẩn thì mức chỉ không còn trong ô chọn mới, bản báo cáo cũ vẫn giữ đúng chữ.
+            Đổi chữ ở đây không làm đổi bản đã gửi gia đình: máy lưu lựa chọn của cô, không lưu chữ.
           </div>
           <div class="mt-8">
-            Phần mềm của trường mình không xếp các bé trên dưới nhau, nên những chữ
-            mang nghĩa phân bậc hay mang con số sẽ không lưu được.
+            Phần mềm của trường mình không xếp các bé trên dưới nhau: chữ mang nghĩa phân bậc,
+            chê bé, con số hay phần trăm sẽ không lưu được. Mức "Chưa quan sát thấy" luôn phải còn.
           </div>
         </div>
-        ${ds.map(n => `
-          <div class="field mt-8">
-            <label>${UI.esc(n.macDinh)}${n.daSua ? ' <span class="muted">(đã sửa)</span>' : ''}</label>
-            ${d.suaDuoc
-    ? `<input id="ad-ndg-${UI.esc(n.ma)}" value="${UI.esc(n.nhan)}" maxlength="${toiDa}">`
-    : `<div>${UI.esc(n.nhan)}</div>`}
-          </div>`).join('')}
-        ${d.suaDuoc
-    ? '<button class="btn sm outline mt-8" id="ad-ndg-luu">Lưu bộ chữ</button>'
-    : '<div class="muted small mt-8">Sửa mục này cần tài khoản quản trị toàn hệ thống, vì bộ chữ dùng chung cả ba cơ sở.</div>'}
+        <div id="ad-ndg-ds"></div>
+        ${d.suaDuoc ? `
+          <div class="flex mt-8" style="gap:8px;flex-wrap:wrap">
+            <button class="btn sm outline" id="ad-ndg-them">+ Thêm mức</button>
+            <button class="btn sm primary" id="ad-ndg-luu">Lưu bộ mức</button>
+          </div>`
+    : '<div class="muted small mt-8">Sửa mục này cần tài khoản quản trị toàn hệ thống, vì bộ mức dùng chung cả ba cơ sở.</div>'}
       </div>`;
 
     let theDeXuat = '';
@@ -150,12 +150,26 @@ Object.assign(App.views.admin, {
         UI.toast(e.message || 'Chưa làm được', 'error');
       }
     };
+    const gh = d.gioiHan || {};
+    this.veBoMuc(q('#ad-ndg-ds'), d.suaDuoc, gh);
+    if (q('#ad-ndg-them')) {
+      q('#ad-ndg-them').onclick = () => {
+        this.docBoMuc(q('#ad-ndg-ds'));
+        this._boMuc.push({ ma: '', kyTu: '', nhan: '', dienGiai: '', an: false });
+        this.veBoMuc(q('#ad-ndg-ds'), true, gh);
+        const moi = o.querySelectorAll('.ad-ndg-kytu');
+        if (moi.length) moi[moi.length - 1].focus();
+      };
+    }
     if (q('#ad-ndg-luu')) {
-      q('#ad-ndg-luu').onclick = () => lam(() => {
-        const nhan = {};
-        for (const n of ds) { const i = q(`#ad-ndg-${n.ma}`); if (i) nhan[n.ma] = i.value.trim(); }
-        return API.put('/api/admin/nhan-danh-gia', { nhan });
-      }, 'Đã lưu bộ chữ đánh giá');
+      q('#ad-ndg-luu').onclick = () => {
+        this.docBoMuc(q('#ad-ndg-ds'));
+        const loi = this.loiBoMuc(this._boMuc, gh.soMucHien || { itNhat: 2, nhieuNhat: 8 });
+        if (loi) return UI.toast(loi, 'error');
+        return lam(() => API.put('/api/admin/nhan-danh-gia/bo-muc', {
+          boMuc: this._boMuc.map(m => ({ ma: m.ma || '', kyTu: m.kyTu, nhan: m.nhan, dienGiai: m.dienGiai, an: !!m.an })),
+        }), 'Đã lưu bộ mức đánh giá');
+      };
     }
     if (q('#ad-ndg-dx-gui')) {
       q('#ad-ndg-dx-gui').onclick = () => lam(() => {
@@ -173,5 +187,93 @@ Object.assign(App.views.admin, {
       { quyetDinh, yKien: q('#ad-ndg-dx-ykien').value.trim() }), loiBao);
     if (q('#ad-ndg-dx-dongy')) q('#ad-ndg-dx-dongy').onclick = () => duyet('da-duyet', 'Đã áp dụng đề xuất vào bộ chữ');
     if (q('#ad-ndg-dx-tuchoi')) q('#ad-ndg-dx-tuchoi').onclick = () => duyet('tu-choi', 'Đã báo quản lý cơ sở: chưa đồng ý');
+  },
+
+  // Danh sách mức của thẻ bộ mức (Đ271). `sua` = ban giám hiệu (ô nhập, nút
+  // ↑ ↓ Ẩn); không thì chỉ đọc. Ô chữ giữ id `ad-ndg-<mã>` như thẻ bộ chữ cũ.
+  veBoMuc(vung, sua, gh) {
+    if (!vung) return;
+    const ds = this._boMuc || [];
+    if (!sua) {
+      vung.innerHTML = ds.map(m => `
+        <div class="list-row"><div class="row-main">
+          <div class="row-title">${UI.esc(m.kyTu)} · ${UI.esc(m.nhan)}${m.an ? ' <span class="muted">(đã ẩn)</span>' : ''}</div>
+          ${m.dienGiai ? `<div class="row-sub">${UI.esc(m.dienGiai)}</div>` : ''}
+        </div></div>`).join('');
+      return;
+    }
+    vung.innerHTML = ds.map((m, i) => `
+      <div class="ad-ndg-muc" data-i="${i}" style="border-top:1px solid var(--line);padding:10px 0;margin-top:8px">
+        <div class="field" style="margin:0;display:flex;gap:8px">
+          <input class="ad-ndg-kytu" value="${UI.esc(m.kyTu)}" maxlength="${UI.esc(String(gh.kyTu || 4))}"
+            aria-label="Ký tự" placeholder="Ký tự" style="width:76px;flex:none">
+          <input class="ad-ndg-nhan" ${m.ma ? `id="ad-ndg-${UI.esc(m.ma)}"` : ''} value="${UI.esc(m.nhan)}"
+            maxlength="${UI.esc(String(gh.nhan || 40))}" aria-label="Chữ" placeholder="Chữ, ví dụ Hoàn thành"
+            style="flex:1;min-width:0;width:auto">
+        </div>
+        <div class="field" style="margin:8px 0 0">
+          <textarea class="ad-ndg-dg" rows="2" maxlength="${UI.esc(String(gh.dienGiai || 200))}" style="min-height:56px"
+            aria-label="Diễn giải" placeholder="Diễn giải — một câu cô và gia đình đọc">${UI.esc(m.dienGiai)}</textarea>
+        </div>
+        <div class="flex mt-8" style="gap:6px;flex-wrap:wrap;align-items:center">
+          <button class="btn sm outline" data-len="${i}" aria-label="Đưa lên" ${i === 0 ? 'disabled' : ''}>↑</button>
+          <button class="btn sm outline" data-xuong="${i}" aria-label="Đưa xuống" ${i === ds.length - 1 ? 'disabled' : ''}>↓</button>
+          ${m.ma === 'chua-quan-sat-thay'
+    ? '<span class="muted small">Luôn giữ — không ẩn được</span>'
+    : `<button class="btn sm outline" data-an="${i}">${m.an ? 'Hiện lại' : 'Ẩn'}</button>`}
+          ${m.an ? UI.badge('Đã ẩn', 'gray') : ''}${m.ma ? '' : UI.badge('Mức mới', 'blue')}
+        </div>
+      </div>`).join('');
+    const ve = () => this.veBoMuc(vung, true, gh);
+    const doiCho = (i, j) => {
+      this.docBoMuc(vung);
+      const a = this._boMuc;
+      if (j < 0 || j >= a.length) return;
+      [a[i], a[j]] = [a[j], a[i]];
+      ve();
+    };
+    for (const b of vung.querySelectorAll('[data-len]')) b.onclick = () => doiCho(Number(b.dataset.len), Number(b.dataset.len) - 1);
+    for (const b of vung.querySelectorAll('[data-xuong]')) b.onclick = () => doiCho(Number(b.dataset.xuong), Number(b.dataset.xuong) + 1);
+    for (const b of vung.querySelectorAll('[data-an]')) {
+      b.onclick = () => {
+        this.docBoMuc(vung);
+        const m = this._boMuc[Number(b.dataset.an)];
+        if (m) m.an = !m.an;
+        ve();
+      };
+    }
+  },
+
+  // Đọc ô nhập trên màn vào `_boMuc` trước khi vẽ lại hoặc lưu.
+  docBoMuc(vung) {
+    if (!vung) return;
+    for (const dong of vung.querySelectorAll('.ad-ndg-muc')) {
+      const m = (this._boMuc || [])[Number(dong.dataset.i)];
+      if (!m) continue;
+      m.kyTu = dong.querySelector('.ad-ndg-kytu').value.trim();
+      m.nhan = dong.querySelector('.ad-ndg-nhan').value.trim();
+      m.dienGiai = dong.querySelector('.ad-ndg-dg').value.trim();
+    }
+  },
+
+  // Nhắc trước những lỗi màn hình tự thấy được. Chữ xếp loại / chê bé thì máy
+  // chủ chặn và trả câu giải thích — một danh sách thứ hai ở đây sẽ trôi.
+  loiBoMuc(ds, sh) {
+    const hien = ds.filter(m => !m.an).length;
+    if (hien < sh.itNhat || hien > sh.nhieuNhat) {
+      return `Bộ mức đang dùng cần từ ${sh.itNhat} đến ${sh.nhieuNhat} mức (không kể mức đã ẩn). Hiện có ${hien}.`;
+    }
+    for (const m of ds) {
+      if (!m.kyTu || !m.nhan) return 'Mỗi mức cần đủ ký tự và chữ.';
+      if (!/^\p{L}+$/u.test(m.kyTu)) return `Ký tự "${m.kyTu}" chỉ gồm chữ cái — không số, không dấu cộng, không phần trăm.`;
+      if (/\d|%/.test(`${m.nhan} ${m.dienGiai}`)) return `Mức "${m.nhan}": chữ và diễn giải không mang con số hay phần trăm.`;
+    }
+    const trung = (khoa) => {
+      const da = new Set();
+      return ds.some(m => { const k = khoa(m); if (da.has(k)) return true; da.add(k); return false; });
+    };
+    if (trung(m => m.kyTu.toUpperCase())) return 'Hai mức trùng ký tự — mỗi mức cần ký tự riêng.';
+    if (trung(m => m.nhan.toLowerCase())) return 'Hai mức trùng chữ — mỗi mức cần chữ riêng.';
+    return null;
   },
 });

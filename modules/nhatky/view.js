@@ -348,6 +348,9 @@ App.views.nhatky = {
       ? App.nhomCuaCo().filter(c => c.campusId === u.coSo)
       : App.nhomCuaCo();
     const nhom = nhomCua.map(c => c.id);
+    // Nhóm đã nhớ phải còn thuộc tài khoản đang đăng nhập: `_classId` sống qua
+    // lần đăng xuất / đăng nhập trên cùng trang (video trường 02/12).
+    if (this._classId && !nhom.includes(this._classId)) this._classId = '';
     this._classId = this._classId || nhom[0] || '';
     this._ngay = this._ngay || UI.todayStr();
 

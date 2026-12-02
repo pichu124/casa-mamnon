@@ -80,6 +80,19 @@ App.views.kehoachbe = {
     return t ? (t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten) : '';
   },
 
+  // Ô chọn mức (Đ271): mức đang dùng, cộng mức nhà trường đã ẩn nếu ô đang
+  // mang sẵn đúng mức ấy — bỏ nó đi thì lưu lại là xoá mất lựa chọn cũ.
+  chonDuoc(ds, dang) {
+    return (ds || []).filter(t => !t.an || t.ma === dang);
+  },
+
+  // Diễn giải từng mức đang dùng, đọc ngay chỗ chọn (Đ271).
+  bangDienGiai(ds) {
+    const co = (ds || []).filter(t => !t.an && t.dienGiai);
+    return co.length ? `<div class="small kb-dien-giai" style="line-height:1.6;margin-bottom:12px">${co.map(t =>
+      `<div><b>${UI.esc(t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten)}</b> — ${UI.esc(t.dienGiai)}</div>`).join('')}</div>` : '';
+  },
+
   ten(ds, ma) {
     const t = (ds || []).find(x => x.ma === ma);
     return t ? t.ten : '';
@@ -937,6 +950,7 @@ App.views.kehoachbe = {
         Việc gì cần làm tiếp thì tích "Tiếp tục ở tháng sau", nút <i>Chép tháng trước</i>
         sẽ mang nó sang giúp cô.
       </div>
+      ${this.bangDienGiai((d.mucDo || []).length ? d.mucDo : d.ketQua)}
       ${(k.baiHoc || []).map((b, i) => `
         <div style="${i ? 'border-top:1px solid var(--line);padding-top:10px;margin-top:12px' : ''}">
           <div class="small" style="font-weight:700">${UI.esc(this.ten(d.gocLinhVuc, b.gocLinhVuc))} · ${UI.esc(b.ten)}
@@ -946,7 +960,7 @@ App.views.kehoachbe = {
             <div class="field" style="margin:0"><label>Mức độ (chữ quy ước)</label>
               <select class="kb-md" data-bai-id="${UI.esc(b.id)}">
                 <option value="">— chưa chọn —</option>
-                ${(d.mucDo || []).map(t => `<option value="${UI.esc(t.ma)}" ${b.mucDo === t.ma ? 'selected' : ''}>${UI.esc(t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten)}</option>`).join('')}
+                ${this.chonDuoc(d.mucDo, b.mucDo).map(t => `<option value="${UI.esc(t.ma)}" ${b.mucDo === t.ma ? 'selected' : ''}>${UI.esc(t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten)}</option>`).join('')}
               </select></div>
             <div class="field" style="margin:0"><label>Tiếp tục ở tháng sau</label>
               <select class="kb-tt" data-bai-id="${UI.esc(b.id)}">
@@ -967,7 +981,7 @@ App.views.kehoachbe = {
             <label>Cuối tháng cô thấy bé đang ở đâu</label>
             <select id="kb-kq-${i}">
               <option value="">— chưa chọn —</option>
-              ${(d.ketQua || []).map(t => `<option value="${UI.esc(t.ma)}" ${m.ketQua === t.ma ? 'selected' : ''}>${UI.esc(t.ten)}</option>`).join('')}
+              ${this.chonDuoc(d.ketQua, m.ketQua).map(t => `<option value="${UI.esc(t.ma)}" ${m.ketQua === t.ma ? 'selected' : ''}>${UI.esc(t.ten)}</option>`).join('')}
             </select>
           </div>
           <input id="kb-nx-${i}" class="mb-8" value="${UI.esc(m.nhanXet || '')}" placeholder="Ghi chú thêm (không bắt buộc)">

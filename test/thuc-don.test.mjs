@@ -292,11 +292,14 @@ console.log('\n[8] "Nhập nhanh nhất có thể" — ba ô gõ mỗi ngày, m�
 {
   const view = fs.readFileSync(path.join(GOC, 'public/js/views/menu.js'), 'utf8');
   // Đ264c (góp ý 01/12, chủ dự án duyệt): thẻ "Thực đơn tuần" của người soạn
-  // là lưới gõ được ngay — không còn nút mở màn "Soạn cả tuần" — với hai nút
-  // "Lưu" và "Lưu và gửi cho phụ huynh", mỗi nút lưu cả tuần một lần.
+  // là lưới gõ được ngay — không còn nút mở màn "Soạn cả tuần". Đ268 (chủ dự án
+  // 02/12): tuần chưa công bố có "Lưu", "Lưu và hẹn công bố…", "Lưu và công bố
+  // ngay"; tuần đã công bố chỉ "Lưu và gửi điều chỉnh cho phụ huynh" — mỗi nút
+  // lưu cả tuần một lần.
   check('thẻ tuần của người soạn là lưới gõ được ngay', /veSoanTuan\(zone, \{ cheDo: 'tuan' \}\)/.test(view));
-  check('một lần lưu cho cả tuần: "Lưu" và "Lưu và gửi cho phụ huynh"',
-    /id="td-luu-tuan"/.test(view) && /Lưu và gửi cho phụ huynh/.test(view) && /luuCaTuan\(true\)/.test(view));
+  check('một lần lưu cho cả tuần: "Lưu", "Lưu và công bố ngay", "Lưu và gửi điều chỉnh cho phụ huynh"',
+    /id="td-luu-tuan"/.test(view) && /Lưu và công bố ngay/.test(view) && /Lưu và gửi điều chỉnh cho phụ huynh/.test(view)
+    && /luuCaTuan\(\{ congBo: \{ ngay: true \} \}\)/.test(view) && !/Lưu và gửi cho phụ huynh/.test(view));
   check('tên bữa và giờ ăn được GẤP LẠI, không chiếm chỗ khi không cần',
     /<details>[\s\S]*?Sửa tên bữa và giờ ăn/.test(view));
   check('có nút chép nhanh từ ngày liền trước', /Giống hôm trước/.test(view) && /chepNgayTruoc/.test(view));

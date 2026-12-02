@@ -1,31 +1,34 @@
-// Bài máy chủ cho "LƯU" / "LƯU VÀ GỬI CHO PHỤ HUYNH" và THỰC ĐƠN DỰ KIẾN THEO
-// THÁNG (Đ264c — phản hồi trường 01/12, phiếu 3).
+// Bài máy chủ cho "LƯU" / "LƯU VÀ CÔNG BỐ" và THỰC ĐƠN DỰ KIẾN THEO THÁNG
+// (Đ264c — phản hồi trường 01/12, phiếu 3; đổi theo Đ268, chủ dự án 02/12).
 //
 // Chạy bằng:  node test/thuc-don-luu-gui.test.mjs
 //
-// Chủ dự án đổi luật "lưu là tự báo": người soạn chọn.
-//   • PUT /api/menu/tuan không kèm `guiPhuHuynh` = "Lưu": lưu, KHÔNG gửi tin, kể
-//     cả tuần này / tuần sau.
-//   • `guiPhuHuynh: true` = "Lưu và gửi": lưu rồi gửi MỖI NHÀ MỘT TIN cho tuần
-//     đó; bấm lại mà món không đổi thì không gửi; đã báo rồi mà đổi món thì tin
-//     ghi "đã cập nhật"; tuần gia đình chưa mở được thì không gửi.
-//   • Việc hẹn giờ thứ Sáu vẫn báo tuần sau nếu chưa ai báo, và ghi vân tay để
-//     nút gửi không gửi trùng.
+// Người soạn chọn lúc gia đình được báo (Đ264c). Đ268 thay nút "Lưu và gửi cho
+// phụ huynh" bằng CÔNG BỐ:
+//   • PUT /api/menu/tuan không kèm `congBo` = "Lưu": tuần chưa công bố lưu im
+//     lặng; tuần đã công bố thì bắt buộc lý do và gửi tin điều chỉnh.
+//   • `congBo: { ngay: true }` = "Lưu và công bố ngay": mỗi nhà một tin; bấm lại
+//     không gửi trùng. `congBo: { henLuc }` = hẹn giờ công bố.
+//   • 17:30 thứ Sáu app tự công bố tuần sau cho bếp chưa công bố, không gửi trùng.
 //   • GET/PUT /api/menu/du-kien-thang: mỗi tuần của tháng một mẫu; tuần ngoài
 //     tháng giữ nguyên mẫu đang theo lịch xoay.
+//
+// Chạy trên ĐỒNG HỒ THỬ (thứ Tư 09/12/2026): giờ tự công bố phụ thuộc thứ trong tuần.
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import Database from 'better-sqlite3';
 import {
   GOC, thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, daDoiMatKhau, khoaVaoCoSo, datChucVu,
-  dungMayChu, taoBoDem, taoReq, taoLogin, HOM_NAY,
+  dungMayChu, taoBoDem, taoReq, taoLogin,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 const congNgay = (s, n) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const lech = (s) => (new Date(`${s}T00:00:00Z`).getUTCDay() + 6) % 7;
 const ddmm = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
-const T2 = congNgay(HOM_NAY(), -lech(HOM_NAY()));
+const GIO_THU = '2026-12-09T10:00';   // thứ Tư
+process.env.CASA_GIO_THU = GIO_THU;   // dữ liệu mẫu và việc hẹn giờ gọi thẳng cũng theo đồng hồ này
+const T2 = congNgay(GIO_THU.slice(0, 10), -lech(GIO_THU.slice(0, 10)));
 const tuan = (k) => congNgay(T2, 7 * k);
 const ngayCua = (k) => [0, 1, 2, 3, 4].map(i => congNgay(tuan(k), i));
 const bua = (mon) => [
@@ -55,13 +58,13 @@ const tinTieuDe = (t) => doc('SELECT audience FROM notifications WHERE title = ?
 
 function baoTuanSau(homNay) {
   const ra = execFileSync(process.execPath, ['-e', `
-    const kq = require('./lib/thuc-don-mau').baoTuanSau({ homNay: process.argv[1], gio: '09:00' });
+    const kq = require('./lib/thuc-don-mau').congBoTheoLich({ homNay: process.argv[1], gio: '17:31' }).map(x => x.campusId);
     setTimeout(() => { require('fs').writeSync(1, '@@' + JSON.stringify(kq)); process.exit(0); }, 300);
   `, homNay], { cwd: GOC, encoding: 'utf8', env: { ...process.env, DATA_DIR: DIR, HEN_GIO_PHUT: '0' } });
   return JSON.parse(ra.split('@@').pop());
 }
 
-const { BASE, dung } = await dungMayChu({ port: Number(process.env.TEST_PORT || 7840), dir: DIR });
+const { BASE, dung } = await dungMayChu({ port: Number(process.env.TEST_PORT || 7840), dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
 const req = taoReq(BASE);
 const login = taoLogin(req);
 
@@ -75,111 +78,110 @@ try {
     const d = (await req('GET', '/api/notifications', { cookie: ck })).data;
     return (Array.isArray(d) ? d : (d.list || d.thongBao || [])).filter(n => n.title === tieuDe);
   };
-  const tinGiaDinh = async (k, cs) => (await req('GET', `/api/menu?tuan=${tuan(k)}&campusId=${cs}`, { cookie: QT })).data.tinGiaDinh;
+  const congBoCua = async (k, cs) => (await req('GET', `/api/menu?tuan=${tuan(k)}&campusId=${cs}`, { cookie: QT })).data.congBo;
+  const tieuDeCo = `Thực đơn tuần từ ${ddmm(tuan(1))} đã có`;
 
   // =========================================================================
-  console.log('\n[1] "Lưu" (không kèm guiPhuHuynh): lưu, KHÔNG gửi tin — kể cả tuần này');
+  console.log('\n[1] "Lưu" tuần chưa công bố: lưu, KHÔNG gửi tin; tuần đã công bố thì phải có lý do');
   {
     const r = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: caTuan(1, 'cs1') } });
     check('lưu được 5 ngày tuần sau của cơ sở 1', r.status === 200 && r.data.daLuu === 5, r.data);
-    check('không có khoá guiTin khi không xin gửi', r.data.guiTin === undefined, r.data);
+    check('không có khoá công bố / điều chỉnh khi chỉ "Lưu"', r.data.congBo === undefined && r.data.dieuChinh === undefined, r.data);
     const r0 = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: caTuan(0, 'nay cs1') } });
-    check('lưu được tuần này', r0.status === 200 && r0.data.daLuu === 5, r0.data);
+    check('tuần này đã công bố (chuyển đổi lúc cập nhật): "Lưu" thiếu lý do → 400', r0.status === 400 && /ghi lý do/.test(r0.data.error), r0.data);
     check('KHÔNG có tin thực đơn nào gửi đi', soTinThucDon() === 0, soTinThucDon());
-    check('KHÔNG ghi dấu "đã báo" cho tuần nào', doc('SELECT COUNT(*) AS n FROM menu_mau_bao')[0].n === 0);
-    const tg = await tinGiaDinh(1, 'cs1');
-    check('màn người soạn biết tuần sau chưa báo, gửi được', tg && tg.daGui === false && tg.guiDuoc === true, tg);
+    check('tuần sau chưa công bố', doc('SELECT COUNT(*) AS n FROM menu_cong_bo WHERE thuHai = ?', tuan(1))[0].n === 0);
+    const cb = await congBoCua(1, 'cs1');
+    check('màn người soạn biết tuần sau chưa công bố, app sẽ tự công bố 17:30 thứ Sáu',
+      cb && cb.daCongBo === false && cb.henLuc === null && cb.tuDongLuc === '2026-12-11T10:30:00.000Z', cb);
   }
 
   // =========================================================================
-  console.log('\n[2] "Lưu và gửi cho phụ huynh": mỗi nhà đúng một tin, mở đúng tuần');
+  console.log('\n[2] "Lưu và công bố ngay": mỗi nhà đúng một tin, mở đúng tuần');
   {
-    const r = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: caTuan(1, 'cs1'), guiPhuHuynh: true } });
+    const r = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: caTuan(1, 'cs1'), congBo: { ngay: true } } });
     check('món không đổi: không ghi ngày nào', r.status === 200 && r.data.daLuu === 0 && r.data.khongDoi === 5, r.data);
-    check('…nhưng vẫn gửi tin (người soạn đã chọn gửi)', r.data.guiTin && r.data.guiTin.lyDo === 'da-gui' && r.data.guiTin.daGui > 0, r.data.guiTin);
-    const tieuDe = `Thực đơn tuần từ ${ddmm(tuan(1))} đã có`;
-    const nhan = tinTieuDe(tieuDe);
+    check('…nhưng vẫn công bố (người soạn đã chọn)', r.data.congBo && r.data.congBo.ngay === true && r.data.congBo.daGui > 0, r.data.congBo);
+    const nhan = tinTieuDe(tieuDeCo);
     check('mọi nhóm cơ sở 1 nhận (Chồi 2, Lá 1, Nhà trẻ 1), cơ sở 2 thì không',
       ['c1', 'c2', 'c4'].every(c => nhan.includes(c)) && !nhan.includes('c3'), nhan);
-    const tin = await tinCua(PH, tieuDe);
+    const tin = await tinCua(PH, tieuDeCo);
     check('nhà hai con (Chồi 2 + Lá 1) chỉ thấy MỘT tin', tin.length === 1, tin.length);
     check('bấm vào mở đúng tuần sau', tin[0] && tin[0].lienKet === `#/menu/tuan/${tuan(1)}`, tin[0] && tin[0].lienKet);
-    check('ghi dấu đã báo và vân tay cho (cơ sở 1, tuần sau)',
-      doc('SELECT 1 FROM menu_mau_bao WHERE campusId = ? AND thuHai = ?', 'cs1', tuan(1)).length === 1
+    check('ghi dấu công bố và vân tay cho (cơ sở 1, tuần sau)',
+      doc('SELECT 1 FROM menu_cong_bo WHERE campusId = ? AND thuHai = ? AND congBoLuc IS NOT NULL', 'cs1', tuan(1)).length === 1
       && doc('SELECT 1 FROM menu_tuan_da_gui WHERE campusId = ? AND thuHai = ?', 'cs1', tuan(1)).length === 1);
-    const tg = await tinGiaDinh(1, 'cs1');
-    check('màn người soạn: đã gửi, chưa đổi gì từ lúc gửi', tg.daGui === true && tg.daDoiSauKhiGui === false && !!tg.guiLuc, tg);
+    const cb = await congBoCua(1, 'cs1');
+    check('màn người soạn: đã công bố, kèm giờ', cb.daCongBo === true && !!cb.congBoLuc && cb.cach === 'ngay', cb);
   }
 
   // =========================================================================
-  console.log('\n[3] Bấm "Lưu và gửi" lần nữa mà không đổi gì → không gửi trùng');
+  console.log('\n[3] Bấm "công bố ngay" lần nữa → không gửi trùng');
   {
     const truoc = soTinThucDon();
-    const r = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: caTuan(1, 'cs1'), guiPhuHuynh: true } });
-    check('trả lý do "khong-doi"', r.status === 200 && r.data.guiTin && r.data.guiTin.lyDo === 'khong-doi' && r.data.guiTin.daGui === 0, r.data);
+    const r = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: caTuan(1, 'cs1'), congBo: { ngay: true } } });
+    check('trả "đã công bố từ trước"', r.status === 200 && r.data.congBo && r.data.congBo.daCongBoTruoc === true, r.data);
     check('không có tin mới', soTinThucDon() === truoc, [truoc, soTinThucDon()]);
   }
 
   // =========================================================================
-  console.log('\n[4] Đổi món rồi "Lưu" → chưa báo; "Lưu và gửi" → một tin "đã cập nhật"');
+  console.log('\n[4] Đổi món tuần đã công bố: thiếu lý do → 400; có lý do → một tin điều chỉnh');
   {
     const doi = caTuan(1, 'cs1');
     doi[2].meals = bua('đổi món T4');
     const truoc = soTinThucDon();
-    const r = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: doi } });
-    check('"Lưu": ghi đúng ngày đổi', r.status === 200 && r.data.daLuu === 1, r.data);
-    check('"Lưu": không có tin mới', soTinThucDon() === truoc);
-    const tg = await tinGiaDinh(1, 'cs1');
-    check('màn người soạn biết món đã đổi sau lần gửi', tg.daGui === true && tg.daDoiSauKhiGui === true, tg);
-    const g = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: doi, guiPhuHuynh: true } });
-    check('"Lưu và gửi": gửi', g.data.guiTin && g.data.guiTin.lyDo === 'da-gui', g.data);
-    const tin = await tinCua(PH, `Thực đơn tuần từ ${ddmm(tuan(1))} đã cập nhật`);
-    check('nhà hai con nhận đúng MỘT tin "đã cập nhật"', tin.length === 1, tin.length);
-    check('…và vẫn chỉ một tin "đã có" từ trước', (await tinCua(PH, `Thực đơn tuần từ ${ddmm(tuan(1))} đã có`)).length === 1);
+    const thieu = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: doi } });
+    check('thiếu lý do → 400, không ghi', thieu.status === 400 && soTinThucDon() === truoc, thieu.data);
+    const r = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: doi, lyDo: 'Đổi theo mùa' } });
+    check('có lý do: ghi đúng ngày đổi, gửi tin điều chỉnh', r.status === 200 && r.data.daLuu === 1 && r.data.dieuChinh && r.data.dieuChinh.daGui > 0, r.data);
+    const tin = await tinCua(PH, `Thực đơn thứ Tư ${ddmm(ngayCua(1)[2])} được điều chỉnh`);
+    check('nhà hai con nhận đúng MỘT tin điều chỉnh', tin.length === 1, tin.length);
+    check('…và vẫn chỉ một tin "đã có" từ trước', (await tinCua(PH, tieuDeCo)).length === 1);
   }
 
   // =========================================================================
-  console.log('\n[5] Thứ Sáu: không báo lại tuần đã gửi; báo cơ sở chưa ai báo, rồi nút gửi không gửi trùng');
+  console.log('\n[5] 17:30 thứ Sáu: không công bố lại tuần đã công bố; công bố cơ sở chưa ai công bố');
   {
     const r2 = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs2', ngay: caTuan(1, 'cs2') } });
     check('đối chứng — "Lưu" thực đơn tuần sau của cơ sở 2', r2.data.daLuu === 5, r2.data);
     const kq = baoTuanSau(congNgay(tuan(0), 4));
-    check('thứ Sáu: KHÔNG báo lại cơ sở 1', !kq.includes('cs1'), kq);
-    check('thứ Sáu: báo cơ sở 2 (đã lưu mà chưa gửi)', kq.includes('cs2'), kq);
-    check('nhóm cơ sở 2 nhận đúng một tin', tinTieuDe(`Thực đơn tuần từ ${ddmm(tuan(1))} đã có`).filter(a => a === 'c3').length === 1);
+    check('thứ Sáu: KHÔNG công bố lại cơ sở 1', !kq.includes('cs1'), kq);
+    check('thứ Sáu: tự công bố cơ sở 2 (đã lưu mà chưa công bố)', kq.includes('cs2'), kq);
+    check('nhóm cơ sở 2 nhận đúng một tin', tinTieuDe(tieuDeCo).filter(a => a === 'c3').length === 1);
     const truoc = soTinThucDon();
-    const g = await req('PUT', '/api/menu/tuan', { cookie: QL2, body: { ngay: caTuan(1, 'cs2'), guiPhuHuynh: true } });
-    check('quản lý cơ sở 2 bấm "Lưu và gửi" ngay sau: không gửi trùng tin thứ Sáu',
-      g.status === 200 && g.data.guiTin && g.data.guiTin.lyDo === 'khong-doi' && soTinThucDon() === truoc, g.data);
+    const g = await req('PUT', '/api/menu/tuan', { cookie: QL2, body: { ngay: caTuan(1, 'cs2'), congBo: { ngay: true } } });
+    check('quản lý cơ sở 2 bấm "công bố ngay" ngay sau: không gửi trùng',
+      g.status === 200 && g.data.congBo && g.data.congBo.daCongBoTruoc === true && soTinThucDon() === truoc, g.data);
   }
 
   // =========================================================================
-  console.log('\n[6] Tuần gia đình chưa mở được, tuần chưa có món: lưu được, không gửi');
+  console.log('\n[6] Hẹn giờ công bố tuần xa; tuần chưa có món thì không công bố được');
   {
     const truoc = soTinThucDon();
-    const xa = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: caTuan(3, 'xa'), guiPhuHuynh: true } });
-    check('tuần +3: lưu được 5 ngày', xa.status === 200 && xa.data.daLuu === 5, xa.data);
-    check('…lý do "xa", không gửi', xa.data.guiTin && xa.data.guiTin.lyDo === 'xa' && soTinThucDon() === truoc, xa.data.guiTin);
-    check('…màn người soạn biết tuần này chưa gửi được', (await tinGiaDinh(3, 'cs1')).guiDuoc === false);
+    const xa = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: caTuan(3, 'xa'), congBo: { henLuc: `${congNgay(tuan(2), 4)}T16:00` } } });
+    check('tuần +3: lưu được 5 ngày, hẹn công bố 16:00 thứ Sáu tuần +2', xa.status === 200 && xa.data.daLuu === 5
+      && xa.data.congBo && xa.data.congBo.ngay === false && xa.data.congBo.henLuc === `${congNgay(tuan(2), 4)}T09:00:00.000Z`, xa.data);
+    check('…chưa gửi tin', soTinThucDon() === truoc);
+    check('…màn người soạn thấy giờ hẹn', (await congBoCua(3, 'cs1')).henLuc === `${congNgay(tuan(2), 4)}T09:00:00.000Z`);
     const trong = await req('PUT', '/api/menu/tuan', { cookie: QL2, body: {
-      ngay: ngayCua(0).map(date => ({ date, meals: bua('x').map(b => ({ ...b, items: [] })) })), guiPhuHuynh: true } });
-    check('tuần này của cơ sở 2 chưa có món: lý do "trong", không gửi',
-      trong.status === 200 && trong.data.daLuu === 0 && trong.data.guiTin && trong.data.guiTin.lyDo === 'trong' && soTinThucDon() === truoc, trong.data);
+      ngay: ngayCua(4).map(date => ({ date, meals: bua('x').map(b => ({ ...b, items: [] })) })), congBo: { ngay: true } } });
+    check('tuần +4 của cơ sở 2 chưa có món: báo lỗi tiếng Việt, không gửi',
+      trong.status === 200 && trong.data.daLuu === 0 && trong.data.congBo && /chưa có món/.test(trong.data.congBo.loi || '') && soTinThucDon() === truoc, trong.data);
   }
 
   // =========================================================================
-  console.log('\n[7] Phân quyền gửi = phân quyền lưu');
+  console.log('\n[7] Phân quyền công bố = phân quyền lưu');
   {
     const truoc = soTinThucDon();
-    const ql = await req('PUT', '/api/menu/tuan', { cookie: QL2, body: { campusId: 'cs1', ngay: caTuan(0, 'lạ'), guiPhuHuynh: true } });
-    check('quản lý cơ sở 2 gửi cho cơ sở 1: 403', ql.status === 403, ql.status);
-    const gv = await req('PUT', '/api/menu/tuan', { cookie: GV, body: { campusId: 'cs1', ngay: caTuan(0, 'lạ'), guiPhuHuynh: true } });
+    const ql = await req('PUT', '/api/menu/tuan', { cookie: QL2, body: { campusId: 'cs1', ngay: caTuan(2, 'lạ'), congBo: { ngay: true } } });
+    check('quản lý cơ sở 2 công bố cho cơ sở 1: 403', ql.status === 403, ql.status);
+    const gv = await req('POST', '/api/menu/cong-bo', { cookie: GV, body: { campusId: 'cs1', tuan: tuan(2) } });
     check('cô: 403', gv.status === 403, gv.status);
-    const ph = await req('PUT', '/api/menu/tuan', { cookie: PH, body: { campusId: 'cs1', ngay: caTuan(0, 'lạ'), guiPhuHuynh: true } });
+    const ph = await req('POST', '/api/menu/cong-bo', { cookie: PH, body: { campusId: 'cs1', tuan: tuan(2) } });
     check('gia đình: 403', ph.status === 403, ph.status);
     check('không có tin nào gửi đi', soTinThucDon() === truoc);
     const tg = (await req('GET', '/api/menu?week=1', { cookie: PH })).data;
-    check('gia đình không nhận khoá tinGiaDinh', tg.tinGiaDinh === undefined, Object.keys(tg));
+    check('gia đình không nhận trạng thái công bố / lịch sử điều chỉnh', tg.congBo === undefined && tg.lichSuDieuChinh === undefined, Object.keys(tg));
   }
 
   // =========================================================================

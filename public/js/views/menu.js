@@ -19,13 +19,16 @@
 // NGƯỜI SOẠN (văn phòng / quản lý / ban giám hiệu) — ĐÚNG BA THẺ (Đ264c, góp ý
 // 01/12, phiếu 3):
 //   1. "Thực đơn tuần": tuần đang xem đã lấy sẵn món từ thực đơn dự kiến, mỗi
-//      ngày ghi rõ đang theo mẫu nào; sửa món ngay trên lưới rồi bấm "Lưu" (không
-//      báo ai) hoặc "Lưu và gửi cho phụ huynh".
+//      ngày ghi rõ đang theo mẫu nào; sửa món ngay trên lưới. Tuần chưa công bố:
+//      "Lưu" (không báo ai), "Lưu và hẹn công bố…", "Lưu và công bố ngay". Tuần
+//      đã công bố: chỉ "Lưu và gửi điều chỉnh cho phụ huynh", kèm lý do (Đ268).
 //   2. "Kho thực đơn mẫu": bấm một mẫu là mở rộng ra lưới 5 ngày để cân đối món,
 //      nạp mẫu bằng tệp Excel.
 //   3. "Thực đơn dự kiến": chọn tháng, mỗi tuần một mẫu, xem trước cả tháng.
 // Trên máy tính (≥ 1100px) lưới hiện đủ 5 ngày một hàng (`.luoi-5`).
-// Màn của cô và gia đình chỉ xem, không đổi.
+// Màn của cô và gia đình chỉ xem. Gia đình chỉ xem MỘT tuần — tuần máy chủ chọn
+// (đã công bố), không có nút chuyển tuần (Đ268). Ngày đã điều chỉnh sau công bố
+// có một dòng nhỏ "Đã điều chỉnh: …, vì …".
 App.views.menu = {
   week: 0, // 0 = tuần này, 1 = tuần sau
   MEAL_EMOJI: { breakfast: '🌅', snack_sang: '🍎', lunch: '🍚', snack: '🍰', milk: '🥛' },
@@ -53,10 +56,12 @@ App.views.menu = {
   // Người soạn: 'tuan' | 'kho' (kho thực đơn mẫu) | 'dukien' (thực đơn dự kiến theo tháng).
   tab: 'tuan',
   _tuanChon: null, // Thứ Hai của tuần mở từ "Thực đơn dự kiến" (xa hơn Tuần sau)
+  _tuanGiaDinh: null, // tuần máy chủ cho gia đình xem lần tải trước
   // Ngày học bù của tuần đang xem, máy chủ trả trong `ngayHocBu` (Đ263): [{ngay, ten}].
   _hocBu: [],
 
   laQuanTri() { return App.state.user && App.state.user.role === 'admin'; },
+  laGiaDinh() { return App.state.user && App.state.user.role === 'parent'; },
 
   // Cơ sở đang xem. Chỉ có nghĩa với quản trị Cấp 1 — người duy nhất chọn được
   // giữa nhiều cơ sở. Quản lý cơ sở và cô, gia đình đều bị máy chủ neo sẵn vào
@@ -77,12 +82,13 @@ App.views.menu = {
     }
     if (params[0] === 'tuan') this.moTuTin(params[1]);
     this._dangSoanTuan = false;
+    // Gia đình: một tuần, máy chủ chọn — chỉ ghi tên tuần, không nút chuyển.
     root.innerHTML = `
       ${UI.pageHeader('Thực đơn của bé')}
-      <div class="seg" id="menu-seg">
+      ${this.laGiaDinh() ? '<div class="mn-chon-tuan"><b id="mn-ten-tuan"></b></div>' : `<div class="seg" id="menu-seg">
         <button class="${this.week === 0 ? 'active' : ''}" onclick="App.views.menu.setWeek(0)">Tuần này</button>
         <button class="${this.week === 1 ? 'active' : ''}" onclick="App.views.menu.setWeek(1)">Tuần sau</button>
-      </div>
+      </div>`}
       ${this.segNgay()}
       <div id="menu-coso"></div>
       <div id="menu-tep"></div>
@@ -108,7 +114,9 @@ App.views.menu = {
       </div>
       <div id="menu-nhac"></div>
       <div id="mn-nguon"></div>
+      <div id="mn-cong-bo"></div>
       <div id="menu-days"></div>
+      <div id="mn-lich-su"></div>
       <div id="menu-excel"></div>
       <div id="menu-tep"></div>`;
     root.innerHTML = `${UI.pageHeader('Thực đơn của bé')}${this.segTab()}<div id="menu-coso"></div>
@@ -221,13 +229,26 @@ App.views.menu = {
       this._tenCoSo = data.tenCoSo || '';
       this._cacCoSo = data.cacCoSo || [];
       this._hocBu = data.ngayHocBu || [];
+      this._dieuChinh = data.dieuChinh || {};
       this.veCoSo();
       this.veTep(data.tep || [], data.from, !!data.taiTepDuoc);
+      const ten = document.getElementById('mn-ten-tuan');
+      if (ten) ten.textContent = this.tenTuan(data.from);
+      // Thứ Sáu, cuối tuần máy chủ đã chuyển gia đình sang tuần sau: mở Thứ Hai.
+      if (this.laGiaDinh()) {
+        this.week = data.week;
+        if (data.from !== this._tuanGiaDinh && data.from !== this.thuHaiNay()) this.ngay = 1;
+        this._tuanGiaDinh = data.from;
+      }
 
       const coSan = new Map(menus.map(m => [m.date, m]));
       const cacNgay = this.ngayCanVe(data.from);
       this.veSegNgay();
 
+      if (data.chuaCongBo) {
+        zone.innerHTML = UI.emptyState('🍽️', 'Nhà trường chưa đăng thực đơn tuần này.');
+        return;
+      }
       const coMon = cacNgay.filter(date => coSan.get(date));
       if (!coMon.length) {
         zone.innerHTML = UI.emptyState('🍽️', this.ngay === 'tuan'
@@ -396,39 +417,40 @@ App.views.menu = {
             </div>
           </div>`).join('') || '<div class="muted small">Không có ngày nào có món trong tệp.</div>'}
       </div>
-      ${soDoi ? `<button class="btn primary block mt-14" id="mn-xl-luu">${UI.icon('check', 18)} Lưu ${soDoi} ngày vào thực đơn</button>
-      <button class="btn block mt-8" id="mn-xl-luu-gui">${UI.icon('send', 18)} Lưu và gửi cho phụ huynh</button>
-      <div class="muted small mt-8">“Lưu” chưa báo gia đình. “Lưu và gửi cho phụ huynh” gửi mỗi nhà một tin.</div>`
-    : (ds.length ? '<div class="muted small mt-14" id="mn-xl-khong-doi">Tệp giống hệt thực đơn đang có — không có ngày nào cần lưu.</div>' : '')}
+      ${soDoi && xem.canLyDo ? `<div class="field mt-14" style="margin-bottom:0">
+          <label for="mn-xl-ly-do">Lý do điều chỉnh (bắt buộc — tuần này đã công bố cho phụ huynh)</label>
+          <textarea id="mn-xl-ly-do" rows="2" maxlength="300" placeholder="VD: Bếp gửi bảng thực đơn mới"></textarea>
+        </div>
+        <button class="btn primary block mt-8" id="mn-xl-luu-dieu-chinh">${UI.icon('send', 18)} Lưu và gửi điều chỉnh cho phụ huynh</button>`
+    : (soDoi ? `<button class="btn primary block mt-14" id="mn-xl-luu">${UI.icon('check', 18)} Lưu ${soDoi} ngày vào thực đơn</button>
+      <button class="btn block mt-8" id="mn-xl-luu-cong-bo">${UI.icon('send', 18)} Lưu và công bố ngay</button>
+      <div class="muted small mt-8">“Lưu” chưa báo gia đình. “Lưu và công bố ngay” đăng tuần này cho phụ huynh, mỗi nhà một tin.</div>`
+      : (ds.length ? '<div class="muted small mt-14" id="mn-xl-khong-doi">Tệp giống hệt thực đơn đang có — không có ngày nào cần lưu.</div>' : ''))}
     `, 'Xem trước thực đơn từ tệp Excel');
-    // Hai nút như thẻ Thực đơn tuần (chủ dự án 01/12): "Lưu" không báo gia
-    // đình, "Lưu và gửi cho phụ huynh" mới báo.
-    const nut = ['mn-xl-luu', 'mn-xl-luu-gui'].map(id => document.getElementById(id)).filter(Boolean);
-    const luuTep = async (gui) => {
+    // Tuần chưa công bố: "Lưu" im lặng hay "Lưu và công bố ngay". Tuần đã công
+    // bố: chỉ một nút, kèm lý do bắt buộc (Đ268) — như thẻ Thực đơn tuần.
+    const nut = ['mn-xl-luu', 'mn-xl-luu-cong-bo', 'mn-xl-luu-dieu-chinh'].map(id => document.getElementById(id)).filter(Boolean);
+    const luuTep = async (id) => {
       // Lưu từ tệp vẽ lại cả màn — đang soạn cả tuần dở thì hỏi trước, như mọi
       // đường rời màn soạn khác (vòng rà Đ232).
       if (!this.boSoanNeuDongY()) return;
+      const oLyDo = document.getElementById('mn-xl-ly-do');
+      const lyDo = oLyDo ? oLyDo.value.trim() : '';
+      if (oLyDo && !lyDo) { oLyDo.focus(); return UI.toast('Thực đơn tuần này đã công bố cho phụ huynh — ghi lý do điều chỉnh giúp nhé', 'error'); }
       nut.forEach(b => { b.disabled = true; });
       try {
-        const r = await API.post('/api/menu/nap-excel', { ...than, luu: true, ...(gui ? { guiPhuHuynh: true } : {}) });
+        const r = await API.post('/api/menu/nap-excel', {
+          ...than, luu: true, ...(lyDo ? { lyDo } : {}), ...(id === 'mn-xl-luu-cong-bo' ? { congBo: { ngay: true } } : {}),
+        });
         UI.closeModal();
         const luu = `Đã lưu thực đơn ${r.daGhi ?? r.daLuu} ngày`;
-        const tin = gui && r.guiTin ? this.LY_DO_GUI[r.guiTin.lyDo] || '' : '';
-        UI.toast(tin ? `${luu}. ${tin}` : luu, 'success');
+        let them = r.dieuChinh ? `Đã gửi điều chỉnh cho phụ huynh (${r.dieuChinh.soNgay} ngày)` : '';
+        if (r.congBo) them = r.congBo.loi || (r.congBo.soTuan ? 'Đã công bố cho phụ huynh' : 'Tuần này đã công bố từ trước');
+        UI.toast(them ? `${luu}. ${them}` : luu, r.congBo && r.congBo.loi ? 'error' : 'success');
         this.load();
       } catch (err) { nut.forEach(b => { b.disabled = false; }); UI.toast(err.message, 'error'); }
     };
-    nut.forEach(b => { b.onclick = () => luuTep(b.id === 'mn-xl-luu-gui'); });
-  },
-
-  // Kết quả gửi tin thực đơn cho gia đình (thẻ Thực đơn tuần và nạp Excel).
-  LY_DO_GUI: {
-    'da-gui': 'Đã gửi tin thực đơn cho gia đình',
-    'khong-doi': 'Gia đình đã nhận đúng thực đơn này rồi, không gửi lại',
-    xa: 'Gia đình chưa mở được tuần này — thứ Sáu trước tuần đó app tự báo',
-    trong: 'Tuần chưa có món nào nên chưa gửi tin',
-    'chua-gui-duoc': 'Chưa gửi được tin cho gia đình (mạng chập chờn) — thử lại sau ít phút',
-    'da-qua': 'Tuần trong tệp đã qua nên không gửi tin cho gia đình',
+    nut.forEach(b => { b.onclick = () => luuTep(b.id); });
   },
 
   // ---- Tệp thực đơn cả tuần (Đ160 — TD-04) ----
@@ -598,7 +620,19 @@ App.views.menu = {
           ${this.nhanHocBu(m.date)}
         </div>
         ${(m.meals || []).map((meal, i) => this.mealBlock(meal, i)).join('')}
+        ${this.dongDieuChinh(m.date)}
       </div>`;
+  },
+
+  // "Đã điều chỉnh: Bữa trưa: A → B, vì …" — lần điều chỉnh gần nhất sau khi
+  // công bố (Đ268). Màu trung tính: đây là tin, không phải cảnh báo.
+  _dieuChinh: {},
+  dongDieuChinh(date) {
+    const d = (this._dieuChinh || {})[date];
+    if (!d) return '';
+    const doi = (d.tomTat || []).join('; ') || 'sửa tên bữa, giờ ăn';
+    return `<div class="muted small mn-dieu-chinh" style="line-height:1.5;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);overflow-wrap:anywhere">
+      Đã điều chỉnh: ${UI.esc(doi)}${d.lyDo ? `, vì ${UI.esc(d.lyDo)}` : ''}</div>`;
   },
 
   // Khối một bữa: emoji + tên bữa + giờ, bên dưới là danh sách món (mỗi món 1 dòng).
@@ -625,7 +659,7 @@ App.views.menu = {
   // riêng; màn này đổ thẳng vào ô gõ, không còn bước "Soạn cả tuần" riêng.
   // Ngày người soạn không sửa thì máy chủ nhận ra "giống bản đang có" và không
   // ghi, nên ngày ấy vẫn theo mẫu.
-  _from: '', _week: 0, _tinGiaDinh: null,
+  _from: '', _week: 0, _congBo: null, _lichSu: [],
 
   async taiTuan() {
     const zone = document.getElementById('menu-days');
@@ -641,7 +675,8 @@ App.views.menu = {
       this._hocBu = data.ngayHocBu || [];
       this._from = data.from;
       this._week = data.week;
-      this._tinGiaDinh = data.tinGiaDinh || null;
+      this._congBo = data.congBo || null;
+      this._lichSu = data.lichSuDieuChinh || [];
       this.veCoSo();
       const ten = document.getElementById('mn-ten-tuan');
       if (ten) ten.textContent = this.tenTuan(data.from);
@@ -656,6 +691,7 @@ App.views.menu = {
       }));
       this.veNguon();
       this.veSoanTuan(zone, { cheDo: 'tuan' });
+      this.veLichSu();
     } catch (err) {
       zone.innerHTML = UI.emptyState('😥', err.message || 'Không tải được thực đơn');
     }
@@ -692,56 +728,123 @@ App.views.menu = {
     </div>`;
   },
 
-  // Tuần này gia đình đã được báo chưa — để người soạn biết có cần bấm gửi không.
-  dongTinGiaDinh() {
-    const t = this._tinGiaDinh;
-    if (!t) return '';
-    if (this._from < this.thuHaiNay()) return 'Tuần đã qua.';
-    if (!t.guiDuoc) {
-      return 'Gia đình mới xem được tuần này và tuần sau. Tuần này chưa gửi tin được — '
-        + 'thứ Sáu trước tuần đó, app tự báo gia đình nếu chưa ai gửi.';
+  // TRẠNG THÁI CÔNG BỐ của tuần đang soạn (Đ268) — để người soạn biết gia đình
+  // đã thấy tuần này chưa, và sửa bây giờ thì có báo ai không.
+  gioNgay(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const ngayVN = UI.ngayVN(d.getTime());
+    return `${UI.gioVN(d.getTime())} ${UI.DOW[UI.parseDate(ngayVN).getDay()].replace(/^Thứ/, 'thứ')} ${UI.fmtDateShort(ngayVN)}`;
+  },
+
+  tuanDaQua() { return this.congNgay(this._from, 6) < UI.todayStr(); },
+  daCongBo() { return !!(this._congBo && this._congBo.daCongBo); },
+
+  dongCongBo() {
+    const c = this._congBo;
+    if (!c) return '';
+    if (c.daCongBo) {
+      return `Đã công bố cho phụ huynh lúc ${this.gioNgay(c.congBoLuc)}${c.cach === 'tu-dong' ? ' (app tự công bố)' : ''}. `
+        + 'Sửa món bây giờ là phụ huynh thấy ngay — cần ghi lý do điều chỉnh, app báo từng nhà món cũ → mới.';
     }
-    if (!t.daGui) return 'Chưa gửi tin thực đơn tuần này cho gia đình. "Lưu" chỉ lưu, không báo ai.';
-    const luc = t.guiLuc ? new Date(t.guiLuc) : null;
-    const khi = luc && !Number.isNaN(luc.getTime())
-      ? ` lúc ${luc.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ${luc.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}` : '';
-    if (t.daDoiSauKhiGui) return `Đã gửi tin cho gia đình${khi}; món đã đổi sau đó — bấm "Lưu và gửi cho phụ huynh" để báo bản mới.`;
-    return `Đã gửi tin cho gia đình${khi}. Chưa đổi gì từ lúc gửi.`;
+    if (this.tuanDaQua()) return 'Tuần đã qua — tuần này chưa công bố cho phụ huynh.';
+    if (c.henLuc) return `Chưa công bố — đã hẹn công bố lúc ${this.gioNgay(c.henLuc)}. Sửa trước giờ đó không báo ai.`;
+    if (new Date().toISOString() < c.tuDongLuc) {
+      return `Chưa công bố — app sẽ tự công bố lúc ${this.gioNgay(c.tuDongLuc)}. Sửa trước giờ đó không báo ai, phụ huynh chưa thấy.`;
+    }
+    // Đã qua giờ tự công bố (cuối tuần trước, hay tuần đang chạy): việc hẹn giờ
+    // công bố ngay khi tuần có món (Đ268).
+    return 'Chưa công bố — có món là app tự công bố cho phụ huynh.';
   },
 
   // Lưới soạn: thực đơn tuần (`cheDo: 'tuan'`) hay một thực đơn mẫu (`'mau'`,
   // tiêu đề "Thứ Hai…" không ngày tháng). Mỗi ô một bữa, chiều cao cố định —
   // trên máy tính năm ngày nằm một hàng, các ô bằng nhau.
+  //
+  // Nút của thực đơn tuần theo trạng thái công bố (Đ268):
+  //   • chưa công bố: "Lưu" (im lặng), "Lưu và hẹn công bố…", "Lưu và công bố ngay";
+  //   • đã công bố: ô "Lý do điều chỉnh" bắt buộc + "Lưu và gửi điều chỉnh cho
+  //     phụ huynh" — không còn "Lưu" im lặng, vì sửa là gia đình thấy ngay;
+  //   • tuần đã qua, chưa công bố: chỉ "Lưu".
   veSoanTuan(zone, { cheDo = this._cheDoSoan } = {}) {
     this._cheDoSoan = cheDo;
     this._zoneSoan = zone;
     const mau = cheDo === 'mau';
-    const guiDuoc = !mau && this._tinGiaDinh && this._tinGiaDinh.guiDuoc;
+    const daCongBo = !mau && this.daCongBo();
+    const hen = !mau && !daCongBo && !this.tuanDaQua();
+    const nut = mau
+      ? `<button class="btn outline" id="td-huy">Thu gọn</button>
+         <button class="btn primary" id="td-luu-tuan">${UI.icon('check', 18)} Lưu thực đơn mẫu</button>`
+      : (daCongBo
+        ? `<button class="btn primary" id="td-luu-dieu-chinh">${UI.icon('send', 18)} Lưu và gửi điều chỉnh cho phụ huynh</button>`
+        : `<button class="btn outline" id="td-luu-tuan">${UI.icon('check', 18)} Lưu</button>
+           ${hen ? `<button class="btn outline" id="td-luu-hen">${UI.icon('clock', 18)} Lưu và hẹn công bố…</button>
+           <button class="btn primary" id="td-luu-cong-bo">${UI.icon('send', 18)} Lưu và công bố ngay</button>` : ''}`);
     zone.innerHTML = `
       <div class="muted small" style="line-height:1.6;margin-bottom:8px">
         Mỗi dòng là một món. Lưu là lưu hết, lỗi ở một ngày thì không ngày nào bị ghi dở.
-        ${mau ? 'Các tuần sắp tới đang dùng mẫu này đổi theo; tuần đã qua giữ nguyên.'
+        ${mau ? 'Các tuần sắp tới đang dùng mẫu này đổi theo; tuần đã công bố và tuần đã qua giữ nguyên.'
     : 'Ngày nào để trống thì bỏ qua, không tạo ra một ngày trắng trên màn hình của gia đình.'}
       </div>
       <div class="luoi-tuan dang-soan luoi-5" style="--so-cot:${this._tuan.length}">
         ${this._tuan.map((ng, i) => this.theSoanNgay(ng, i, cheDo)).join('')}
       </div>
-      ${mau ? '' : `<div class="muted small mt-14" id="mn-tin-gia-dinh" style="line-height:1.6">${UI.esc(this.dongTinGiaDinh())}</div>`}
-      <div class="grid-2 mt-14">
-        ${mau ? '<button class="btn outline" id="td-huy">Thu gọn</button>' : ''}
-        <button class="btn ${mau || !guiDuoc ? 'primary' : 'outline'}" id="td-luu-tuan">${UI.icon('check', 18)} ${mau ? 'Lưu thực đơn mẫu' : 'Lưu'}</button>
-        ${guiDuoc ? `<button class="btn primary" id="td-luu-gui">${UI.icon('check', 18)} Lưu và gửi cho phụ huynh</button>` : ''}
+      ${daCongBo ? `<div class="field mt-14" style="margin-bottom:0">
+          <label for="td-ly-do">Lý do điều chỉnh (bắt buộc — gửi kèm cho phụ huynh)</label>
+          <textarea id="td-ly-do" rows="2" maxlength="300" placeholder="VD: Nhà cung cấp hết cá, đổi sang thịt gà"></textarea>
+        </div>` : ''}
+      ${mau ? '' : '<div id="mn-hen" style="display:none"></div>'}
+      <div class="mn-nut-luu mt-14">${nut}</div>`;
+    // Trạng thái công bố đứng TRÊN lưới: người soạn đọc trước khi gõ.
+    const oCongBo = document.getElementById('mn-cong-bo');
+    if (oCongBo) {
+      oCongBo.innerHTML = mau ? '' : `<div class="card" style="line-height:1.6;border-left:4px solid ${daCongBo ? 'var(--success)' : 'var(--line)'}">
+        <div class="small" id="mn-trang-thai-cong-bo">${UI.esc(this.dongCongBo())}</div>
       </div>`;
+    }
     const huy = document.getElementById('td-huy');
     if (huy) huy.onclick = () => { if (this.boSoanNeuDongY()) { this._mauMo = null; this.taiKho(); } };
-    document.getElementById('td-luu-tuan').onclick = () => (mau ? this.luuMau() : this.luuCaTuan(false));
-    const gui = document.getElementById('td-luu-gui');
-    if (gui) gui.onclick = () => this.luuCaTuan(true);
+    const gan = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+    gan('td-luu-tuan', () => (mau ? this.luuMau() : this.luuCaTuan()));
+    gan('td-luu-cong-bo', () => this.luuCaTuan({ congBo: { ngay: true } }));
+    gan('td-luu-hen', () => this.moHen());
+    gan('td-luu-dieu-chinh', () => this.luuCaTuan({ dieuChinh: true }));
     for (const b of zone.querySelectorAll('[data-chep-tu]')) {
       b.onclick = () => this.chepNgayTruoc(Number(b.dataset.chepTu));
     }
     // Gõ dở mà rời đi (đổi tuần, đổi thẻ, đổi bếp) là hỏi trước.
     zone.querySelector('.luoi-tuan').addEventListener('input', () => { this._dangSoanTuan = true; });
+  },
+
+  // "Lưu và hẹn công bố…": chọn ngày giờ, mặc định giờ đã hẹn hoặc 17:30 thứ Sáu
+  // trước tuần đó. Giờ đã qua thì máy chủ công bố ngay.
+  moHen() {
+    const o = document.getElementById('mn-hen');
+    if (!o) return;
+    const goc = new Date((this._congBo && (this._congBo.henLuc || this._congBo.tuDongLuc)) || Date.now());
+    o.style.display = '';
+    o.innerHTML = `
+      <div class="grid-2 mt-8">
+        <div class="field" style="margin:0">
+          <label for="td-hen-ngay">Ngày công bố</label>
+          <input type="date" id="td-hen-ngay" value="${UI.esc(UI.ngayVN(goc.getTime()))}">
+        </div>
+        <div class="field" style="margin:0">
+          <label for="td-hen-gio">Giờ</label>
+          <input type="time" id="td-hen-gio" value="${UI.esc(UI.gioVN(goc.getTime()))}">
+        </div>
+      </div>
+      <div class="grid-2 mt-8">
+        <button class="btn outline" id="td-hen-huy">Thôi</button>
+        <button class="btn primary" id="td-hen-luu">${UI.icon('check', 18)} Lưu và hẹn giờ này</button>
+      </div>`;
+    document.getElementById('td-hen-huy').onclick = () => { o.style.display = 'none'; o.innerHTML = ''; };
+    document.getElementById('td-hen-luu').onclick = () => {
+      const ngayHen = document.getElementById('td-hen-ngay').value;
+      const gio = document.getElementById('td-hen-gio').value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ngayHen) || !/^\d{2}:\d{2}$/.test(gio)) return UI.toast('Chọn ngày và giờ công bố nhé', 'error');
+      this.luuCaTuan({ congBo: { henLuc: `${ngayHen}T${gio}` } });
+    };
   },
 
   theSoanNgay(ng, i, cheDo) {
@@ -808,13 +911,19 @@ App.views.menu = {
     UI.toast(`Đã chép thực đơn ${truoc.date ? this.tieuDeNgay(truoc.date) : this.THU_MAU[truoc.lech]} sang`, 'success');
   },
 
-  // "Lưu" (`gui = false`) chỉ lưu; "Lưu và gửi cho phụ huynh" lưu rồi gửi mỗi
-  // nhà một tin (Đ264c). Máy chủ không gửi trùng khi gia đình đã thấy đúng bản này.
-  async luuCaTuan(gui) {
+  // Lưu cả tuần. `congBo` (Đ268): { ngay: true } hay { henLuc } — lưu rồi công
+  // bố / hẹn giờ. `dieuChinh`: tuần đã công bố, gửi kèm lý do (bắt buộc).
+  async luuCaTuan({ congBo = null, dieuChinh = false } = {}) {
     this.docManHinh();
     const thieuTen = this._tuan.some(ng => ng.meals.some(b => !b.label));
     if (thieuTen) return UI.toast('Mỗi bữa cần có tên bữa — mở "Sửa tên bữa và giờ ăn" để điền nhé', 'error');
-    const nut = [document.getElementById('td-luu-tuan'), document.getElementById('td-luu-gui')].filter(Boolean);
+    const oLyDo = document.getElementById('td-ly-do');
+    const lyDo = oLyDo ? oLyDo.value.trim() : '';
+    if (dieuChinh && !lyDo) {
+      if (oLyDo) oLyDo.focus();
+      return UI.toast('Thực đơn tuần này đã công bố cho phụ huynh — ghi lý do điều chỉnh giúp nhé', 'error');
+    }
+    const nut = [...document.querySelectorAll('.mn-nut-luu button, #td-hen-luu')];
     nut.forEach(b => { b.disabled = true; });
     try {
       // GỬI KÈM MÃ CƠ SỞ ĐANG XEM. Thiếu nó thì Cấp 1 đang mở bếp cơ sở 2 mà
@@ -822,7 +931,8 @@ App.views.menu = {
       const kq = await API.put('/api/menu/tuan', {
         campusId: this._coSo || '',
         ngay: this._tuan.map(ng => ({ date: ng.date, meals: ng.meals })),
-        ...(gui ? { guiPhuHuynh: true } : {}),
+        ...(lyDo ? { lyDo } : {}),
+        ...(congBo ? { congBo } : {}),
       });
       // Ngày lưu y hệt bản đang có (thực đơn mẫu, bản dùng chung, hay chính dòng
       // đang có) thì không ghi lại (Đ260d, Đ261e).
@@ -831,16 +941,42 @@ App.views.menu = {
       const luu = kq.daLuu
         ? `Đã lưu thực đơn cho ${kq.daLuu} ngày${giong ? ` — ${giong}` : ''}`
         : (giong ? `Không có gì đổi: ${giong}` : 'Chưa có ngày nào được gõ món, nên chưa lưu gì');
-      const LY_DO = { ...this.LY_DO_GUI, 'da-gui': 'Đã gửi tin thực đơn tuần cho gia đình' };
-      const tin = gui && kq.guiTin ? LY_DO[kq.guiTin.lyDo] || '' : '';
-      const ok = kq.daLuu || giong || (kq.guiTin && kq.guiTin.lyDo === 'da-gui');
-      UI.toast(tin ? `${luu}. ${tin}` : luu, ok ? 'success' : 'error');
+      let them = '';
+      if (kq.dieuChinh) them = `Đã gửi điều chỉnh cho phụ huynh (${kq.dieuChinh.soNgay} ngày)`;
+      const cb = kq.congBo;
+      if (cb && cb.loi) them = cb.loi;
+      else if (cb && cb.ngay === true) them = 'Đã công bố cho phụ huynh';
+      else if (cb && cb.henLuc) them = `Đã hẹn công bố lúc ${this.gioNgay(cb.henLuc)}`;
+      const ok = !(cb && cb.loi) && (kq.daLuu || giong || cb);
+      UI.toast(them ? `${luu}. ${them}` : luu, ok ? 'success' : 'error');
       this._dangSoanTuan = false;
       await this.taiTuan();
     } catch (err) {
       nut.forEach(b => { b.disabled = false; });
       UI.toast(err.message, 'error');
     }
+  },
+
+  // LỊCH SỬ ĐIỀU CHỈNH của tuần (Đ268) — văn phòng / quản lý: ai, lúc nào, bữa,
+  // trước → sau, lý do. Chưa điều chỉnh lần nào thì không vẽ gì.
+  veLichSu() {
+    const o = document.getElementById('mn-lich-su');
+    if (!o) return;
+    const ds = this._lichSu || [];
+    if (!ds.length) { o.innerHTML = ''; return; }
+    o.innerHTML = `
+      <div class="card" id="mn-lich-su-the">
+        <div class="card-title">Lịch sử điều chỉnh</div>
+        ${ds.map(x => `
+          <div class="list-row" style="align-items:flex-start">
+            <div class="row-main" style="min-width:0">
+              <div class="row-title">${UI.esc(this.tieuDeNgay(x.date))}</div>
+              <div class="row-sub">${UI.esc(x.nguoiSuaTen || 'Văn phòng')} · ${UI.esc(this.gioNgay(x.luc))}</div>
+              ${(x.tomTat || []).map(t => `<div class="row-sub" style="overflow-wrap:anywhere">${UI.esc(t)}</div>`).join('')}
+              <div class="row-sub muted" style="overflow-wrap:anywhere">Lý do: ${UI.esc(x.lyDo)}</div>
+            </div>
+          </div>`).join('')}
+      </div>`;
   },
 
   // Chuyển sang một tuần bất kỳ (nút ‹ ›, "Mở tuần" ở thẻ dự kiến, tin báo).
@@ -1376,7 +1512,10 @@ App.views.menu = {
       const nay = this.congNgay(UI.todayStr(), -((UI.parseDate(UI.todayStr()).getDay() + 6) % 7));
       const tuanSau = this.congNgay(nay, 7);
       if (this.laQuanTri()) this.tab = 'tuan';
-      if (thuHai === nay || thuHai === tuanSau) {
+      if (this.laGiaDinh()) {
+        // Gia đình chỉ có một tuần — máy chủ chọn; tin mở tuần nào thì Thứ Hai tuần ấy.
+        if (thuHai !== nay) this.ngay = 1;
+      } else if (thuHai === nay || thuHai === tuanSau) {
         this.week = thuHai === nay ? 0 : 1;
         this._tuanChon = null;
         if (this.week === 1 && !this.laQuanTri()) this.ngay = 1;

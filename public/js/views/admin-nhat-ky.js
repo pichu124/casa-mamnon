@@ -113,6 +113,9 @@ Object.assign(App.views.admin, {
       'menu-update': 'Sửa thực đơn',
       'menu-update-tuan': 'Sửa thực đơn cả tuần',
       'menu-gui-tuan': 'Gửi thực đơn tuần cho phụ huynh',
+      'menu-cong-bo': 'Công bố thực đơn tuần cho phụ huynh',
+      'menu-hen-cong-bo': 'Hẹn giờ công bố thực đơn tuần',
+      'menu-dieu-chinh': 'Điều chỉnh thực đơn đã công bố',
       'menu-du-kien-thang': 'Xếp thực đơn dự kiến cả tháng',
       'menu-mau-excel': 'Tải tệp Excel mẫu thực đơn',
       'cong-anh-vao': 'Chụp ảnh chấm công — giờ vào',
@@ -251,7 +254,7 @@ Object.assign(App.views.admin, {
       // Xuất báo cáo (Đ239c)
       'xuatbaocao-diemdanh-be': 'Xuất báo cáo điểm danh của bé',
       'xuatbaocao-diemdanh-co': 'Xuất báo cáo điểm danh cô và nhân viên',
-      'xuatbaocao-baocao-hoctap': 'Xuất báo cáo tháng / 6 tháng',
+      'xuatbaocao-baocao-hoctap': 'Xuất báo cáo học tập',
       'xuatbaocao-kehoach-be': 'Xuất kế hoạch của bé',
       // Đợt góp ý 18/11 (Đ260)
       'consent-mac-dinh-giay-nhap-hoc': 'Ghi đồng ý mặc định theo giấy nhập học',

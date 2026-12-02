@@ -555,8 +555,12 @@ console.log('\n[12] Bản chép có người canh — không trôi khỏi bản 
     Object.keys(banDo(xb)).length > 0 && JSON.stringify(banDo(xb)) === JSON.stringify(banDo(ke)), banDo(xb));
   const goc = (s) => [...((s.match(/const GOC_LINH_VUC = \[([\s\S]*?)\n\];/) || [])[1] || '').matchAll(/\['([^']+)', '([^']+)'\]/g)].map(m => `${m[1]}=${m[2]}`);
   check('tên lĩnh vực khớp Kế hoạch của bé', goc(xb).length >= 7 && JSON.stringify(goc(xb)) === JSON.stringify(goc(ke)), [goc(xb), goc(ke)]);
-  const chu = (s) => (s.match(/const CHU_QUY_UOC = (\{[^}]*\})/) || [])[1] || '';
-  check('chữ quy ước khớp Kế hoạch của bé', chu(xb) !== '' && chu(xb) === chu(ke), [chu(xb), chu(ke)]);
+  // Chữ quy ước (M/S/W/N/NA…) từ Đ271 là dữ liệu nhà trường sửa được, đọc từ
+  // MỘT nguồn `lib/nhan-danh-gia.js`: không phân hệ nào còn bản chép để trôi.
+  const coBanChep = (s) => /const CHU_QUY_UOC =/.test(s);
+  check('chữ quy ước: không còn bản chép ở cả Xuất báo cáo lẫn Kế hoạch của bé — cùng đọc bộ mức từ lib',
+    !coBanChep(xb) && !coBanChep(ke) && /ndg\.choManHinh\(db\)/.test(xb) && /ndg\.choManHinh\(db\)/.test(ke),
+    [coBanChep(xb), coBanChep(ke)]);
   const tuoi = (s) => (s.match(/function tuoiCuaBe\(dob\) \{[\s\S]*?\n\}/) || [])[0] || '';
   check('cách tính tuổi khớp tệp danh sách bé', tuoi(xb) !== '' && tuoi(xb) === tuoi(doc('routes/admin.js')));
 }

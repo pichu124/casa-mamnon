@@ -30,9 +30,9 @@ App.views.xuatbaocao = {
       moTa: 'Số ngày ăn ở trường, ngày vắng, ngày được hoàn tiền ăn của từng bé — đúng bảng đối chiếu cuối tháng.',
     },
     {
-      ma: 'baoCaoHocTap', id: 'bao-cao', ten: 'Báo cáo tháng và báo cáo 6 tháng', doiTuong: 'be', thoiGian: 'ngay',
+      ma: 'baoCaoHocTap', id: 'bao-cao', ten: 'Báo cáo học tập', doiTuong: 'be', thoiGian: 'ngay',
       moTa: 'Từng mục của bản báo cáo, kèm tình trạng: nháp, chờ duyệt, đã duyệt, đã gửi gia đình.',
-      loai: [['thang', 'Báo cáo tháng'], ['hocky', 'Báo cáo 6 tháng']],
+      loai: [['thang', 'Báo cáo tháng'], ['hocky', 'Báo cáo định kỳ'], ['cambridge', 'Báo cáo Cambridge'], ['thechat', 'Báo cáo thể chất (PE)']],
       duong: '/api/xuatbaocao/baocao-hoctap',
     },
     {

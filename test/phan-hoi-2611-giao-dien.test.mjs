@@ -5,13 +5,16 @@
 //
 //   1. R3-1 — gia đình đọc báo cáo 6 tháng: ô mức có chữ ("Đã vững (S)",
 //      "Chưa quan sát thấy (N)"), mức N màu xám (QUY TẮC 2).
-//   2. R3-12 (QUY TẮC 5) — cô bấm "Gửi quản lý duyệt" ở báo cáo tháng có
-//      "Đã thấy con làm được" mà hai ô việc làm tiếp trống: bị chặn, có lời
-//      nhắc, bản vẫn là nháp.
-//   3. R3-4 — gia đình chạm tin "Thực đơn tuần từ … đã có" của tuần sau: màn
-//      Thực đơn mở ở "Tuần sau", đúng ngày của tuần ấy; nhà hai con chỉ một tin.
-//   4. R3-5 — quản lý cơ sở nạp tệp Excel tuần sau chỉ sửa một ngày: ngày lấy
-//      từ bản dùng chung gắn "giống bản đang có, không đổi", nút ghi "Lưu 1 ngày".
+//   2. R3-12 — cô bấm "Gửi quản lý duyệt" ở báo cáo tháng có "Đã thấy con làm
+//      được", không có ô việc làm tiếp: trước 02/12 bị chặn; chủ dự án bỏ luật
+//      ấy ở báo cáo học tập 02/12 (Đ270) — nay sang chờ duyệt, không lời nhắc.
+//   3. R3-4 — gia đình chạm tin "Thực đơn tuần từ … đã có": sang màn Thực đơn;
+//      nhà hai con chỉ một tin. Đ268 (chủ dự án 02/12): gia đình chỉ xem MỘT tuần
+//      — màn không có nút chuyển tuần, đứng ở đúng tuần gia đình xem.
+//   4. R3-5 — quản lý cơ sở nạp tệp Excel một tuần chưa công bố, chỉ sửa một
+//      ngày: ngày lấy từ bản dùng chung gắn "giống bản đang có, không đổi", nút
+//      ghi "Lưu 1 ngày". (Đ268: dùng tuần +2 — tuần sau có thể đã tự công bố
+//      chiều thứ Sáu, khi ấy lưu phải kèm lý do.)
 //   5. R3-8 — hộp "Mời chữ từ Kế hoạch của bé" và tab Duyệt của Kế hoạch của bé
 //      ghi "tháng 11/2026", không ghi dạng máy "2026-11".
 //   6. R3-3 — gia đình xem "Kế hoạch của bé": mục chữ tự do có tiền tố
@@ -119,7 +122,10 @@ try {
   }
 
   // =========================================================================
-  console.log('\n[2] R3-12 — báo cáo tháng có nhận định mà chưa có việc làm tiếp: chặn gửi');
+  // Trước 02/12 bản này bị chặn gửi vì chưa có việc ở lớp / ở nhà (R3-12).
+  // Chủ dự án bỏ luật ấy ở báo cáo học tập 02/12 (Đ270), lý do: "hành động đó
+  // đã được cô ghi rõ ở trong ảnh hay nhận xét trong hành trình của bé rồi".
+  console.log('\n[2] R3-12 — báo cáo tháng có nhận định, không có việc làm tiếp: gửi duyệt được (chủ dự án bỏ luật chặn 02/12)');
   {
     const THANG = HOM.slice(0, 7);
     const dm = (await req('GET', '/api/kehoachbe/bai-hoc', { cookie: GV })).data.baiHoc;
@@ -152,33 +158,31 @@ try {
     check(`[5] hộp "Mời chữ" ghi "Kế hoạch của bé ${chuThang}", không ghi "${THANG}"`,
       hopMoi.includes(`Kế hoạch của bé ${chuThang}`) && !hopMoi.includes(THANG), hopMoi.slice(0, 300));
     await page.evaluate(() => UI.closeModal());
+    check('màn soạn không còn ô "Ở nhà gia đình chơi cùng con"', await page.locator('#bc-nha').count() === 0);
     await page.click('#bc-gui');
     await page.waitForTimeout(1200);
     const loi = await page.locator('#toast, .toast').allInnerTexts().catch(() => []);
-    check('lời nhắc hiện ra: cần ghi "ở lớp cô làm gì tiếp" hoặc "ở nhà…"',
-      loi.some(t => /ở lớp cô làm gì tiếp/.test(t)), loi);
-    const ban = (await req('GET', `/api/baocaohoctap/ban/${banId}`, { cookie: GV })).data.ban;
-    check('bản vẫn là nháp, chưa sang chờ duyệt', ban.trangThai === 'nhap', ban.buoc);
-    await page.fill('#bc-nha', 'Cho con xếp chồng các hộp sữa từ to đến nhỏ.');
-    await page.click('#bc-gui');
-    await page.waitForTimeout(1200);
+    check('không còn lời nhắc "ở lớp cô làm gì tiếp"', !loi.some(t => /ở lớp cô làm gì tiếp/.test(t)), loi);
     const sau = (await req('GET', `/api/baocaohoctap/ban/${banId}`, { cookie: GV })).data.ban;
-    check('ghi một dòng "Ở nhà gia đình chơi cùng con" rồi bấm gửi: sang chờ duyệt', sau.buoc === 'cho-duyet', sau.buoc);
+    check('bấm gửi: bản sang chờ duyệt', sau.buoc === 'cho-duyet', sau.buoc);
     await ctx.close();
   }
 
   // =========================================================================
-  console.log('\n[3] R3-4 — chạm tin thực đơn tuần sau: mở đúng tuần sau');
+  console.log('\n[3] R3-4 — chạm tin thực đơn: sang màn Thực đơn, đúng tuần gia đình xem');
   {
     const cong = (s, n) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
     const t2 = cong(HOM, -((new Date(`${HOM}T00:00:00Z`).getUTCDay() + 6) % 7));
-    const t2Sau = cong(t2, 7);
+    const t2Xa = cong(t2, 21);
     const ddmm = (x) => `${x.slice(8, 10)}/${x.slice(5, 7)}`;
-    // Đ264c: báo gia đình qua nút "Lưu và gửi cho phụ huynh" (`guiPhuHuynh: true`).
-    const luu = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', guiPhuHuynh: true,
-      ngay: [{ date: t2Sau, meals: [{ type: 'lunch', label: 'Bữa trưa', time: '11:20', items: ['Cơm gà Đ261e'] }] }] } });
-    check('đối chứng — văn phòng lưu thực đơn tuần sau của cơ sở 1', luu.status === 200 && luu.data.daLuu === 1, luu.data);
-    const tieuDe = `Thực đơn tuần từ ${ddmm(t2Sau)} đã có`;
+    // Đ268: báo gia đình lúc CÔNG BỐ ("Lưu và công bố ngay", `congBo`), thay nút
+    // "Lưu và gửi cho phụ huynh" của Đ264c. Tuần +3: chưa ai công bố, ngày nào chạy cũng vậy.
+    const luu = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', congBo: { ngay: true },
+      ngay: [{ date: t2Xa, meals: [{ type: 'lunch', label: 'Bữa trưa', time: '11:20', items: ['Cơm gà Đ261e'] }] }] } });
+    check('đối chứng — văn phòng lưu và công bố thực đơn tuần +3 của cơ sở 1',
+      luu.status === 200 && luu.data.daLuu === 1 && luu.data.congBo && luu.data.congBo.ngay === true, luu.data);
+    const tieuDe = `Thực đơn tuần từ ${ddmm(t2Xa)} đã có`;
+    const tuanGiaDinh = (await req('GET', '/api/menu', { cookie: (await login('phuhuynh', '123456')).cookie })).data.from;
 
     const { ctx, page } = await moTrang();
     await dangNhap(page, 'phuhuynh', '123456');       // p1: hai con, Chồi 2 và Lá 1
@@ -188,10 +192,9 @@ try {
     await dong.first().click();
     await page.waitForTimeout(1500);
     check('chạm tin → sang màn Thực đơn', (await page.evaluate(() => location.hash)) === '#/menu', await page.evaluate(() => location.hash));
-    const dangChon = await page.locator('#menu-seg button.active').innerText().catch(() => '');
-    check('màn Thực đơn đang ở "Tuần sau"', dangChon.trim() === 'Tuần sau', dangChon);
-    const man = await chuMan(page);
-    check('…và hiện món của tuần ấy', /Cơm gà Đ261e/.test(man), man.slice(0, 400));
+    check('màn Thực đơn của gia đình không có nút chuyển tuần', await page.locator('#menu-seg').count() === 0);
+    const tenTuan = await page.locator('#mn-ten-tuan').innerText().catch(() => '');
+    check('…đứng ở đúng tuần gia đình xem', tenTuan.includes(ddmm(tuanGiaDinh)), [tenTuan, tuanGiaDinh]);
     await ctx.close();
   }
 
@@ -202,9 +205,13 @@ try {
     await req('POST', '/api/auth/set-new-password', { cookie: qlTam.cookie, body: { newPassword: 'quanly2026' } });
     const QL = (await login('ph2611gd_ql', 'quanly2026')).cookie;
     const cong = (x, n) => new Date(Date.parse(`${x}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-    const t2Sau = cong(cong(HOM, -((new Date(`${HOM}T00:00:00Z`).getUTCDay() + 6) % 7)), 7);
-    const xem = (await req('GET', '/api/menu?week=1', { cookie: QL })).data.menus;
-    check('đối chứng — tuần sau của cơ sở 1: thứ Hai bản riêng, bốn ngày lấy từ bản dùng chung',
+    const t2Sau = cong(cong(HOM, -((new Date(`${HOM}T00:00:00Z`).getUTCDay() + 6) % 7)), 14);
+    // Dựng tuần +2 ("tuần sau nữa" ở ô chọn tuần của thẻ Excel): năm ngày bản dùng chung, thứ Hai cơ sở 1 có bản riêng.
+    const bua = (mon) => [{ type: 'lunch', label: 'Bữa trưa', time: '11:20', items: [mon, 'Canh rau'] }];
+    await req('PUT', '/api/menu/tuan', { cookie: QT, body: { ngay: [0, 1, 2, 3, 4].map(i => ({ date: cong(t2Sau, i), meals: bua(`Chung ${i}`) })) } });
+    await req('PUT', '/api/menu/tuan', { cookie: QL, body: { ngay: [{ date: t2Sau, meals: bua('Riêng cơ sở 1') }] } });
+    const xem = (await req('GET', `/api/menu?tuan=${t2Sau}`, { cookie: QL })).data.menus;
+    check('đối chứng — tuần +2 của cơ sở 1: thứ Hai bản riêng, bốn ngày lấy từ bản dùng chung',
       xem.length === 5 && xem[0].rieng && xem.slice(1).every(m => !m.rieng), xem.map(m => [m.date, m.rieng]));
     const r = await fetch(`${sv.BASE}/api/menu/mau-excel?tuan=${t2Sau}`, { headers: { Cookie: QL } });
     const trang = xlsx.doc(Buffer.from(await r.arrayBuffer())).find(b => b.ten === 'Thực đơn');
@@ -214,8 +221,9 @@ try {
 
     const { ctx, page } = await moTrang();
     await dangNhap(page, 'ph2611gd_ql', 'quanly2026');
-    await moMan(page, '#/menu');
+    await moMan(page, `#/menu/tuan/${t2Sau}`);
     await page.waitForSelector('#mn-xl-file', { state: 'attached', timeout: 10000 });
+    await page.selectOption('#mn-xl-tuan', t2Sau);
     await page.setInputFiles('#mn-xl-file', {
       name: 'thuc-don.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: tep });
     await page.waitForSelector('#mn-xl-xem', { timeout: 10000 });
@@ -226,7 +234,7 @@ try {
     check('nút lưu chỉ tính ngày có đổi: "Lưu 1 ngày vào thực đơn"', /Lưu 1 ngày vào thực đơn/.test(nut), nut);
     await page.click('#mn-xl-luu');
     await page.waitForTimeout(1500);
-    const sau = (await req('GET', '/api/menu?week=1', { cookie: QL })).data.menus;
+    const sau = (await req('GET', `/api/menu?tuan=${t2Sau}`, { cookie: QL })).data.menus;
     check('lưu xong: chỉ thứ Ba thành bản riêng, ba ngày kia vẫn theo bản dùng chung',
       sau.map(m => m.rieng).join() === 'true,true,false,false,false', sau.map(m => [m.date, m.rieng]));
     await ctx.close();

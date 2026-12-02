@@ -7,7 +7,8 @@
 //   [2] Lựa chọn mang chữ kiểu thất bại bị MÁY CHỦ từ chối — cả khi gõ không
 //       dấu — kèm lời gợi ý chữ khác. Chữ bình thường không bị bắt nhầm.
 //   [3] Cô trả lời: ô ngắn một dòng, ô lựa chọn chỉ nhận chữ trong danh sách.
-//   [4] QUY TẮC 5: ô lựa chọn đã chọn là một nhận định — gửi phải kèm việc làm tiếp.
+//   [4] Ô lựa chọn đã chọn gửi duyệt được mà KHÔNG cần ô việc làm tiếp (trước
+//       02/12 phải kèm — chủ dự án bỏ luật ấy ở báo cáo học tập 02/12, Đ270).
 //   [5] Gia đình đọc chữ đã chọn; tệp xuất báo cáo ra đúng chữ.
 //   [6] Quyền: hiệu trưởng + quản lý cơ sở soạn được (mẫu dùng chung cả trường),
 //       cô / văn phòng cơ sở / kế toán thì không.
@@ -148,17 +149,18 @@ try {
   check('bỏ chọn (chữ rỗng) thì ô về trống', boChon.status === 200 && (doc3?.dong || []).find(d => d.kieu === 'chon')?.chu === '', doc3?.dong);
 
   // =========================================================================
-  console.log('\n[4] QUY TẮC 5 — ô lựa chọn đã chọn là một nhận định');
+  // Trước 02/12 bản chỉ có ô lựa chọn mà chưa có việc làm tiếp thì bị chặn
+  // (400). Chủ dự án bỏ 02/12, lý do: "hành động đó đã được cô ghi rõ ở trong
+  // ảnh hay nhận xét trong hành trình của bé rồi" — cô cần thì người soạn mẫu
+  // thêm một câu Trả lời dài vào mẫu.
+  console.log('\n[4] Ô lựa chọn đã chọn gửi duyệt được, không đòi việc làm tiếp (chủ dự án bỏ 02/12)');
   {
     const b = await moBan('2025-07-01', '2025-12-31');
     const idc = (b?.dong || []).find(d => d.kieu === 'chon')?.id;
     await req('PUT', `/api/baocaohoctap/ban/${b.id}`, { cookie: GV, body: { o: [{ dongId: idc, chu: 'Đã làm được' }] } });
     const gui = await req('POST', `/api/baocaohoctap/ban/${b.id}/gui`, { cookie: GV, body: {} });
-    check('bản chỉ có ô lựa chọn, chưa có việc làm tiếp → không gửi được (400)',
-      gui.status === 400 && /ở nhà gia đình chơi gì cùng con/.test(gui.data?.error || ''), [gui.status, gui.data]);
-    await req('PUT', `/api/baocaohoctap/ban/${b.id}`, { cookie: GV, body: { oNhaChoiGi: 'Cho con tự xúc cơm bữa tối.' } });
-    const gui2 = await req('POST', `/api/baocaohoctap/ban/${b.id}/gui`, { cookie: GV, body: {} });
-    check('ghi thêm việc ở nhà thì gửi được', gui2.status === 200 && gui2.data?.choDuyet === true, [gui2.status, gui2.data]);
+    check('bản chỉ có ô lựa chọn, chưa có việc làm tiếp → gửi duyệt được',
+      gui.status === 200 && gui.data?.choDuyet === true, [gui.status, gui.data]);
 
     const b2 = await moBan('2025-01-01', '2025-06-30');
     const idn = (b2?.dong || []).find(d => d.kieu === 'ngan')?.id;

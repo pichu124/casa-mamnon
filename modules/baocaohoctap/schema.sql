@@ -21,7 +21,7 @@
 -- tháng, không phải hai con số tuổi tròn.
 CREATE TABLE IF NOT EXISTS baocaohoctap_mau (
   id         TEXT PRIMARY KEY,
-  loai       TEXT NOT NULL,               -- thang | hocky | cambridge
+  loai       TEXT NOT NULL,               -- thang | hocky | cambridge | thechat
   ten        TEXT NOT NULL,
   tuThang    INTEGER NOT NULL DEFAULT 0,
   denThang   INTEGER NOT NULL DEFAULT 72,

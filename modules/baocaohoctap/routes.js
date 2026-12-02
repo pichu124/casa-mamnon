@@ -1,10 +1,13 @@
-// BÁO CÁO HỌC TẬP — ba loại báo cáo của trường CASA, dựng theo bảy tệp mẫu
+// BÁO CÁO HỌC TẬP — các loại báo cáo của trường CASA, dựng theo bảy tệp mẫu
 // nhà trường gửi ngày 30/08.
 //
-// BA LOẠI, ĐÚNG NHƯ NHÀ TRƯỜNG LIỆT KÊ
+// BỐN LOẠI (phiếu thử 02/12 thêm loại thứ tư)
 //   • 'thang'     — Báo cáo tháng
-//   • 'hocky'     — Báo cáo định kỳ 6 tháng/lần
+//   • 'hocky'     — Báo cáo định kỳ (trước 02/12 gọi "Báo cáo 6 tháng"; mã giữ
+//                   nguyên để mẫu và bản báo cáo đã có không phải đổi gì)
 //   • 'cambridge' — Báo cáo theo chương trình Cambridge riêng
+//   • 'thechat'   — Báo cáo thể chất (PE). Mẫu đang có KHÔNG tự chuyển sang
+//                   loại này: người soạn đổi loại trong trình soạn nếu muốn.
 //
 // ĐIỀU PHẢI NÊU RA TRƯỚC KHI VIẾT DÒNG ĐẦU TIÊN
 //
@@ -57,14 +60,17 @@ const huyHieu = require('../../lib/huy-hieu');
 const baoNT = require('../../lib/bao-nha-truong');
 const tbnv = require('../../lib/thong-bao-nv');
 const xlsx = require('../../lib/xlsx');
+// Bộ mức đánh giá — nguồn chung của mọi phân hệ (Đ271).
+const ndg = require('../../lib/nhan-danh-gia');
 
 const NGAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const THANG_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const LOAI = [
   ['thang', 'Báo cáo tháng'],
-  ['hocky', 'Báo cáo 6 tháng'],
+  ['hocky', 'Báo cáo định kỳ'],
   ['cambridge', 'Báo cáo Cambridge'],
+  ['thechat', 'Báo cáo thể chất (PE)'],
 ];
 const MA_LOAI = LOAI.map(x => x[0]);
 
@@ -118,47 +124,13 @@ function chuongTrinhCuaGoc(ma) {
   return CHUONG_TRINH_CUA_GOC[String(ma || '')] || 'chu-nhiem';
 }
 
-// NĂM TRẠNG THÁI — PHẢI TRÙNG KHỚP với phân hệ Hành trình học tập.
-//
-// Chép lại thay vì gọi sang phân hệ kia, cùng lý do đã ghi ở Kế hoạch của bé:
-// hai phân hệ cắm thêm không được phụ thuộc nhau, tắt cái này thì cái kia
-// phải chạy y nguyên. Đổi lại, bài test đối chiếu ba danh sách với nhau và
-// báo đỏ nếu chúng trôi khỏi nhau.
-//
-// Cột thứ ba là chữ cái trên tờ giấy nhà trường đang dùng. Nó chỉ là NHÃN
-// hiển thị, không có nơi nào trong mã đọc nó ra để so sánh hay sắp xếp.
-const MUC = [
-  ['chua-day', 'Chưa dạy', 'NA'],
-  ['chua-quan-sat-thay', 'Chưa quan sát thấy', 'N'],
-  ['dang-hinh-thanh', 'Đang hình thành', 'W'],
-  ['da-vung', 'Đã vững', 'S'],
-  ['vuot-troi', 'Vượt trội', 'M'],
-];
-const MA_MUC = MUC.map(x => x[0]);
+// BỘ MỨC (Đ271) — không còn bản chép riêng: danh sách mức, chữ, ký tự quy
+// ước (M/S/W/N/NA…) và diễn giải đọc từ `lib/nhan-danh-gia.js`, nơi nhà trường
+// thêm / ẩn mức. Ký tự chỉ là NHÃN hiển thị, không nơi nào so sánh hay sắp
+// xếp theo nó.
 
 // Ba nhãn cô tích cho một bài ở Kế hoạch của bé (`kehoachbe_muc_bai.nhan`).
 const NHAN = { 'hoc-moi': 'học mới', 'on-tap': 'ôn tập', 'mo-rong': 'mở rộng' };
-
-// Ba mức nghĩa là CÔ ĐÃ THẤY BÉ LÀM. Hai mức còn lại ('chua-day',
-// 'chua-quan-sat-thay') thì chưa có gì để hành động.
-//
-// Danh sách này chép cùng nội dung với `DA_QUAN_SAT_THAY` của phân hệ Hành
-// trình, và CỐ Ý chép chứ không require sang: hai phân hệ cắm thêm không được
-// phụ thuộc nhau, tắt cái này thì cái kia phải chạy y nguyên — cùng lý do đã
-// ghi ở bảng `MUC` bên trên.
-const DA_QUAN_SAT_THAY = ['dang-hinh-thanh', 'da-vung', 'vuot-troi'];
-
-// QUY TẮC 5 Ở BÁO CÁO THÁNG (Đ261e). Bản tháng không có ô mức: nhận định nằm
-// trong chữ máy điền sẵn từ Kế hoạch của bé (`dienSanTuKeHoach`) — dòng "Đã
-// thấy con làm được: …" và chữ quy ước W/S/M cạnh từng bài ("• Rót nước (ôn
-// tập · S)"). Chữ N/NA không phải nhận định, cùng luật với `DA_QUAN_SAT_THAY`.
-// Dòng "Tiếp tục cùng con: …" KHÔNG phải gợi ý hành động cho gia đình: gợi ý
-// chỉ là hai ô `oLopLamGi` / `oNhaChoiGi`, máy không bao giờ điền sẵn.
-const NHAN_DINH_TRONG_CHU = [
-  /^\s*Đã thấy con làm được\s*:/m,
-  /^\s*•[^\n]*\((?:[^()\n]*·\s*)?(?:W|S|M)\)\s*$/m,
-];
-const coNhanDinhTrongChu = (chu) => NHAN_DINH_TRONG_CHU.some(re => re.test(String(chu || '')));
 
 const KIEU_DONG = ['chu', 'muc', 'ngan', 'chon'];
 
@@ -301,6 +273,19 @@ module.exports = (app, { db, modules }) => {
   function thayBangCua(mauId) {
     const r = db.first('baocaohoctap_mau_thay', 'SELECT mauMoi FROM baocaohoctap_mau_thay WHERE mauCu = ?', [mauId]);
     return r ? r.mauMoi : null;
+  }
+
+  // Bản mới nhất của một mẫu: đi theo chuỗi "lưu thành bản mới" tới cuối.
+  // Bản báo cáo viết theo bản cũ vẫn là bản "của mẫu này" khi cô chọn bản mới
+  // ở Sổ của nhóm. Trần 50 bước để dữ liệu hỏng (vòng lặp) không treo máy chủ.
+  function mauMoiNhat(mauId) {
+    let id = mauId;
+    for (let i = 0; i < 50; i++) {
+      const moi = thayBangCua(id);
+      if (!moi || moi === mauId) break;
+      id = moi;
+    }
+    return id;
   }
 
   function goiMau(m, thayBang) {
@@ -568,7 +553,7 @@ module.exports = (app, { db, modules }) => {
       .map(r => [r.mauCu, r.mauMoi]));
     res.json({
       loai: LOAI.map(([ma, ten]) => ({ ma, ten })),
-      muc: MUC.map(([ma, ten, chuCai]) => ({ ma, ten, chuCai })),
+      muc: ndg.choManHinh(db),
       mau: ds.map(m => goiMau(m, thay.get(m.id) || null)),
       kieuCau: KIEU_CAU.map(([ma, ten]) => ({ ma, ten })),
       luaChonGoiY: LUA_CHON_GOI_Y,
@@ -920,33 +905,52 @@ module.exports = (app, { db, modules }) => {
     const dsBe = db.all('students',
       'SELECT * FROM students WHERE classId = ? AND active = 1 ORDER BY name', [classId]);
     const ban = new Map();
+    const cacBan = new Map();
     if (dsBe.length) {
       const marks = dsBe.map(() => '?').join(',');
+      const moiNhat = new Map();
+      const tenMau = new Map();
       for (const x of db.all('baocaohoctap_ban',
         `SELECT b.* FROM baocaohoctap_ban b
            JOIN baocaohoctap_mau m ON m.id = b.mauId
           WHERE b.studentId IN (${marks}) AND b.tuNgay = ? AND b.denNgay = ? AND m.loai = ?`,
         [...dsBe.map(b => b.id), tuNgay, denNgay, loai])) {
+        if (!moiNhat.has(x.mauId)) {
+          moiNhat.set(x.mauId, mauMoiNhat(x.mauId));
+          tenMau.set(x.mauId, (layMau(x.mauId) || {}).ten || '');
+        }
         ban.set(x.studentId, x);
+        if (!cacBan.has(x.studentId)) cacBan.set(x.studentId, []);
+        cacBan.get(x.studentId).push({ ...x, mauMoiNhat: moiNhat.get(x.mauId), mauTen: tenMau.get(x.mauId) });
       }
     }
+    const trangThaiBan = (x) => {
+      if (x) baoNeuToiNgay(x);   // tới ngày công bố thì báo gia đình (lười)
+      const d = x ? duyetCua(x.id) : null;
+      return {
+        banId: x ? x.id : null,
+        trangThai: x ? x.trangThai : null,
+        daGui: !!x && x.trangThai === 'da-gui',
+        buoc: x ? buocCua(x, d) : null,
+        ngayCongBo: d ? d.ngayCongBo : '',
+        yKien: d && d.trangThai === 'tu-choi' ? d.yKien : '',
+      };
+    };
     res.json({
       classId, tuNgay, denNgay, loai,
-      danhSach: dsBe.map(b => {
-        const x = ban.get(b.id);
-        if (x) baoNeuToiNgay(x);   // tới ngày công bố thì báo gia đình (lười)
-        const d = x ? duyetCua(x.id) : null;
-        return {
-          studentId: b.id, hoTen: b.name, avatar: b.avatar,
-          thangTuoi: thangTuoi(b.dob, denNgay),
-          banId: x ? x.id : null,
-          trangThai: x ? x.trangThai : null,
-          daGui: !!x && x.trangThai === 'da-gui',
-          buoc: x ? buocCua(x, d) : null,
-          ngayCongBo: d ? d.ngayCongBo : '',
-          yKien: d && d.trangThai === 'tu-choi' ? d.yKien : '',
-        };
-      }),
+      danhSach: dsBe.map(b => ({
+        studentId: b.id, hoTen: b.name, avatar: b.avatar,
+        thangTuoi: thangTuoi(b.dob, denNgay),
+        ...trangThaiBan(ban.get(b.id)),
+        // CHỌN LOẠI → MẪU → BÉ (phiếu thử 02/12). Một lứa tuổi có thể có nhiều
+        // mẫu cùng loại, và một bé có thể có nhiều bản cùng kỳ nếu khác mẫu: các
+        // ô ở trên chỉ nói về MỘT bản. `cacBan` là mọi bản cùng loại trong kỳ,
+        // kèm `mauMoiNhat` để bản viết theo bản cũ của mẫu (Đ266) vẫn khớp với
+        // mẫu cô đang chọn, và `mauTen` để bản của mẫu đã tắt vẫn mở được.
+        cacBan: (cacBan.get(b.id) || []).map(x => ({
+          mauId: x.mauId, mauMoiNhat: x.mauMoiNhat, mauTen: x.mauTen, ...trangThaiBan(x),
+        })),
+      })),
     });
   });
 
@@ -1071,13 +1075,18 @@ module.exports = (app, { db, modules }) => {
     if (!be) return res.status(404).json({ error: 'Không tìm thấy bé này' });
     if (chanNeuNgungHoSo(res, studentId)) return;
 
-    const daCo = db.first('baocaohoctap_ban',
-      'SELECT * FROM baocaohoctap_ban WHERE studentId = ? AND mauId = ? AND tuNgay = ? AND denNgay = ?',
-      [studentId, mau.id, tuNgay, denNgay]);
+    // Kiểm trùng theo (bé, mẫu, kỳ) — khác mẫu thì là bản khác, kể cả cùng loại.
+    // "Cùng mẫu" gồm cả bản viết theo bản cũ của mẫu (Đ266 lưu thành bản mới):
+    // mở lại bản ấy, không đẻ bản thứ hai.
+    const goc = mauMoiNhat(mau.id);
+    const trongKy = db.all('baocaohoctap_ban',
+      'SELECT * FROM baocaohoctap_ban WHERE studentId = ? AND tuNgay = ? AND denNgay = ?',
+      [studentId, tuNgay, denNgay]);
+    const daCo = trongKy.find(x => x.mauId === mau.id) || trongKy.find(x => mauMoiNhat(x.mauId) === goc);
     if (daCo) {
       // MỞ LẠI cũng điền sẵn: kế hoạch có thể vừa được nhìn lại sau khi bản
       // này mở lần đầu. Vẫn chỉ ô còn trống, vẫn chỉ bản nháp.
-      const daDienSan = dienSanTuKeHoach(daCo, mau);
+      const daDienSan = dienSanTuKeHoach(daCo, layMau(daCo.mauId));
       return res.json({ ok: true, daCoSan: true, daDienSan, ban: banDayDu(daCo) });
     }
 
@@ -1127,21 +1136,21 @@ module.exports = (app, { db, modules }) => {
         WHERE mb.keId = ? ORDER BY mb.rowid`, [ke.id]).filter(m => m.ten);
     // CHỮ QUY ƯỚC CỦA TỪNG BÀI (chủ dự án chốt 07/10: dùng cả trong Báo cáo
     // tháng). Cô nhìn lại từng bài bằng M/S/W/N/NA ở Kế hoạch của bé (Đ230);
-    // đọc bảng phụ ấy, không có thì như cũ. Chữ lấy từ `MUC` của chính tệp này
-    // — một bộ chữ cho cả phân hệ.
+    // đọc bảng phụ ấy, không có thì như cũ. Chữ lấy từ bộ mức chung (Đ271).
+    const boMuc = ndg.choManHinh(db);
     const mucDoBai = new Map();
     const tiepTucBai = new Map();
     try {
       for (const r of db.all('kehoachbe_bai_muc_do',
         `SELECT d.mucBaiId, d.mucDo, d.tiepTuc FROM kehoachbe_bai_muc_do d
            JOIN kehoachbe_muc_bai mb ON mb.id = d.mucBaiId WHERE mb.keId = ?`, [ke.id])) {
-        if (MA_MUC.includes(r.mucDo)) mucDoBai.set(r.mucBaiId, r.mucDo);
+        if (boMuc.some(x => x.ma === r.mucDo)) mucDoBai.set(r.mucBaiId, r.mucDo);
         if (r.tiepTuc) tiepTucBai.set(r.mucBaiId, r.tiepTuc);
       }
     } catch (_) { /* phân hệ Kế hoạch đời cũ chưa có bảng mức độ */ }
     const chuCuaBai = (m) => {
-      const t = MUC.find(x => x[0] === mucDoBai.get(m.id));
-      return t ? t[2] : '';
+      const t = boMuc.find(x => x.ma === mucDoBai.get(m.id));
+      return t ? t.chuCai : '';
     };
     const TIEP = { 'hoc-moi': 'tháng sau dạy mới', 'on-tap': 'tháng sau ôn tập', 'mo-rong': 'tháng sau mở rộng' };
     const muc = db.all('kehoachbe_muc', 'SELECT * FROM kehoachbe_muc WHERE keId = ? ORDER BY rowid', [ke.id]);
@@ -1172,7 +1181,7 @@ module.exports = (app, { db, modules }) => {
         // gia đình không phải đoán "S" là gì.
         const chuDung = [...new Set(bg.map(chuCuaBai).filter(Boolean))];
         if (chuDung.length) {
-          dong.push(`Chữ quy ước: ${MUC.filter(x => chuDung.includes(x[2])).reverse().map(x => `${x[2]} = ${x[1].toLowerCase()}`).join(', ')}.`);
+          dong.push(`Chữ quy ước: ${boMuc.filter(x => chuDung.includes(x.chuCai)).reverse().map(x => `${x.chuCai} = ${x.ten.toLowerCase()}`).join(', ')}.`);
         }
         const coNhanXet = bg.filter(m => String(m.nhanXet || '').trim());
         if (coNhanXet.length) {
@@ -1242,7 +1251,9 @@ module.exports = (app, { db, modules }) => {
       let muc = '';
       if (d.kieu === 'muc') {
         muc = String(x.muc || '');
-        if (muc && !MA_MUC.includes(muc)) {
+        const mucCu = () => (db.first('baocaohoctap_o',
+          'SELECT muc FROM baocaohoctap_o WHERE banId = ? AND dongId = ?', [ban.id, d.id]) || {}).muc;
+        if (muc && !ndg.maHopLe(db, muc, mucCu)) {
           return res.status(400).json({ error: 'Có ô chọn mức chưa hợp lệ' });
         }
       }
@@ -1331,43 +1342,13 @@ module.exports = (app, { db, modules }) => {
       return res.status(400).json({ error: 'Báo cáo chưa có nội dung nào, cô ghi thêm rồi gửi nhé' });
     }
 
-    // QUY TẮC 5 — ĐÁNH GIÁ PHẢI DẪN TỚI HÀNH ĐỘNG.
-    //
-    // Đây là màn hình DUY NHẤT gia đình đọc được nhãn năm mức. Phân hệ Hành
-    // trình chỉ trả `trangThai` cho cô và quản lý, không bao giờ cho phụ
-    // huynh; còn bản báo cáo thì mang thẳng nhãn ấy tới nhà. Nên chốt QUY TẮC 5
-    // của Hành trình một mình là không đủ — chỗ chữ tới tay gia đình lại là
-    // chỗ chưa có chốt nào.
-    //
-    // Không kèm việc làm được thì gia đình đọc xong chỉ còn một nhãn xếp con
-    // mình vào một trong năm ô, không biết làm gì tiếp — đúng thứ QUY TẮC 5
-    // sinh ra để tránh.
-    //
-    // CHỈ ÉP KHI CÔ NÓI ĐÃ THẤY BÉ LÀM, giống hệt Hành trình: hai mức "Chưa
-    // dạy" và "Chưa quan sát thấy" không ép, vì ép cô nghĩ ra một việc cho thứ
-    // chưa xảy ra là biến quy tắc thành thủ tục giấy tờ — và còn dựng lại đúng
-    // áp lực mà QUY TẮC 2 tránh.
-    const soODaThay = db.count(
-      `SELECT COUNT(*) AS n FROM baocaohoctap_o WHERE banId = ? AND muc IN (${
-        DA_QUAN_SAT_THAY.map(() => '?').join(',')})`,
-      [ban.id, ...DA_QUAN_SAT_THAY]);
-    // Ô "Lựa chọn" đã chọn (Đ266) cũng là một nhận định: cô xếp việc bé làm
-    // vào một trong các lựa chọn của mẫu.
-    const dongChon = dongCuaMau(ban.mauId).filter(d => d.kieu === 'chon').map(d => d.id);
-    const soOChon = dongChon.length ? db.count(
-      `SELECT COUNT(*) AS n FROM baocaohoctap_o WHERE banId = ? AND chu != '' AND dongId IN (${dongChon.map(() => '?').join(',')})`,
-      [ban.id, ...dongChon]) : 0;
-    const coNhanDinh = soODaThay > 0 || soOChon > 0 || db.all('baocaohoctap_o',
-      "SELECT chu FROM baocaohoctap_o WHERE banId = ? AND chu != ''", [ban.id]).some(x => coNhanDinhTrongChu(x.chu));
-    if (coNhanDinh
-      && !String(ban.oLopLamGi || '').trim() && !String(ban.oNhaChoiGi || '').trim()) {
-      return res.status(400).json({
-        error: 'Bản này đã ghi nhận điều cô quan sát thấy ở bé. Cô ghi thêm một dòng '
-          + '"ở lớp cô làm gì tiếp" hoặc "ở nhà gia đình chơi gì cùng con" giúp nhé — '
-          + 'một nhận định không kèm việc làm được thì gia đình đọc xong không biết '
-          + 'làm gì với nó.',
-      });
-    }
+    // KHÔNG CÒN CHẶN GỬI VÌ THIẾU "Ở LỚP CÔ LÀM GÌ TIẾP / Ở NHÀ…" (chủ dự án
+    // bỏ 02/12, phiếu thử báo cáo học tập). Lý do nguyên văn: "bỏ hẳn ở báo
+    // cáo, cô cần thì sẽ tự cho thêm vào xong. lý giải vì hành động đó đã được
+    // cô ghi rõ ở trong ảnh hay nhận xét trong hành trình của bé rồi." Cô cần
+    // thì người soạn mẫu thêm một câu Trả lời dài vào mẫu. QUY TẮC 5 vẫn chốt ở
+    // Hành trình học tập và Kế hoạch của bé. Hai cột cũ giữ nguyên: bản đã có
+    // chữ ở đó vẫn hiện cho gia đình và vẫn ra tệp xuất.
 
     // ĐỢT 2 — "GỬI" LÀ GỬI QUẢN LÝ DUYỆT, KHÔNG PHẢI GỬI THẲNG GIA ĐÌNH.
     //

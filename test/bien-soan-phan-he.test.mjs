@@ -620,12 +620,13 @@ console.log('\n[8b] Báo cáo học tập — nhà trường soạn mẫu, cô s
   check('cô thấy nút soạn báo cáo cho bé của nhóm mình', nutSoan > 0, nutSoan);
 
   await page.locator('[data-tao]').first().click();
-  await page.waitForSelector('#bc-tong', { timeout: 8000 });
+  // Đ270: khối "Cô kể thêm" (ô #bc-tong) bỏ khỏi màn soạn (chủ dự án 02/12) —
+  // chờ nút Lưu nháp thay cho ô ấy.
+  await page.waitForSelector('#bc-luu', { timeout: 8000 });
   const soOChu = await page.locator('[data-chu]').count();
   check('bản báo cáo dựng đúng các dòng của mẫu', soOChu > 0, soOChu);
 
   await page.locator('[data-chu]').first().fill('Con tự xúc cơm và gọi cô khi cần.');
-  await page.fill('#bc-tong', 'Tháng này con vui vẻ, hợp tác với cô và các bạn.');
   await page.click('#bc-luu');
   await page.waitForTimeout(1800);
 
@@ -637,13 +638,10 @@ console.log('\n[8b] Báo cáo học tập — nhà trường soạn mẫu, cô s
   await page.click('#bc-quay');
   await page.waitForTimeout(1200);
   await page.locator('[data-mo]').first().click();
-  await page.waitForSelector('#bc-tong', { timeout: 8000 });
+  await page.waitForSelector('#bc-luu', { timeout: 8000 });
   const giuChu = await page.locator('[data-chu]').first().inputValue().catch(() => '');
-  const giuTong = await page.inputValue('#bc-tong').catch(() => '');
   check('MỞ LẠI MÀN VẪN THẤY ĐÚNG CHỮ CÔ ĐÃ GÕ TRONG Ô DÒNG',
     giuChu.includes('tự xúc cơm'), giuChu);
-  check('và đúng phần tổng hợp cô đã gõ',
-    giuTong.includes('vui vẻ, hợp tác'), giuTong);
 
   // NHÁP CHƯA GỬI THÌ GIA ĐÌNH KHÔNG THẤY — kiểm ngay trên trình duyệt, vì
   // đây là ranh giới dễ hỏng nhất và cũng là chỗ chỉ nhìn API thì không thấy
@@ -652,7 +650,7 @@ console.log('\n[8b] Báo cáo học tập — nhà trường soạn mẫu, cô s
   await moMan('#/baocaohoctap');
   const chuDoc = await page.locator('#app').innerText().catch(() => '');
   check('gia đình KHÔNG đọc được nội dung nháp của cô',
-    !chuDoc.includes('tự xúc cơm') && !chuDoc.includes('vui vẻ, hợp tác'),
+    !chuDoc.includes('tự xúc cơm'),
     chuDoc.slice(0, 160));
 }
 

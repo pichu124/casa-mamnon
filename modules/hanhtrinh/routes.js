@@ -81,11 +81,13 @@ const TRANG_THAI = [
 ];
 const MA_TRANG_THAI = TRANG_THAI.map(x => x[0]);
 
-// NHÃN NHÀ TRƯỜNG ĐÃ SỬA, NẾU CÓ (Đ185, Câu 6).
+// BỘ MỨC HIỆN HÀNH (Đ185, Đ271).
 //
-// `TRANG_THAI` ở trên là nhãn MẶC ĐỊNH và vẫn là nguồn duy nhất của MÃ. Nhà
-// trường sửa chữ thì phần sửa nằm trong `settings`, và hàm này phủ lên. Trường
-// chưa sửa gì thì kết quả giống hệt `TRANG_THAI` — không đổi một hành vi nào.
+// `TRANG_THAI` ở trên là năm mức GỐC — bộ canh QUY TẮC 2 đọc thẳng nó ở tệp
+// này, và `test/ke-hoach-be.test.mjs` đối chiếu nó từng chữ với
+// `lib/nhan-danh-gia.js`. Danh sách cô thấy thì lấy từ lib: nhà trường sửa
+// chữ, ký tự, diễn giải, thêm hay ẩn mức ở Quản trị → Cài đặt đánh giá. Trường
+// chưa đổi gì thì kết quả đúng năm mức ở trên — không đổi một hành vi nào.
 //
 // Gọi mỗi lượt yêu cầu chứ không nhớ lại: bộ chữ đổi rất hiếm, mà một bản nhớ
 // cũ nằm lại sau khi quản lý vừa đổi chữ thì cô thấy chữ cũ cho tới lần khởi
@@ -95,7 +97,7 @@ const ndg = require('../../lib/nhan-danh-gia');
 // (Thể chất chuyên sâu). Sổ quan sát chia ba tab theo đây (Đ195, việc 24).
 const nhomCo = require('../../lib/nhom-co');
 function trangThaiDangDung(db) {
-  return ndg.nhanDangDung(db, TRANG_THAI);
+  return ndg.choManHinh(db);
 }
 
 // Ba trạng thái nghĩa là CÔ ĐÃ THẤY BÉ LÀM. Chỉ ba cái này mới kéo theo nghĩa
@@ -512,7 +514,7 @@ module.exports = (app, { db, modules }) => {
       // Hộp kể có hỏi "Trong ảnh có bé khác không?" hay không (Đ260i): chỉ ở
       // nhóm có gia đình đã rút đồng ý chia sẻ ảnh. Đường công bố tự xét lại.
       canHoiBeTrongAnh: req.user.role === 'parent' ? undefined : db.coBeTuChoiChiaSeTungHoc(be.classId),
-      trangThai: trangThaiDangDung(db).map(([ma, ten]) => ({ ma, ten })),
+      trangThai: trangThaiDangDung(db),
       linhVuc: LINH_VUC.map(([ma, ten]) => ({ ma, ten })),
       // BA TAB THEO BA NHÓM CÔ (Đ195, việc 24).
       //
@@ -605,7 +607,7 @@ module.exports = (app, { db, modules }) => {
     const ten = new Map(db.studentsOf(req.user).map(s => [s.id, s]));
     res.json({
       ngay,
-      trangThai: trangThaiDangDung(db).map(([ma, t]) => ({ ma, ten: t })),
+      trangThai: trangThaiDangDung(db),
       linhVuc: LINH_VUC.map(([ma, t]) => ({ ma, ten: t })),
       quanSat: rows.map(r => ({
         ...choNguoiXem(r, req.user),
@@ -1621,7 +1623,9 @@ module.exports = (app, { db, modules }) => {
       const lv = chuoi(b.linhVuc !== undefined ? b.linhVuc : cu.linhVuc, 40);
       if (lv && !MA_LINH_VUC.includes(lv)) return res.status(400).json({ error: 'Lĩnh vực phát triển không hợp lệ' });
       const tt = chuoi(b.trangThai !== undefined ? b.trangThai : cu.trangThai, 40);
-      if (tt && !MA_TRANG_THAI.includes(tt)) return res.status(400).json({ error: 'Trạng thái đánh giá không hợp lệ' });
+      if (tt && !ndg.maHopLe(db, tt, () => cu.trangThai)) {
+        return res.status(400).json({ error: 'Trạng thái đánh giá không hợp lệ — mức này có thể vừa được nhà trường ẩn, cô chọn mức khác nhé' });
+      }
       const oLop = chuoi(b.oLopLamGi !== undefined ? b.oLopLamGi : cu.oLopLamGi, TOI_DA_NGAN);
 
       // QUY TẮC 5 — ĐÁNH GIÁ PHẢI DẪN TỚI HÀNH ĐỘNG.
@@ -1629,7 +1633,8 @@ module.exports = (app, { db, modules }) => {
       // Chỉ ép khi cô nói ĐÃ THẤY BÉ LÀM. Với "Chưa dạy" và "Chưa quan sát
       // thấy" thì chưa có gì để hành động, mà ép cô nghĩ ra một việc cho thứ
       // chưa xảy ra là biến quy tắc thành thủ tục giấy tờ.
-      if (DA_QUAN_SAT_THAY.includes(tt) && !oLop) {
+      // Mức nhà trường tự thêm (ngoài năm mã gốc) cũng là một nhận định (Đ271).
+      if ((DA_QUAN_SAT_THAY.includes(tt) || (tt && !MA_TRANG_THAI.includes(tt))) && !oLop) {
         return res.status(400).json({
           error: 'Cô ghi thêm một dòng "ở lớp cô làm gì tiếp" giúp nhé — một nhận định '
             + 'không kèm việc làm được thì tháng sau đọc lại không dùng được vào đâu.',

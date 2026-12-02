@@ -191,7 +191,7 @@ try {
     await page.selectOption('#bc-loai', 'hocky');
     await page.waitForSelector('[data-tao="s1"]', { timeout: 8000 });
     await page.click('[data-tao="s1"]');
-    await page.waitForSelector('#bc-tong', { timeout: 8000 });
+    await page.waitForSelector('#bc-luu', { timeout: 8000 });
     const oNgan = page.locator('input[data-chu]');
     check('ô "Trả lời ngắn" là ô một dòng, tối đa 200 ký tự',
       await oNgan.count() === 1 && await oNgan.getAttribute('maxlength') === '200');
@@ -204,7 +204,8 @@ try {
     const mauNut = await page.locator('[data-chon-cua] button.active').evaluate(e => getComputedStyle(e).color);
     check('nút đã chọn không tô đỏ hay cam', !/rgb\((1[5-9]\d|2\d\d), ([0-9]|[1-9]\d|1[0-7]\d), ([0-9]|[1-7]\d)\)/.test(mauNut), mauNut);
     check('390px: màn soạn không cuộn ngang', await khongCuonNgang(page));
-    await page.fill('#bc-nha', 'Cho con tự xúc cơm bữa tối.');
+    // Đ270: không còn ô "Ở nhà gia đình chơi cùng con" và không còn bị chặn gửi
+    // vì thiếu nó (chủ dự án bỏ 02/12).
     await page.click('#bc-gui');
     const t = await choToast(page, /Đã gửi quản lý duyệt/);
     check('cô gửi quản lý duyệt được', /Đã gửi quản lý duyệt/.test(t), t);

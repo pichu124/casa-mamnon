@@ -3,12 +3,12 @@
 //
 // Chạy bằng:  node test/phan-hoi-2611-hoc-tap.test.mjs
 //
-//   1. R3-12 (QUY TẮC 5) — báo cáo THÁNG có nhận định ("Đã thấy con làm được",
-//      chữ quy ước S/W/M cạnh bài) mà hai ô việc làm tiếp còn trống thì KHÔNG
-//      gửi duyệt được, giống báo cáo 6 tháng. Dòng điền sẵn "Tiếp tục cùng
-//      con: …" nằm trong ô lĩnh vực, KHÔNG được tính là gợi ý hành động: gợi ý
-//      chỉ là hai ô "Ở lớp cô sẽ làm tiếp" / "Ở nhà gia đình chơi cùng con",
-//      thứ máy không bao giờ điền sẵn.
+//   1. R3-12 — báo cáo THÁNG điền sẵn từ Kế hoạch của bé ("Đã thấy con làm
+//      được", chữ quy ước S/W/M cạnh bài, "Tiếp tục cùng con"). Trước 02/12 bản
+//      có nhận định mà hai ô việc làm tiếp trống thì KHÔNG gửi duyệt được; chủ
+//      dự án bỏ luật ấy ở báo cáo học tập 02/12 (Đ270), lý do: "hành động đó đã
+//      được cô ghi rõ ở trong ảnh hay nhận xét trong hành trình của bé rồi".
+//      Nay mọi bản như vậy gửi duyệt được.
 //   2. R3-8 — tin báo quản lý "vừa gửi … kế hoạch tháng 11/2026", tin báo cô
 //      "… (Montessori, tháng 11/2026)": không còn dạng máy "2026-11".
 //   3. R3-10 — cô khác trong nhóm KHÔNG nhận quan sát chưa nhận định, chưa kể
@@ -51,7 +51,7 @@ try {
   const GV = (await login('giaovien', '123456')).cookie;   // cô nhóm c1
 
   // =========================================================================
-  console.log('\n[1] R3-12 — báo cáo tháng có nhận định thì phải kèm việc làm tiếp');
+  console.log('\n[1] R3-12 — báo cáo tháng điền sẵn có nhận định: gửi duyệt được, không đòi việc làm tiếp (chủ dự án bỏ 02/12)');
   {
     const dm = (await req('GET', '/api/kehoachbe/bai-hoc', { cookie: GV })).data.baiHoc;
     const bai = (ten) => dm.find(b => b.ten === ten);
@@ -83,13 +83,10 @@ try {
       (dong) => [{ id: dong(thapHong.id), mucDo: 'da-vung', tiepTuc: '' }]);
     check('đối chứng — ô điền sẵn có "Đã thấy con làm được: Tháp hồng"',
       /^Đã thấy con làm được: Tháp hồng$/m.test(chuCua(b1)), chuCua(b1));
+    // Trước 02/12: 400 "ở lớp cô làm gì tiếp…". Chủ dự án bỏ 02/12.
     const g1 = await req('POST', `/api/baocaohoctap/ban/${b1.id}/gui`, { cookie: GV, body: {} });
-    check('có "Đã thấy con làm được" mà hai ô việc làm tiếp trống → KHÔNG gửi duyệt được',
-      g1.status === 400 && /ở lớp cô làm gì tiếp/.test(g1.data.error || ''), g1);
-    const banSau = (await req('GET', `/api/baocaohoctap/ban/${b1.id}`, { cookie: GV })).data.ban;
-    check('bản vẫn là nháp của cô', banSau.trangThai === 'nhap' && banSau.buoc !== 'cho-duyet', banSau.buoc);
-    const qtGui = await req('POST', `/api/baocaohoctap/ban/${b1.id}/gui`, { cookie: QT, body: {} });
-    check('quản trị bấm "Duyệt và gửi gia đình" cũng bị chặn y như vậy', qtGui.status === 400, qtGui.status);
+    check('có "Đã thấy con làm được" mà không có ô việc làm tiếp → gửi duyệt được',
+      g1.status === 200 && g1.data.choDuyet === true, g1);
 
     // Bé s3: Rót nước mức W + "tiếp tục ôn tập" → có dòng "Tiếp tục cùng con: …".
     const b3 = await lapVaMo('s3', [{ baiHocId: rotNuoc.id, nhan: 'on-tap' }],
@@ -97,16 +94,7 @@ try {
     check('đối chứng — ô điền sẵn có chữ W và dòng "Tiếp tục cùng con"',
       /• Rót nước \(ôn tập · W\)/.test(chuCua(b3)) && /^Tiếp tục cùng con: Rót nước/m.test(chuCua(b3)), chuCua(b3));
     const g3 = await req('POST', `/api/baocaohoctap/ban/${b3.id}/gui`, { cookie: GV, body: {} });
-    check('dòng điền sẵn "Tiếp tục cùng con" KHÔNG được tính là gợi ý hành động', g3.status === 400, g3);
-    // Cô sửa chữ trong ô nhưng vẫn để hai ô việc làm tiếp trống — vẫn chặn.
-    const oTh = b3.dong.find(d => d.gocLinhVuc === 'thuc-hanh-cuoc-song');
-    await req('PUT', `/api/baocaohoctap/ban/${b3.id}`, { cookie: GV, body: {
-      o: [{ dongId: oTh.id, chu: `${oTh.chu}\nTiếp tục cùng con: cô và con rót nước mỗi sáng` }] } });
-    const g3b = await req('POST', `/api/baocaohoctap/ban/${b3.id}/gui`, { cookie: GV, body: {} });
-    check('cô sửa dòng "Tiếp tục cùng con" trong ô lĩnh vực: vẫn chưa phải gợi ý, vẫn chặn', g3b.status === 400, g3b.status);
-    await req('PUT', `/api/baocaohoctap/ban/${b3.id}`, { cookie: GV, body: { oNhaChoiGi: 'Cho con tự rót nước uống ở bàn ăn.' } });
-    const g3c = await req('POST', `/api/baocaohoctap/ban/${b3.id}/gui`, { cookie: GV, body: {} });
-    check('ghi một dòng "Ở nhà gia đình chơi cùng con" → gửi duyệt được', g3c.status === 200 && g3c.data.choDuyet, g3c);
+    check('chữ W + dòng "Tiếp tục cùng con", không có ô việc làm tiếp → gửi duyệt được', g3.status === 200 && g3.data.choDuyet, g3);
 
     // Bé s4: chỉ mức N — chưa có nhận định nào → không ép (QUY TẮC 2).
     const b4 = await lapVaMo('s4', [{ baiHocId: thapHong.id, nhan: 'hoc-moi' }],
@@ -114,12 +102,7 @@ try {
     check('đối chứng — ô chỉ có chữ N, không có "Đã thấy"',
       /\(học mới · N\)/.test(chuCua(b4)) && !/Đã thấy/.test(chuCua(b4)), chuCua(b4));
     const g4 = await req('POST', `/api/baocaohoctap/ban/${b4.id}/gui`, { cookie: GV, body: {} });
-    check('chỉ "Chưa quan sát thấy" thì KHÔNG ép ghi việc làm tiếp', g4.status === 200, g4);
-
-    // Bé s1 sau khi cô ghi "Ở lớp cô sẽ làm tiếp" → gửi được.
-    await req('PUT', `/api/baocaohoctap/ban/${b1.id}`, { cookie: GV, body: { oLopLamGi: 'Cô mời con xếp tháp hồng nhắm mắt.' } });
-    const g1b = await req('POST', `/api/baocaohoctap/ban/${b1.id}/gui`, { cookie: GV, body: {} });
-    check('s1 ghi "Ở lớp cô sẽ làm tiếp" → gửi duyệt được', g1b.status === 200, g1b);
+    check('chỉ "Chưa quan sát thấy" thì gửi duyệt được như mọi bản', g4.status === 200, g4);
   }
 
   // =========================================================================

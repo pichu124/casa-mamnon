@@ -141,7 +141,7 @@ try {
     await dangNhap(page, 'giaovien', '123456');
     await moMan(page, '#/baocaohoctap', 800);
     await page.evaluate((id) => { App.views.baocaohoctap._banId = id; App.route(); }, banId);
-    await page.waitForSelector('#bc-tong', { timeout: 10000 });
+    await page.waitForSelector('#bc-luu', { timeout: 10000 });
     await page.waitForTimeout(400);
     const k = await page.evaluate(() => {
       const do_ = (el) => {
@@ -153,18 +153,14 @@ try {
         return { w: Math.round(r.width), h: Math.round(r.height), khung: Math.round(trong),
           vien: parseFloat(s.borderTopWidth), dem: parseFloat(s.paddingLeft), dong: parseFloat(s.lineHeight) };
       };
-      return {
-        dong: do_(document.querySelector('textarea[data-chu]')),
-        tong: do_(document.getElementById('bc-tong')),
-        lop: do_(document.getElementById('bc-lop')),
-        nha: do_(document.getElementById('bc-nha')),
-      };
+      return { dong: do_(document.querySelector('textarea[data-chu]')) };
     });
-    for (const [ten, o] of [['ô của dòng mẫu', k.dong], ['ô tổng hợp', k.tong], ['ô ở lớp', k.lop], ['ô ở nhà', k.nha]]) {
-      check(`${ten}: rộng ≥ 90% khung chứa, cao ≥ 110px, có viền và đệm`,
-        o.w >= 0.9 * o.khung && o.h >= 110 && o.vien >= 1 && o.dem >= 8, o);
-    }
-    check('ô tổng hợp cao ~6 dòng chữ', k.tong.h >= 6 * k.tong.dong, k.tong);
+    // Đ270: ba ô "Cô kể thêm" (tổng hợp, ở lớp, ở nhà) bỏ khỏi màn soạn bản
+    // mới (chủ dự án 02/12) — chỉ còn ô của dòng mẫu để đo.
+    check('ô của dòng mẫu: rộng ≥ 90% khung chứa, cao ≥ 110px, có viền và đệm',
+      k.dong.w >= 0.9 * k.dong.khung && k.dong.h >= 110 && k.dong.vien >= 1 && k.dong.dem >= 8, k.dong);
+    check('màn soạn bản mới không còn ba ô "Cô kể thêm"',
+      await page.locator('#bc-tong, #bc-lop, #bc-nha').count() === 0);
     check('không tràn ngang trang', (await tranNgang(page)) <= 0, await tranNgang(page));
     await page.context().close();
   }
