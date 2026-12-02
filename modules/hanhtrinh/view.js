@@ -126,6 +126,16 @@ App.views.hanhtrinh = {
 
   laTab(ds, ma) { return ds.some(([m]) => m === ma); },
 
+  // Ô chọn mức (Đ271): mức đang dùng, cộng mức nhà trường đã ẩn nếu ô đang
+  // mang sẵn đúng mức ấy — bỏ nó đi thì lưu lại là xoá mất lựa chọn cũ.
+  chonDuoc(ds, dang) {
+    return (ds || []).filter(t => !t.an || t.ma === dang);
+  },
+  dienGiai(ds, ma) {
+    const t = (ds || []).find(x => x.ma === ma);
+    return t ? (t.dienGiai || '') : '';
+  },
+
   async render(root, params) {
     this._ngay = this._ngay || UI.todayStr();
     let ma = (params && params[0]) || '';
@@ -624,8 +634,9 @@ App.views.hanhtrinh = {
         <label>Cô thấy bé đang ở đâu</label>
         <select id="ht-tt">
           <option value="">— chưa chọn —</option>
-          ${(this._data.trangThai || []).map(t => `<option value="${UI.esc(t.ma)}" ${q.trangThai === t.ma ? 'selected' : ''}>${UI.esc(t.ten)}</option>`).join('')}
+          ${this.chonDuoc(this._data.trangThai, q.trangThai).map(t => `<option value="${UI.esc(t.ma)}" ${q.trangThai === t.ma ? 'selected' : ''}>${UI.esc(t.ten)}</option>`).join('')}
         </select>
+        <div class="hint" id="ht-tt-dg">${UI.esc(this.dienGiai(this._data.trangThai, q.trangThai))}</div>
         <div class="hint">
           <b>"Chưa quan sát thấy" không phải là bé không làm được</b> — nó chỉ nói rằng
           cô chưa có dịp thấy. Chọn nó là bình thường, và nó không đi đâu ra khỏi màn hình này.
@@ -639,11 +650,15 @@ App.views.hanhtrinh = {
         <label>Ở lớp cô làm gì tiếp</label>
         <input id="ht-olop" value="${UI.esc(q.oLopLamGi || '')}"
           placeholder="Ví dụ: đặt thêm bộ rót nước ở góc thực hành cho bé thử">
-        <div class="hint">Bắt buộc khi cô chọn <i>Đang hình thành</i>, <i>Đã vững</i> hoặc <i>Vượt trội</i> —
+        <div class="hint">Bắt buộc khi cô chọn ${this.chonDuoc(this._data.trangThai, '')
+    .filter(t => !['chua-day', 'chua-quan-sat-thay'].includes(t.ma)).map(t => `<i>${UI.esc(t.ten)}</i>`).join(', ')} —
           một nhận định không kèm việc làm được thì tháng sau đọc lại không dùng được vào đâu.</div>
       </div>
       <button class="btn primary block" id="ht-luu-sn">${UI.icon('check', 18)} Lưu nhận định</button>
     `, 'Suy ngẫm');
+    document.getElementById('ht-tt').onchange = (e) => {
+      document.getElementById('ht-tt-dg').textContent = this.dienGiai(this._data.trangThai, e.target.value);
+    };
     document.getElementById('ht-luu-sn').onclick = () => this.luuSuyNgam(id);
   },
 
@@ -1408,7 +1423,7 @@ App.views.hanhtrinh = {
                   <div class="field" style="margin:0"><label>Mức độ</label>
                     <select class="ht-kh-md" data-bai-id="${UI.esc(b.id)}" data-ct="${UI.esc(t.ma)}">
                       <option value="">— chưa chọn —</option>
-                      ${(d.mucDo || []).map(m => `<option value="${UI.esc(m.ma)}" ${b.mucDo === m.ma ? 'selected' : ''}>${UI.esc(`${m.chuCai} · ${m.ten}`)}</option>`).join('')}
+                      ${this.chonDuoc(d.mucDo, b.mucDo).map(m => `<option value="${UI.esc(m.ma)}" ${b.mucDo === m.ma ? 'selected' : ''}>${UI.esc(`${m.chuCai} · ${m.ten}`)}</option>`).join('')}
                     </select></div>
                   <div class="field" style="margin:0"><label>Tiếp tục ở tháng sau</label>
                     <select class="ht-kh-tt" data-bai-id="${UI.esc(b.id)}" data-ct="${UI.esc(t.ma)}">
@@ -1429,11 +1444,13 @@ App.views.hanhtrinh = {
           <input type="month" id="ht-kh-thang" value="${UI.esc(this._thangKH)}"></div>
         <div class="muted small mt-8" style="line-height:1.6">
           Cuối tháng cô nhìn lại từng bài bằng <b>chữ quy ước</b>
-          (${(d.mucDo || []).map(m => `${UI.esc(m.chuCai)} = ${UI.esc(m.ten.toLowerCase())}`).join(', ')}).
+          (${this.chonDuoc(d.mucDo, '').map(m => `${UI.esc(m.chuCai)} = ${UI.esc(m.ten.toLowerCase())}`).join(', ')}).
           "Chưa quan sát thấy" là cô chưa có dịp thấy, <b>không phải bé không làm được</b>.
-          Bài ở mức S hoặc M được tính là "Đã thấy con làm được" và tự điền vào bản nháp
+          Bài ở mức ${['da-vung', 'vuot-troi'].map(ma => UI.esc(((d.mucDo || []).find(m => m.ma === ma) || {}).chuCai || '')).join(' hoặc ')} được tính là "Đã thấy con làm được" và tự điền vào bản nháp
           Báo cáo tháng ở ô còn trống — cô vẫn đọc lại trước khi gửi. Gia đình chỉ thấy tên bài, không thấy mức độ.
         </div>
+        ${this.chonDuoc(d.mucDo, '').filter(m => m.dienGiai).map(m => `
+          <div class="small ht-kh-dien-giai" style="line-height:1.6"><b>${UI.esc(`${m.chuCai} · ${m.ten}`)}</b> — ${UI.esc(m.dienGiai)}</div>`).join('')}
         ${k ? '' : '<div class="muted small mt-8">Tháng này bé chưa có kế hoạch — cô lập ở mục Kế hoạch của bé.</div>'}
       </div>
       ${k ? phan : ''}`;

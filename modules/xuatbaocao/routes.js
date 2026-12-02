@@ -66,7 +66,9 @@ const LOAI_CONG = [
 // chiếu từng chữ với bản gốc, trôi là đỏ.
 //   • CHUC_VU_CHUP_CONG — `chupCongDuoc` ở routes/attendance.js
 //   • CHUC_VU_NHAN_SU   — `chiNhanSu` ở modules/nhansu/routes.js
-//   • GOC_LINH_VUC, CHUONG_TRINH_CUA_GOC, CHU_QUY_UOC — modules/kehoachbe
+//   • GOC_LINH_VUC, CHUONG_TRINH_CUA_GOC — modules/kehoachbe
+// Bộ mức đánh giá (chữ, ký tự quy ước M/S/W/N/NA…) KHÔNG chép: đọc từ
+// `lib/nhan-danh-gia.js` như mọi phân hệ khác (Đ271).
 //   • tuoiCuaBe         — routes/admin.js (tệp danh sách bé)
 const CHUC_VU_CHUP_CONG = ['baove', 'vanphong-coso', 'quanly-coso', 'hieu-truong', 'nhansu'];
 const CHUC_VU_NHAN_SU = ['hieu-truong', 'nhansu'];
@@ -88,7 +90,6 @@ const CHUONG_TRINH_CUA_GOC = {
   'cambridge': 'nuoc-ngoai',
   'the-chat': 'the-chat',
 };
-const CHU_QUY_UOC = { 'chua-day': 'NA', 'chua-quan-sat-thay': 'N', 'dang-hinh-thanh': 'W', 'da-vung': 'S', 'vuot-troi': 'M' };
 const NHAN_BAI = { 'hoc-moi': 'Dạy mới', 'on-tap': 'Ôn tập', 'mo-rong': 'Mở rộng' };
 const KET_LUAN_BAI = { 'da-thay': 'Đã thấy con làm được', 'tiep-tuc': 'Tiếp tục cùng con' };
 const TIEP_TUC = { 'hoc-moi': 'Dạy mới ở tháng sau', 'on-tap': 'Ôn tập ở tháng sau', 'mo-rong': 'Mở rộng ở tháng sau' };
@@ -751,9 +752,10 @@ module.exports = (app, { db, modules }) => {
       if (d.trangThai !== 'da-duyet') return 'cho-duyet';
       return d.ngayCongBo && d.ngayCongBo <= homNay ? 'da-cong-bo' : 'cho-ngay';
     };
+    const boMuc = ndg.choManHinh(db);
     const nhanMuc = (ma) => {
-      const t = ndg.MAC_DINH.find(x => x[0] === ma);
-      return t ? `${t[1]} (${CHU_QUY_UOC[ma]})` : '';
+      const t = boMuc.find(x => x.ma === ma);
+      return t ? `${t.ten} (${t.chuCai})` : '';
     };
 
     const banTheoBe = new Map();
@@ -835,6 +837,8 @@ module.exports = (app, { db, modules }) => {
       return i < 0 ? GOC_LINH_VUC.length : i;
     };
     const tenGoc = (g) => (GOC_LINH_VUC.find(x => x[0] === g) || [g, g || ''])[1];
+    const boMuc = ndg.choManHinh(db);
+    const kyTu = (ma) => (boMuc.find(x => x.ma === ma) || {}).chuCai || '';
     const chuongTrinh = (g) => nhomCo.CHUONG_TRINH[CHUONG_TRINH_CUA_GOC[g] || nhomCo.MAC_DINH] || '';
 
     const keTheoBe = new Map();
@@ -857,12 +861,12 @@ module.exports = (app, { db, modules }) => {
         const dong = [
           ...(baiTheoKe.get(x.id) || []).map(b => ({
             goc: b.gocLinhVuc || '', bai: b.ten || '(bài đã gỡ khỏi danh mục)', nhan: NHAN_BAI[b.nhan] || '',
-            nhinLai: b.mucDo ? (CHU_QUY_UOC[b.mucDo] || '') : (KET_LUAN_BAI[b.ketQua] || ''),
+            nhinLai: b.mucDo ? kyTu(b.mucDo) : (KET_LUAN_BAI[b.ketQua] || ''),
             tiepTuc: TIEP_TUC[b.tiepTuc] || (b.tiepTucThangSau ? 'Có' : ''),
           })),
           ...(mucTheoKe.get(x.id) || []).map(mc => ({
             goc: mc.gocLinhVuc || '', bai: mc.noiDung, nhan: '',
-            nhinLai: CHU_QUY_UOC[mc.ketQua] || '', tiepTuc: mc.tiepTucThangSau ? 'Có' : '',
+            nhinLai: kyTu(mc.ketQua), tiepTuc: mc.tiepTucThangSau ? 'Có' : '',
           })),
         ].map((d, i) => ({ ...d, i })).sort((a, b) => thuTuGoc(a.goc) - thuTuGoc(b.goc) || a.i - b.i);
         if (!dong.length) hang.push([...dau, '', '', '', '', '', '', tinhTrang, ghiChu]);
@@ -872,10 +876,11 @@ module.exports = (app, { db, modules }) => {
       }
     }
     const chuGiai = [['Chữ', 'Nghĩa'],
-      ...ndg.nhanDangDung(db).map(([ma, ten]) => [CHU_QUY_UOC[ma] || '', ten]),
+      // Cả mức đã ẩn: tệp có thể mang bản cũ chấm bằng mức ấy (Đ271).
+      ...boMuc.map(m => [m.chuCai, [m.ten, m.dienGiai].filter(Boolean).join(' — ') + (m.an ? ' (đã ẩn, chỉ còn ở bản cũ)' : '')]),
       [],
       ['', 'Chữ chỉ là nhãn đọc kèm, đúng bộ chữ trên tờ giấy của trường; không dùng để so các bé với nhau.'],
-      ['', `${CHU_QUY_UOC['chua-quan-sat-thay']}: cô chưa có dịp thấy con làm — không phải con không làm được.`]];
+      ['', `${kyTu('chua-quan-sat-thay')}: cô chưa có dịp thấy con làm — không phải con không làm được.`]];
     db.audit(req.user.id, 'xuatbaocao-kehoach-be', null,
       { pham: req.query.pham, phamVi: pv.moTa, tu: k.tu.slice(0, 7), den: k.den.slice(0, 7), soBe: pv.ds.length });
     return guiTep(res, `ke-hoach-be-${k.tu.slice(0, 7)}${k.tu.slice(0, 7) === k.den.slice(0, 7) ? '' : `_${k.den.slice(0, 7)}`}`, [
