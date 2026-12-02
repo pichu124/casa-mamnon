@@ -282,11 +282,13 @@ try {
     const truoc = JSON.stringify(cu);
     const thu = (vi) => ghi([...gui(cu).filter(m => m.ma !== HT_MA), { ...theoMa(cu)[HT_MA], ...vi }]);
     const camNhan = ['Giỏi', 'Khá', 'Trung bình', 'Yếu', 'Kém', 'Chưa đạt', 'chua dat', 'Không đạt', 'Chưa tốt',
-      'Không thực hiện được', 'Xuất sắc', '8 điểm', '80%', 'Mức 3', 'Hạng nhất', 'Xếp loại A'];
+      'Không thực hiện được', 'Xuất sắc', '8 điểm', '80%', 'Mức 3', 'Hạng nhất', 'Xếp loại A',
+      // Vòng rà Đ271: chữ dán từ tài liệu gõ kiểu Unicode tổ hợp (NFD) trông y hệt; so với mức chung.
+      'Đạt'.normalize('NFD'), 'Rất giỏi'.normalize('NFD'), 'Xếp loại A'.normalize('NFD'), 'Dưới chuẩn', 'Vượt chuẩn'];
     let chan = 0;
     for (const t of camNhan) { const r = await thu({ nhan: t }); if (r.status === 400) chan++; else check(`CHẶN nhãn "${t}"`, false, r.status); }
     check(`chặn đủ ${camNhan.length} nhãn xếp loại / chê bé / con số`, chan === camNhan.length, `${chan}/${camNhan.length}`);
-    const camKy = ['1', 'A', 'B', 'S+', '%', '★', 'HT1', 'GIOI', 'KEM', 'NANAN'];
+    const camKy = ['1', 'A', 'B', 'S+', '%', '★', 'HT1', 'GIOI', 'KEM', 'NANAN', 'I', 'II', 'IV'];
     chan = 0;
     for (const t of camKy) { const r = await thu({ kyTu: t }); if (r.status === 400) chan++; else check(`CHẶN ký tự "${t}"`, false, r.status); }
     check(`chặn đủ ${camKy.length} ký tự là số / chữ cái xếp loại / dấu thang`, chan === camKy.length, `${chan}/${camKy.length}`);

@@ -272,10 +272,10 @@ App.views.baocaohoctap = {
     const chuGiai = coMucChua ? `
       <div class="card" style="border-left:4px solid var(--info)">
         <div class="small" style="line-height:1.7">
-          <b>Chưa quan sát thấy</b> nghĩa là trong khoảng thời gian này cô chưa có dịp
+          <b>${UI.esc(this.tenMuc('chua-quan-sat-thay'))}</b> nghĩa là trong khoảng thời gian này cô chưa có dịp
           nhìn thấy con làm điều đó ở lớp — không phải con làm không được. Mỗi bé đi
           theo nhịp riêng, và có những việc bé chỉ làm ở nhà.
-          <b>Chưa dạy</b> nghĩa là nội dung đó chưa tới lượt trong chương trình.
+          <b>${UI.esc(this.tenMuc('chua-day'))}</b> nghĩa là nội dung đó chưa tới lượt trong chương trình.
         </div>
       </div>` : '';
 
