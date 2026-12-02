@@ -259,33 +259,11 @@ const BAI_NHA_TRE = [
   ['the-chat', 'van-dong-tinh', ['Bỏ hạt to vào lọ', 'Xé giấy', 'Nặn đất mềm', 'Xâu vòng to']],
 ];
 
-// NĂM TRẠNG THÁI — PHẢI TRÙNG KHỚP với phân hệ Hành trình học tập.
-//
-// Cố ý chép lại thay vì gọi sang phân hệ kia: hai phân hệ cắm thêm không được
-// phụ thuộc nhau, tắt cái này thì cái kia phải chạy y nguyên. Đổi lại, bài
-// test đối chiếu hai danh sách với nhau và báo đỏ nếu chúng trôi khỏi nhau —
-// một bản chép có người canh thì an toàn hơn một mối phụ thuộc chéo.
-const KET_QUA = [
-  ['chua-day', 'Chưa dạy'],
-  ['chua-quan-sat-thay', 'Chưa quan sát thấy'],
-  ['dang-hinh-thanh', 'Đang hình thành'],
-  ['da-vung', 'Đã vững'],
-  ['vuot-troi', 'Vượt trội'],
-];
-const MA_KET_QUA = KET_QUA.map(x => x[0]);
-
-// NHÃN NHÀ TRƯỜNG ĐÃ SỬA, NẾU CÓ (Đ185, Câu 6). Xem chú thích cùng tên ở
-// `modules/hanhtrinh/routes.js` — hai phân hệ phủ nhãn theo đúng một cách, và
-// cả hai đều giữ nguyên MÃ.
+// BỘ MỨC ĐÁNH GIÁ — đọc từ `lib/nhan-danh-gia.js`, nguồn chung của mọi phân
+// hệ (Đ271): nhà trường thêm / ẩn mức, sửa chữ, ký tự quy ước (M/S/W/N/NA…)
+// và diễn giải ở Quản trị → Cài đặt đánh giá. Lib không thuộc phân hệ nào, nên
+// hai phân hệ cắm thêm vẫn không phụ thuộc nhau. Mọi bản ghi giữ MÃ mức.
 const ndg = require('../../lib/nhan-danh-gia');
-function ketQuaDangDung(db) {
-  return ndg.nhanDangDung(db, KET_QUA);
-}
-
-// CHỮ QUY ƯỚC của năm trạng thái — đúng bộ chữ nhà trường in trên tờ giấy và
-// phân hệ Báo cáo học tập đang hiện (M/S/W/N/NA). Chỉ là NHÃN đọc kèm, không
-// nơi nào so sánh hay sắp xếp theo nó (QUY TẮC 4).
-const CHU_QUY_UOC = { 'chua-day': 'NA', 'chua-quan-sat-thay': 'N', 'dang-hinh-thanh': 'W', 'da-vung': 'S', 'vuot-troi': 'M' };
 // "Tiếp tục ở tháng sau" (góp ý 06/10, mục 7): các cách mang bài sang tháng
 // sau. Mã trùng mã nhãn bài (NHAN_BAI) — bài mang sang được tích đúng nhãn ấy.
 // Góp ý 20/10 (N6): thêm "Mở rộng ở tháng sau". Cột `tiepTuc` là TEXT, chỉ thêm
@@ -520,6 +498,14 @@ module.exports = (app, { db, modules }) => {
             ON CONFLICT(mucBaiId) DO UPDATE SET mucDo = excluded.mucDo, tiepTuc = excluded.tiepTuc,
               nguoiGhi = excluded.nguoiGhi, capNhatLuc = excluded.capNhatLuc`,
     [mucBaiId, mucDo || '', tiepTuc || '', nguoiGhi || null, luc]);
+  }
+
+  // Mức đang lưu của một bài — để ô mang sẵn một mức nhà trường vừa ẩn vẫn
+  // lưu lại được (Đ271, `ndg.maHopLe`).
+  function mucDoCu(mucBaiId) {
+    try {
+      return (db.first('kehoachbe_bai_muc_do', 'SELECT mucDo FROM kehoachbe_bai_muc_do WHERE mucBaiId = ?', [mucBaiId]) || {}).mucDo || '';
+    } catch (_) { return ''; }
   }
 
   // Đề xuất gần nhất của một kế hoạch (đang chờ thì ưu tiên).
@@ -1103,12 +1089,13 @@ module.exports = (app, { db, modules }) => {
       // trường, nên điện thoại đang giữ bản app cũ đọc nó y như trước và
       // không hề biết `chuongTrinhTab` có mặt.
       chuongTrinhTab: tabChuongTrinh(),
-      ketQua: ketQuaDangDung(db).map(([ma, ten]) => ({ ma, ten })),
+      // Bộ mức hiện hành (Đ271), kể cả mức đã ẩn (`an`) để bản cũ còn ra chữ.
+      ketQua: ndg.choManHinh(db),
       nhanBai: NHAN_BAI.map(([ma, ten]) => ({ ma, ten })),
       ketLuanBai: KET_LUAN_BAI.map(([ma, ten]) => ({ ma, ten })),
-      // Nhìn lại cuối tháng từng bài (góp ý 06/10, mục 7): năm trạng thái kèm
-      // chữ quy ước, và hai cách "tiếp tục ở tháng sau".
-      mucDo: ketQuaDangDung(db).map(([ma, ten]) => ({ ma, ten, chuCai: CHU_QUY_UOC[ma] || '' })),
+      // Nhìn lại cuối tháng từng bài (góp ý 06/10, mục 7): các mức kèm chữ quy
+      // ước và diễn giải, và hai cách "tiếp tục ở tháng sau".
+      mucDo: ndg.choManHinh(db),
       tiepTuc: TIEP_TUC.map(([ma, ten]) => ({ ma, ten })),
       // Kho của CƠ SỞ của nhóm: bỏ môn hiệu trưởng đã tắt (góp ý 18/11).
       baiHoc: danhMucBai({ tat }),
@@ -2027,7 +2014,7 @@ module.exports = (app, { db, modules }) => {
         return res.status(400).json({ error: 'Có mục không thuộc kế hoạch này' });
       }
       const kq = chuoi((m || {}).ketQua, 40);
-      if (kq && !MA_KET_QUA.includes(kq)) {
+      if (kq && !ndg.maHopLe(db, kq, () => cu.ketQua)) {
         return res.status(400).json({ error: 'Kết quả nhìn lại không hợp lệ' });
       }
       sach.push({
@@ -2065,7 +2052,9 @@ module.exports = (app, { db, modules }) => {
       const coMucDo = Object.prototype.hasOwnProperty.call(m || {}, 'mucDo')
         || Object.prototype.hasOwnProperty.call(m || {}, 'tiepTuc');
       const mucDo = chuoi((m || {}).mucDo, 40);
-      if (mucDo && !MA_KET_QUA.includes(mucDo)) return res.status(400).json({ error: 'Mức độ chưa hợp lệ' });
+      if (mucDo && !ndg.maHopLe(db, mucDo, () => mucDoCu(cu.id))) {
+        return res.status(400).json({ error: 'Mức độ chưa hợp lệ — mức này có thể vừa được nhà trường ẩn, cô chọn mức khác nhé' });
+      }
       const tiepTuc = chuoi((m || {}).tiepTuc, 20);
       if (tiepTuc && !MA_TIEP_TUC.includes(tiepTuc)) {
         return res.status(400).json({ error: 'Tiếp tục ở tháng sau chỉ có dạy mới, ôn tập hoặc mở rộng' });

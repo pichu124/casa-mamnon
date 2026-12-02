@@ -85,6 +85,15 @@ App.views.baocaohoctap = {
     const m = (this._mucList || []).find(x => x.ma === ma);
     return m ? m.chuCai : '';
   },
+  // "Chữ — diễn giải" của một mức, hiện cho cô ngay dưới hàng nút (Đ271).
+  moTaMuc(ma) {
+    const m = (this._mucList || []).find(x => x.ma === ma);
+    return m ? [m.ten, m.dienGiai].filter(Boolean).join(' — ') : '';
+  },
+  // Mức đang dùng (Đ271): mức nhà trường đã ẩn chỉ còn ở ô đang mang sẵn nó.
+  mucDangDung() {
+    return (this._mucList || []).filter(m => !m.an);
+  },
 
   async render(root, params = []) {
     // '#/baocaohoctap/be/<mã bé>' (Đ262b) là địa chỉ của tin "báo cáo học tập
@@ -260,7 +269,17 @@ App.views.baocaohoctap = {
         </div>
       </div>` : '';
 
-    return chuGiai + nhom.map(g => {
+    // THANG MỨC ĐỘ CỦA BẢN NÀY (Đ271): ký tự, chữ và diễn giải của những mức
+    // cô đã chọn — gia đình không phải đoán "HT" hay "S" nghĩa là gì.
+    const daDung = [...new Set((b.dong || []).filter(d => d.kieu === 'muc' && d.muc).map(d => d.muc))];
+    const thang = (this._mucList || []).filter(m => daDung.includes(m.ma) && m.dienGiai);
+    const chuThang = thang.length ? `
+      <div class="card bc-thang-muc">
+        <div class="small" style="font-weight:600;margin-bottom:6px">Thang mức độ</div>
+        ${thang.map(m => `<div class="small" style="line-height:1.7"><b>${UI.esc(m.chuCai ? `${m.chuCai} · ${m.ten}` : m.ten)}</b> — ${UI.esc(m.dienGiai)}</div>`).join('')}
+      </div>` : '';
+
+    return chuGiai + chuThang + nhom.map(g => {
       // Bỏ hẳn nhóm nào cô chưa ghi gì. Hiện một mục lớn rỗng ra trước mắt
       // gia đình là biến chỗ chưa tới lượt thành một khoảng trống cần lấp.
       const co = g.dong.filter(d => d.chu || d.muc);
@@ -477,11 +496,11 @@ App.views.baocaohoctap = {
               ${x.tieuDeEn ? `<div class="muted small">${UI.esc(x.tieuDeEn)}</div>` : ''}
               ${x.kieu === 'muc' ? `
                 <div class="seg mt-8" data-muc-cua="${UI.esc(x.id)}" ${chiDoc ? 'data-chi-doc="1"' : ''}>
-                  ${this._mucList.map(m => `
+                  ${this._mucList.filter(m => !m.an || x.muc === m.ma).map(m => `
                     <button class="${x.muc === m.ma ? 'active' : ''}" data-muc="${UI.esc(m.ma)}" ${chiDoc ? 'disabled' : ''}
                       title="${UI.esc(m.ten)}">${UI.esc(m.chuCai)}</button>`).join('')}
                 </div>
-                <div class="muted small mt-8" data-ten-muc="${UI.esc(x.id)}">${UI.esc(this.tenMuc(x.muc))}</div>`
+                <div class="muted small mt-8" data-ten-muc="${UI.esc(x.id)}">${UI.esc(this.moTaMuc(x.muc))}</div>`
               : this.oNhapChu(x, chiDoc)}
               ${khoa ? `
                 <div class="row-between mt-8">
@@ -536,7 +555,7 @@ App.views.baocaohoctap = {
           for (const k of seg.querySelectorAll('button')) k.classList.remove('active');
           nut.classList.add('active');
           const nhan = than.querySelector(`[data-ten-muc="${seg.dataset.mucCua}"]`);
-          if (nhan) nhan.textContent = this.tenMuc(nut.dataset.muc);
+          if (nhan) nhan.textContent = this.moTaMuc(nut.dataset.muc);
         };
       }
     }
@@ -795,7 +814,7 @@ App.views.baocaohoctap = {
           Mẫu là danh sách câu hỏi nhà trường muốn cô trả lời. Mỗi câu chọn một loại:
           <b>Trả lời ngắn</b>, <b>Trả lời dài</b> (cô kể lại điều đã thấy), <b>Lựa chọn</b>
           (nhà trường tự đặt các lựa chọn) hoặc <b>Thang mức độ</b>
-          (${UI.esc(this._mucList.map(m => m.chuCai).join(' · '))}).
+          (${UI.esc(this.mucDangDung().map(m => m.chuCai).join(' · '))}).
         </div>
         <div class="muted small mt-8">Mẫu dùng chung cả trường: sửa ở đây là ba cơ sở cùng đổi.</div>
         <button class="btn primary block mt-8" id="bc-them-mau">${UI.icon('plus', 16)} Tạo mẫu mới</button>
@@ -868,7 +887,7 @@ App.views.baocaohoctap = {
     const goiY = {
       ngan: 'Cô trả lời một dòng ngắn.',
       chu: 'Cô kể lại điều đã thấy, viết được nhiều dòng.',
-      muc: `Cô chọn một trong năm mức ${this._mucList.map(m => m.chuCai).join(' · ')}.`,
+      muc: `Cô chọn một trong các mức ${this.mucDangDung().map(m => m.chuCai).join(' · ')}.`,
     };
     return `
       <div class="card bm-the" data-i="${i}">

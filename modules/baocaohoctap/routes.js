@@ -57,6 +57,8 @@ const huyHieu = require('../../lib/huy-hieu');
 const baoNT = require('../../lib/bao-nha-truong');
 const tbnv = require('../../lib/thong-bao-nv');
 const xlsx = require('../../lib/xlsx');
+// Bộ mức đánh giá — nguồn chung của mọi phân hệ (Đ271).
+const ndg = require('../../lib/nhan-danh-gia');
 
 const NGAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const THANG_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -118,47 +120,28 @@ function chuongTrinhCuaGoc(ma) {
   return CHUONG_TRINH_CUA_GOC[String(ma || '')] || 'chu-nhiem';
 }
 
-// NĂM TRẠNG THÁI — PHẢI TRÙNG KHỚP với phân hệ Hành trình học tập.
-//
-// Chép lại thay vì gọi sang phân hệ kia, cùng lý do đã ghi ở Kế hoạch của bé:
-// hai phân hệ cắm thêm không được phụ thuộc nhau, tắt cái này thì cái kia
-// phải chạy y nguyên. Đổi lại, bài test đối chiếu ba danh sách với nhau và
-// báo đỏ nếu chúng trôi khỏi nhau.
-//
-// Cột thứ ba là chữ cái trên tờ giấy nhà trường đang dùng. Nó chỉ là NHÃN
-// hiển thị, không có nơi nào trong mã đọc nó ra để so sánh hay sắp xếp.
-const MUC = [
-  ['chua-day', 'Chưa dạy', 'NA'],
-  ['chua-quan-sat-thay', 'Chưa quan sát thấy', 'N'],
-  ['dang-hinh-thanh', 'Đang hình thành', 'W'],
-  ['da-vung', 'Đã vững', 'S'],
-  ['vuot-troi', 'Vượt trội', 'M'],
-];
-const MA_MUC = MUC.map(x => x[0]);
+// BỘ MỨC (Đ271) — không còn bản chép riêng: danh sách mức, chữ, ký tự quy
+// ước (M/S/W/N/NA…) và diễn giải đọc từ `lib/nhan-danh-gia.js`, nơi nhà trường
+// thêm / ẩn mức. Ký tự chỉ là NHÃN hiển thị, không nơi nào so sánh hay sắp
+// xếp theo nó.
 
 // Ba nhãn cô tích cho một bài ở Kế hoạch của bé (`kehoachbe_muc_bai.nhan`).
 const NHAN = { 'hoc-moi': 'học mới', 'on-tap': 'ôn tập', 'mo-rong': 'mở rộng' };
 
-// Ba mức nghĩa là CÔ ĐÃ THẤY BÉ LÀM. Hai mức còn lại ('chua-day',
-// 'chua-quan-sat-thay') thì chưa có gì để hành động.
-//
-// Danh sách này chép cùng nội dung với `DA_QUAN_SAT_THAY` của phân hệ Hành
-// trình, và CỐ Ý chép chứ không require sang: hai phân hệ cắm thêm không được
-// phụ thuộc nhau, tắt cái này thì cái kia phải chạy y nguyên — cùng lý do đã
-// ghi ở bảng `MUC` bên trên.
-const DA_QUAN_SAT_THAY = ['dang-hinh-thanh', 'da-vung', 'vuot-troi'];
-
 // QUY TẮC 5 Ở BÁO CÁO THÁNG (Đ261e). Bản tháng không có ô mức: nhận định nằm
 // trong chữ máy điền sẵn từ Kế hoạch của bé (`dienSanTuKeHoach`) — dòng "Đã
 // thấy con làm được: …" và chữ quy ước W/S/M cạnh từng bài ("• Rót nước (ôn
-// tập · S)"). Chữ N/NA không phải nhận định, cùng luật với `DA_QUAN_SAT_THAY`.
+// tập · S)"). Chữ N/NA không phải nhận định, cùng luật với `ndg.MA_CHUA`.
 // Dòng "Tiếp tục cùng con: …" KHÔNG phải gợi ý hành động cho gia đình: gợi ý
 // chỉ là hai ô `oLopLamGi` / `oNhaChoiGi`, máy không bao giờ điền sẵn.
-const NHAN_DINH_TRONG_CHU = [
-  /^\s*Đã thấy con làm được\s*:/m,
-  /^\s*•[^\n]*\((?:[^()\n]*·\s*)?(?:W|S|M)\)\s*$/m,
-];
-const coNhanDinhTrongChu = (chu) => NHAN_DINH_TRONG_CHU.some(re => re.test(String(chu || '')));
+// Ký tự nhận định (W/S/M và ký tự của mức trường thêm) lấy từ bộ mức (Đ271).
+function coNhanDinhTrongChu(chu, kyTu) {
+  const ky = kyTu.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return [
+    /^\s*Đã thấy con làm được\s*:/m,
+    new RegExp(`^\\s*•[^\\n]*\\((?:[^()\\n]*·\\s*)?(?:${ky})\\)\\s*$`, 'm'),
+  ].some(re => re.test(String(chu || '')));
+}
 
 const KIEU_DONG = ['chu', 'muc', 'ngan', 'chon'];
 
@@ -568,7 +551,7 @@ module.exports = (app, { db, modules }) => {
       .map(r => [r.mauCu, r.mauMoi]));
     res.json({
       loai: LOAI.map(([ma, ten]) => ({ ma, ten })),
-      muc: MUC.map(([ma, ten, chuCai]) => ({ ma, ten, chuCai })),
+      muc: ndg.choManHinh(db),
       mau: ds.map(m => goiMau(m, thay.get(m.id) || null)),
       kieuCau: KIEU_CAU.map(([ma, ten]) => ({ ma, ten })),
       luaChonGoiY: LUA_CHON_GOI_Y,
@@ -1127,21 +1110,21 @@ module.exports = (app, { db, modules }) => {
         WHERE mb.keId = ? ORDER BY mb.rowid`, [ke.id]).filter(m => m.ten);
     // CHỮ QUY ƯỚC CỦA TỪNG BÀI (chủ dự án chốt 07/10: dùng cả trong Báo cáo
     // tháng). Cô nhìn lại từng bài bằng M/S/W/N/NA ở Kế hoạch của bé (Đ230);
-    // đọc bảng phụ ấy, không có thì như cũ. Chữ lấy từ `MUC` của chính tệp này
-    // — một bộ chữ cho cả phân hệ.
+    // đọc bảng phụ ấy, không có thì như cũ. Chữ lấy từ bộ mức chung (Đ271).
+    const boMuc = ndg.choManHinh(db);
     const mucDoBai = new Map();
     const tiepTucBai = new Map();
     try {
       for (const r of db.all('kehoachbe_bai_muc_do',
         `SELECT d.mucBaiId, d.mucDo, d.tiepTuc FROM kehoachbe_bai_muc_do d
            JOIN kehoachbe_muc_bai mb ON mb.id = d.mucBaiId WHERE mb.keId = ?`, [ke.id])) {
-        if (MA_MUC.includes(r.mucDo)) mucDoBai.set(r.mucBaiId, r.mucDo);
+        if (boMuc.some(x => x.ma === r.mucDo)) mucDoBai.set(r.mucBaiId, r.mucDo);
         if (r.tiepTuc) tiepTucBai.set(r.mucBaiId, r.tiepTuc);
       }
     } catch (_) { /* phân hệ Kế hoạch đời cũ chưa có bảng mức độ */ }
     const chuCuaBai = (m) => {
-      const t = MUC.find(x => x[0] === mucDoBai.get(m.id));
-      return t ? t[2] : '';
+      const t = boMuc.find(x => x.ma === mucDoBai.get(m.id));
+      return t ? t.chuCai : '';
     };
     const TIEP = { 'hoc-moi': 'tháng sau dạy mới', 'on-tap': 'tháng sau ôn tập', 'mo-rong': 'tháng sau mở rộng' };
     const muc = db.all('kehoachbe_muc', 'SELECT * FROM kehoachbe_muc WHERE keId = ? ORDER BY rowid', [ke.id]);
@@ -1172,7 +1155,7 @@ module.exports = (app, { db, modules }) => {
         // gia đình không phải đoán "S" là gì.
         const chuDung = [...new Set(bg.map(chuCuaBai).filter(Boolean))];
         if (chuDung.length) {
-          dong.push(`Chữ quy ước: ${MUC.filter(x => chuDung.includes(x[2])).reverse().map(x => `${x[2]} = ${x[1].toLowerCase()}`).join(', ')}.`);
+          dong.push(`Chữ quy ước: ${boMuc.filter(x => chuDung.includes(x.chuCai)).reverse().map(x => `${x.chuCai} = ${x.ten.toLowerCase()}`).join(', ')}.`);
         }
         const coNhanXet = bg.filter(m => String(m.nhanXet || '').trim());
         if (coNhanXet.length) {
@@ -1242,7 +1225,9 @@ module.exports = (app, { db, modules }) => {
       let muc = '';
       if (d.kieu === 'muc') {
         muc = String(x.muc || '');
-        if (muc && !MA_MUC.includes(muc)) {
+        const mucCu = () => (db.first('baocaohoctap_o',
+          'SELECT muc FROM baocaohoctap_o WHERE banId = ? AND dongId = ?', [ban.id, d.id]) || {}).muc;
+        if (muc && !ndg.maHopLe(db, muc, mucCu)) {
           return res.status(400).json({ error: 'Có ô chọn mức chưa hợp lệ' });
         }
       }
@@ -1344,21 +1329,23 @@ module.exports = (app, { db, modules }) => {
     // sinh ra để tránh.
     //
     // CHỈ ÉP KHI CÔ NÓI ĐÃ THẤY BÉ LÀM, giống hệt Hành trình: hai mức "Chưa
-    // dạy" và "Chưa quan sát thấy" không ép, vì ép cô nghĩ ra một việc cho thứ
-    // chưa xảy ra là biến quy tắc thành thủ tục giấy tờ — và còn dựng lại đúng
-    // áp lực mà QUY TẮC 2 tránh.
+    // dạy" và "Chưa quan sát thấy" (`ndg.MA_CHUA`) không ép, vì ép cô nghĩ ra
+    // một việc cho thứ chưa xảy ra là biến quy tắc thành thủ tục giấy tờ — và
+    // còn dựng lại đúng áp lực mà QUY TẮC 2 tránh. Mọi mức khác, kể cả mức nhà
+    // trường tự thêm (Đ271), là nhận định.
     const soODaThay = db.count(
-      `SELECT COUNT(*) AS n FROM baocaohoctap_o WHERE banId = ? AND muc IN (${
-        DA_QUAN_SAT_THAY.map(() => '?').join(',')})`,
-      [ban.id, ...DA_QUAN_SAT_THAY]);
+      `SELECT COUNT(*) AS n FROM baocaohoctap_o WHERE banId = ? AND muc != '' AND muc NOT IN (${
+        ndg.MA_CHUA.map(() => '?').join(',')})`,
+      [ban.id, ...ndg.MA_CHUA]);
     // Ô "Lựa chọn" đã chọn (Đ266) cũng là một nhận định: cô xếp việc bé làm
     // vào một trong các lựa chọn của mẫu.
     const dongChon = dongCuaMau(ban.mauId).filter(d => d.kieu === 'chon').map(d => d.id);
     const soOChon = dongChon.length ? db.count(
       `SELECT COUNT(*) AS n FROM baocaohoctap_o WHERE banId = ? AND chu != '' AND dongId IN (${dongChon.map(() => '?').join(',')})`,
       [ban.id, ...dongChon]) : 0;
+    const kyTu = ndg.kyTuNhanDinh(db);
     const coNhanDinh = soODaThay > 0 || soOChon > 0 || db.all('baocaohoctap_o',
-      "SELECT chu FROM baocaohoctap_o WHERE banId = ? AND chu != ''", [ban.id]).some(x => coNhanDinhTrongChu(x.chu));
+      "SELECT chu FROM baocaohoctap_o WHERE banId = ? AND chu != ''", [ban.id]).some(x => coNhanDinhTrongChu(x.chu, kyTu));
     if (coNhanDinh
       && !String(ban.oLopLamGi || '').trim() && !String(ban.oNhaChoiGi || '').trim()) {
       return res.status(400).json({
