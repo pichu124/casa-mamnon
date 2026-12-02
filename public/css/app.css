@@ -1605,3 +1605,18 @@ body[data-vai="admin"] .section-label { margin: 16px 4px 8px; }
   .dd-o-so.dd-o-so-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* == hết Đ258-T == */
+
+/* == Đ270: trang chủ gia đình trên màn rộng (phiếu thử 02/12, ảnh 1) ==
+   Lưới 60 phần của Đ258-P xếp ô "Hằng ngày" ba hoặc năm ô một hàng, các ô còn
+   lại bốn ô một hàng: trên điện thoại vừa khít, trên máy tính thành hàng 3 ô
+   rồi hàng 4 ô giãn lệch nhau với khoảng trống lớn. Từ 700px: mọi ô cùng một
+   cỡ, sáu cột cố định, cả khối ô rộng tối đa 760px và đứng giữa; nhóm còn lại
+   bắt đầu hàng mới dưới nhóm "Hằng ngày". Điện thoại không đổi. */
+@media (min-width: 700px) {
+  .ph-o.tile-sheet { max-width: 760px; margin-left: auto; margin-right: auto; }
+  .ph-o .tile-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px 8px; }
+  .ph-o .tile-grid .tile,
+  .ph-o .tile-grid[data-hn] .tile:not(.tile-phu) { grid-column: auto; }
+  .ph-o .tile-grid .tile:not(.tile-phu) + .tile-phu { grid-column-start: 1; }
+}
+/* == hết Đ270 == */
