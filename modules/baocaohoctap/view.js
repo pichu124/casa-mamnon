@@ -312,7 +312,17 @@ App.views.baocaohoctap = {
     //
     // `App.nhomCuaCo()` trả về nhóm cô đang phụ trách; văn phòng nhận đủ
     // danh sách như trước.
-    const cls = App.nhomCuaCo();
+    //
+    // QUẢN LÝ CƠ SỞ CHỈ THẤY NHÓM CƠ SỞ MÌNH, VÀ NHÓM ĐÃ NHỚ PHẢI CÒN THUỘC TÀI
+    // KHOẢN ĐANG ĐĂNG NHẬP (video trường 02/12). `App.nhomCuaCo()` của quản trị là
+    // cả trường, nên quản lý cơ sở 1 thấy Mầm 1 (cơ sở 2), bấm vào là 403. Và
+    // `_classId` sống qua lần đăng xuất / đăng nhập trên cùng trang: nhóm của
+    // tài khoản trước còn nằm đó, mở màn là kẹt "Có lỗi xảy ra" mãi.
+    const u = App.state.user || {};
+    const cls = (u.role === 'admin' && u.coSo)
+      ? App.nhomCuaCo().filter(c => c.campusId === u.coSo)
+      : App.nhomCuaCo();
+    if (this._classId && !cls.some(c => c.id === this._classId)) this._classId = '';
     this._classId = this._classId || (cls[0] || {}).id || '';
     if (!this._classId) {
       than.innerHTML = UI.emptyState('📘', 'Cô chưa phụ trách nhóm nào nên chưa soạn báo cáo được.');
