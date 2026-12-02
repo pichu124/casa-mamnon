@@ -174,15 +174,18 @@ console.log('\n[A] thứ Ba 01/12/2026 — khai lịch, gửi đơn, soạn th�
   check('bản dùng chung (ban giám hiệu): ngày học bù của mọi cơ sở', ngayBu(await xem(c.ht, 'week=1')) === '2026-12-12,2026-12-13');
 
   const tuanNay = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'];
+  // Tuần này đã công bố cho gia đình (Đ268, chuyển đổi lúc cập nhật): sửa món
+  // của ngày gia đình xem được — thứ Hai – thứ Sáu, Chủ nhật học bù — phải kèm lý do.
   const luu = await req('PUT', '/api/menu/tuan', { cookie: c.ql1, body: {
-    ngay: [...tuanNay, '2026-12-06'].map(date => ({ date, meals: bua(date) })) } });
+    ngay: [...tuanNay, '2026-12-06'].map(date => ({ date, meals: bua(date) })), lyDo: 'Bài thử: bếp soạn tuần' } });
   check('quản lý cơ sở 1 "Lưu cả tuần" có Chủ nhật học bù: lưu đủ 6 ngày', luu.status === 200 && luu.data.daLuu === 6, luu.data);
   // Đường lưu không chặn ngày cuối tuần (hành vi cũ, nhiều bài cũ ghi thực đơn
   // "hôm nay" vào cả thứ Bảy); thứ Bảy chỉ có đợt học thêm thì KHÔNG HIỆN ra.
   const thuBay = await req('PUT', '/api/menu/2026-12-05', { cookie: c.ql1, body: { meals: bua('t7') } });
   check('đường lưu một ngày giữ hành vi cũ với thứ Bảy 05/12', thuBay.status === 200, thuBay);
   const tuanT7 = await req('PUT', '/api/menu/tuan', { cookie: c.ql1, body: { ngay: [{ date: '2026-12-05', meals: bua('t7 lần hai') }] } });
-  const tinT7 = mot("SELECT COUNT(*) AS n FROM notifications WHERE title = 'Thực đơn tuần từ 05/12 đã có'").n;
+  // Không tin nào nhắc thứ Bảy 05/12 — kể cả tin điều chỉnh sau công bố (Đ268).
+  const tinT7 = mot("SELECT COUNT(*) AS n FROM notifications WHERE title LIKE 'Thực đơn%05/12%'").n;
   check('"Lưu cả tuần" thứ Bảy học thêm: lưu như cũ nhưng KHÔNG báo gia đình một ngày họ không xem được',
     tuanT7.status === 200 && tuanT7.data.daLuu === 1 && tinT7 === 0, [tuanT7.data, tinT7]);
   const cs2 = await req('PUT', '/api/menu/2026-12-12', { cookie: c.ql2, body: { meals: bua('cs2 t7') } });
@@ -203,10 +206,13 @@ console.log('\n[A] thứ Ba 01/12/2026 — khai lịch, gửi đơn, soạn th�
     !(tuanSau1.menus || []).some(m => m.date === '2026-12-13'), tuanSau1.menus);
 
   // Tin báo gia đình (Đ261e): ngày học bù Chủ nhật của TUẦN SAU cũng được báo, mỗi nhà một tin.
-  // Đ264c (chủ dự án đổi 01/12): báo qua nút "Lưu và gửi cho phụ huynh"
-  // (`guiPhuHuynh: true`), tin mang ngày Thứ Hai của tuần.
-  const bao = await req('PUT', '/api/menu/tuan', { cookie: c.ht, body: { ngay: [{ date: '2026-12-13', meals: bua('cn13') }], guiPhuHuynh: true } });
+  // Đ268 (chủ dự án đổi 02/12): báo lúc CÔNG BỐ tuần — ở đây quản lý cơ sở 1
+  // "công bố ngay" tuần 07/12 (thay nút "Lưu và gửi cho phụ huynh" của Đ264c),
+  // tin mang ngày Thứ Hai của tuần.
+  const bao = await req('PUT', '/api/menu/tuan', { cookie: c.ht, body: { ngay: [{ date: '2026-12-13', meals: bua('cn13') }] } });
   check('bản dùng chung soạn Chủ nhật 13/12 (học bù cả trường)', bao.status === 200 && bao.data.daLuu === 1, bao.data);
+  const congBo = await req('POST', '/api/menu/cong-bo', { cookie: c.ql1, body: { tuan: '2026-12-07' } });
+  check('quản lý cơ sở 1 công bố ngay tuần 07/12 (có Chủ nhật 13/12 học bù)', congBo.status === 200 && congBo.data.ngay === true, congBo.data);
   const dsTin = (await req('GET', '/api/notifications', { cookie: c.ph })).data;
   const tin = (Array.isArray(dsTin) ? dsTin : (dsTin?.list || dsTin?.thongBao || []))
     .filter(n => n.title === 'Thực đơn tuần từ 07/12 đã có');

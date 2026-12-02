@@ -196,7 +196,24 @@ module.exports = (app) => {
       })),
       toiDa: ndg.TOI_DA_NHAN,
       suaDuoc: db.phamViCoSo(req.user) === null,
+      // BỘ MỨC (Đ271): toàn bộ mức kể cả mức đã ẩn, và các giới hạn để màn
+      // nhắc trước. Khoá `nhan` ở trên giữ nguyên cho thẻ đề xuất đổi chữ.
+      boMuc: ndg.boMuc(db),
+      gioiHan: {
+        soMucHien: ndg.SO_MUC_HIEN, tong: ndg.TOI_DA_TONG,
+        kyTu: ndg.TOI_DA_KY_TU, nhan: ndg.TOI_DA_NHAN, dienGiai: ndg.TOI_DA_DIEN_GIAI,
+      },
     });
+  });
+
+  // THÊM / BỚT / SẮP LẠI MỨC (Đ271). Cùng chốt với PUT bộ chữ ngay dưới: bộ mức
+  // dùng chung ba cơ sở. Người gác chữ cấm, "luôn còn Chưa quan sát thấy", số
+  // mức, trùng chữ — tất cả nằm trong `ndg.ghiBoMuc`, không ở màn hình.
+  app.put('/api/admin/nhan-danh-gia/bo-muc', onlyAdmin, (req, res) => {
+    if (chanNeuChiMotCoSo(req, res, 'Sửa bộ mức đánh giá dùng chung cả trường')) return;
+    const kq = ndg.ghiBoMuc(db, (req.body || {}).boMuc, req.user.id);
+    if (kq.loi) return res.status(400).json({ error: kq.loi, ma: kq.ma });
+    res.json({ ok: true, boMuc: kq.boMuc });
   });
 
   app.put('/api/admin/nhan-danh-gia', onlyAdmin, (req, res) => {

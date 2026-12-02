@@ -406,13 +406,21 @@ try {
       const m = s.match(/\[\s*'chua-day'[\s\S]*?\n\]/);
       return m ? (m[0].match(/'([a-z-]+)',\s*'/g) || []).join('|') : '';
     };
+    // Từ Đ271 (nhà trường tự thêm / bớt mức) danh sách mức là dữ liệu, đọc từ
+    // MỘT nguồn: `lib/nhan-danh-gia.js`. Canh việc trôi theo hai vế: Báo cáo
+    // học tập và Kế hoạch của bé không còn bản chép riêng (bản chép là thứ trôi
+    // được), và bản chép duy nhất còn lại — của Hành trình, bộ canh QUY TẮC 2
+    // đọc thẳng — trùng năm mã của lib.
     const bc = day(doc('modules/baocaohoctap/routes.js'));
     const ht = day(doc('modules/hanhtrinh/routes.js'));
     const kb = day(doc('modules/kehoachbe/routes.js'));
-    check('năm mã trạng thái trùng khớp với phân hệ Hành trình học tập',
-      bc && bc === ht, `báo cáo: ${bc}\n     hành trình: ${ht}`);
-    check('và trùng khớp với phân hệ Kế hoạch của bé',
-      bc && bc === kb, `báo cáo: ${bc}\n     kế hoạch: ${kb}`);
+    const lib = day(doc('lib/nhan-danh-gia.js'));
+    check('Báo cáo học tập KHÔNG còn bản chép năm mức riêng — đọc từ lib',
+      bc === '' && /ndg\.choManHinh\(db\)/.test(doc('modules/baocaohoctap/routes.js'))
+      && /ndg\.maHopLe\(db,/.test(doc('modules/baocaohoctap/routes.js')), bc);
+    check('Kế hoạch của bé cũng vậy', kb === '', kb);
+    check('năm mã gốc của Hành trình trùng khớp với nguồn chung ở lib',
+      ht && ht === lib && ht.split('|').length === 5, `hành trình: ${ht}\n     lib: ${lib}`);
 
     // Mấy từ xếp hạng trên tờ giấy nhà trường đang dùng. Chúng KHÔNG được có
     // mặt trong mã của phân hệ này, kể cả trong chú thích: một bộ canh có

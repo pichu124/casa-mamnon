@@ -343,26 +343,36 @@ console.log('\n[7] QUY TẮC 2 — cuối tháng là NHÌN LẠI, không phải 
   check('không kết quả nào mang màu đỏ',
     !/(chua-quan-sat-thay|chua-day)':\s*'red'/.test(ma) && !/MAU_KET_QUA[\s\S]{0,200}red/.test(ma));
 
-  // NĂM KẾT QUẢ PHẢI TRÙNG KHỚP TỪNG CHỮ với phân hệ Hành trình học tập.
+  // MỘT THANG CHO CÙNG MỘT ĐỨA TRẺ — không để hai phân hệ trôi khỏi nhau.
   //
-  // Hai phân hệ cắm thêm không được phụ thuộc nhau, nên danh sách bị chép lại.
-  // Một bản chép KHÔNG có người canh thì sẽ trôi khỏi nhau, và lúc đó cô thấy
-  // hai thang khác nhau cho cùng một đứa trẻ.
+  // Trước Đ271 mỗi phân hệ giữ một bản chép năm mức và bài này đối chiếu từng
+  // chữ. Từ Đ271 (chủ dự án 02/12: nhà trường tự thêm / bớt mức) danh sách là
+  // DỮ LIỆU, đọc từ một nguồn: `lib/nhan-danh-gia.js`. Nên bài canh việc trôi
+  // theo hai vế: (1) Kế hoạch của bé KHÔNG giữ bản chép riêng nào nữa mà đọc
+  // qua lib; (2) bản chép duy nhất còn lại — `TRANG_THAI` của Hành trình, mà
+  // bộ canh QUY TẮC 2 đọc thẳng — trùng từng chữ với `MAC_DINH` của lib.
+  const maKe = fs.readFileSync(path.join(GOC, 'modules/kehoachbe/routes.js'), 'utf8')
+    .split('\n').filter(d => !/^\s*\/\//.test(d)).join('\n');
+  check('Kế hoạch của bé KHÔNG còn bản chép năm mức riêng',
+    !/'vuot-troi',\s*'/.test(maKe) && !/const (KET_QUA|CHU_QUY_UOC) =/.test(maKe),
+    (maKe.match(/.*'vuot-troi'.*/) || [])[0]);
+  check('và đọc bộ mức hiện hành từ lib (danh sách, kiểm mã hợp lệ)',
+    /require\('\.\.\/\.\.\/lib\/nhan-danh-gia'\)/.test(maKe) && /ndg\.choManHinh\(db\)/.test(maKe)
+    && /ndg\.maHopLe\(db,/.test(maKe));
   const dsA = (fs.readFileSync(path.join(GOC, 'modules/hanhtrinh/routes.js'), 'utf8')
     .match(/const TRANG_THAI = \[([\s\S]*?)\];/) || ['', ''])[1];
-  const dsB = (fs.readFileSync(path.join(GOC, 'modules/kehoachbe/routes.js'), 'utf8')
-    .match(/const KET_QUA = \[([\s\S]*?)\];/) || ['', ''])[1];
-  // BẢN CHÉP THỨ BA, từ Đ185: `lib/nhan-danh-gia.js` giữ cùng năm cặp ấy làm
-  // nhãn mặc định cho màn quản trị, nơi nhà trường sửa chữ. Ba bản thay vì hai
-  // thì nguy cơ trôi khỏi nhau cũng lớn hơn — nên bộ canh đối chiếu cả ba,
-  // chứ không chỉ hai bản cũ.
   const dsC = (fs.readFileSync(path.join(GOC, 'lib/nhan-danh-gia.js'), 'utf8')
     .match(/const MAC_DINH = \[([\s\S]*?)\];/) || ['', ''])[1];
   const gom = (t) => (t.match(/'([a-z-]+)', '([^']+)'/g) || []).join('|');
-  check('NĂM TRẠNG THÁI TRÙNG KHỚP TỪNG CHỮ với phân hệ Hành trình học tập',
-    gom(dsA) === gom(dsB) && gom(dsA).length > 0, { hanhTrinh: gom(dsA), keHoach: gom(dsB) });
-  check('VÀ TRÙNG KHỚP CẢ VỚI nhãn mặc định ở lib/nhan-danh-gia.js',
-    gom(dsC) === gom(dsB) && gom(dsC).length > 0, { boChu: gom(dsC), keHoach: gom(dsB) });
+  check('NĂM MỨC GỐC của Hành trình TRÙNG KHỚP TỪNG CHỮ với nguồn chung ở lib/nhan-danh-gia.js',
+    gom(dsA) === gom(dsC) && gom(dsA).split('|').length === 5, { hanhTrinh: gom(dsA), boChu: gom(dsC) });
+  // Và hai màn của cô thật sự nhận CÙNG một thang từ máy chủ.
+  const ke = (await req('GET', '/api/kehoachbe?classId=c1', { cookie: GV })).data || {};
+  const ht = (await req('GET', '/api/hanhtrinh?studentId=s1', { cookie: GV })).data || {};
+  const thang = (ds) => (ds || []).map(x => `${x.ma}=${x.ten}`).join('|');
+  check('Kế hoạch của bé và Hành trình trả về cùng một thang mức',
+    thang(ke.mucDo).length > 0 && thang(ke.mucDo) === thang(ht.trangThai) && thang(ke.ketQua) === thang(ht.trangThai),
+    { keHoach: thang(ke.mucDo), hanhTrinh: thang(ht.trangThai) });
 }
 
 // ===========================================================================

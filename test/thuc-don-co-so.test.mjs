@@ -39,6 +39,7 @@ const { BASE, dung } = await dungMayChu({ port: 4603, dir: DIR });
 const req = taoReq(BASE);
 const login = taoLogin(req);
 
+const LY_DO = 'Bài thử: bếp đổi món';
 const BUA_CS2 = [{ type: 'lunch', label: 'Bữa trưa', items: ['Cá kho tộ — bếp cơ sở 2'] }];
 
 try {
@@ -73,8 +74,9 @@ try {
   // =========================================================================
   console.log('\n[2] Cơ sở 2 soạn riêng — cơ sở 1 KHÔNG bị đổi theo');
   {
+    // Ngày thử thuộc tuần gia đình đang xem — đã công bố: sửa món phải kèm lý do (Đ268).
     const ghi = await req('PUT', `/api/menu/${globalThis.NGAY}`, { cookie: cs2.cookie, body: {
-      meals: BUA_CS2 } });
+      meals: BUA_CS2, lyDo: LY_DO } });
     check('quản lý cơ sở soạn được thực đơn bếp mình',
       ghi.status === 200 && ghi.data.campusId === 'cs2' && ghi.data.rieng === true,
       `${ghi.status} ${JSON.stringify(ghi.data).slice(0, 140)}`);
@@ -127,7 +129,7 @@ try {
       ds.data.campusId === null, ds.data.campusId);
 
     const ghi3 = await req('PUT', `/api/menu/${globalThis.NGAY}`, { cookie: cap1.cookie, body: {
-      campusId: 'cs3', meals: [{ type: 'lunch', label: 'Bữa trưa', items: ['Thịt kho — bếp cơ sở 3'] }] } });
+      campusId: 'cs3', meals: [{ type: 'lunch', label: 'Bữa trưa', items: ['Thịt kho — bếp cơ sở 3'] }], lyDo: LY_DO } });
     check('Cấp 1 soạn được cho bếp cơ sở 3', ghi3.status === 200 && ghi3.data.campusId === 'cs3',
       `${ghi3.status} ${JSON.stringify(ghi3.data).slice(0, 100)}`);
 
@@ -143,7 +145,7 @@ try {
 
     // Sửa bản DÙNG CHUNG: chỉ cơ sở nào chưa soạn riêng mới đổi theo.
     const chung = await req('PUT', `/api/menu/${globalThis.NGAY}`, { cookie: cap1.cookie, body: {
-      meals: [{ type: 'lunch', label: 'Bữa trưa', items: ['Canh chua — bản dùng chung'] }] } });
+      meals: [{ type: 'lunch', label: 'Bữa trưa', items: ['Canh chua — bản dùng chung'] }], lyDo: LY_DO } });
     check('Cấp 1 sửa được bản dùng chung', chung.status === 200 && chung.data.rieng === false,
       `${chung.status} ${JSON.stringify(chung.data).slice(0, 100)}`);
 
@@ -168,7 +170,8 @@ try {
         .toISOString().slice(0, 10);
       return { date: d, meals: [{ type: 'lunch', label: 'Bữa trưa', items: [`Món ngày ${i + 1} — bếp cơ sở 2`] }] };
     });
-    const luu = await req('PUT', '/api/menu/tuan', { cookie: cs2.cookie, body: { ngay: ds } });
+    // Chiều thứ Sáu, cuối tuần thì tuần sau có thể đã tự công bố (Đ268): gửi kèm lý do.
+    const luu = await req('PUT', '/api/menu/tuan', { cookie: cs2.cookie, body: { ngay: ds, lyDo: LY_DO } });
     check('quản lý cơ sở lưu được cả tuần một lượt cho bếp mình',
       luu.status === 200 && luu.data.daLuu === 5 && luu.data.campusId === 'cs2',
       `${luu.status} ${JSON.stringify(luu.data)}`);
@@ -178,7 +181,8 @@ try {
       (x2.data.menus || []).filter(m => m.rieng).length === 5,
       JSON.stringify((x2.data.menus || []).map(m => m.rieng)));
 
-    const x1 = await req('GET', '/api/menu?week=1', { cookie: ph.cookie });
+    // Gia đình chỉ xem một tuần (Đ268) — tuần sau của cơ sở 1 đọc qua màn của cô cơ sở 1.
+    const x1 = await req('GET', '/api/menu?week=1', { cookie: co.cookie });
     check('tuần sau của cơ sở 1 KHÔNG bị món cơ sở 2 tràn sang',
       !JSON.stringify(x1.data.menus || []).includes('bếp cơ sở 2'),
       JSON.stringify(x1.data.menus).slice(0, 160));

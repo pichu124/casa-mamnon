@@ -7,14 +7,19 @@
 // lịch; mở một tuần từ danh sách dự kiến và thấy món kèm nhãn mẫu; sửa riêng
 // một ngày. Gia đình thấy món, không thấy tab nào, không có ô nhập nào. Mỗi màn
 // đều được đo: không tràn ngang trên điện thoại.
+//
+// Máy chủ chạy ĐỒNG HỒ THỬ thứ Tư 09/12/2026 (trình duyệt cùng giờ): gia đình
+// chỉ xem MỘT tuần đã công bố, tuần sau chưa công bố khi chưa tới chiều thứ Sáu (Đ268).
 import { chromium } from 'playwright';
 import path from 'path';
 import Database from 'better-sqlite3';
-import { dungMayChu, thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, taoBoDem, CHROMIUM, tatBannerMoiCai, HOM_NAY } from './_chung.mjs';
+import { dungMayChu, thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, taoBoDem, CHROMIUM, tatBannerMoiCai } from './_chung.mjs';
 
 const congNgay = (s, n) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const lech = (s) => (new Date(`${s}T00:00:00Z`).getUTCDay() + 6) % 7;
-const T2 = congNgay(HOM_NAY(), -lech(HOM_NAY()));
+const GIO_THU = '2026-12-09T10:00';   // thứ Tư
+process.env.CASA_GIO_THU = GIO_THU;
+const T2 = congNgay(GIO_THU.slice(0, 10), -lech(GIO_THU.slice(0, 10)));
 const TUAN_SAU = congNgay(T2, 7);
 
 const DIR = thuMucTam('thuc-don-mau-giao-dien');
@@ -27,7 +32,7 @@ sinhDuLieu(DIR);
   c.close();
 }
 const mkTam = taoQuanTri(DIR, 'Hiệu Trưởng', 'hieutruong');
-const { BASE, dung } = await dungMayChu({ port: Number(process.env.TEST_PORT || 5262), dir: DIR });
+const { BASE, dung } = await dungMayChu({ port: Number(process.env.TEST_PORT || 5262), dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
 {
   const r = await fetch(BASE + '/api/auth/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -43,6 +48,7 @@ const { BASE, dung } = await dungMayChu({ port: Number(process.env.TEST_PORT || 
 const { check, tongKet } = taoBoDem();
 const browser = await chromium.launch({ executablePath: CHROMIUM });
 const ctx = await tatBannerMoiCai(await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }));
+await ctx.clock.setFixedTime(new Date('2026-12-09T03:00:00Z'));   // 10:00 giờ Việt Nam
 const page = await ctx.newPage();
 const loiJs = [];
 page.on('pageerror', e => loiJs.push(e.message));
@@ -81,8 +87,10 @@ try {
   check('có ba tab Thực đơn tuần | Kho thực đơn mẫu | Thực đơn dự kiến',
     tab.join('|') === 'Thực đơn tuần|Kho thực đơn mẫu|Thực đơn dự kiến', tab);
   check('không còn nút Chép tuần trước', await page.locator('#btn-chep-tuan').count() === 0);
-  // Đ264c: thẻ tuần là lưới gõ được ngay (không còn nút "Soạn cả tuần").
-  check('tab tuần là lưới gõ được ngay và vẫn có tệp Excel', await page.locator('#td-luu-tuan').count() === 1 && await page.locator('#mn-xl-tai').count() === 1);
+  // Đ264c: thẻ tuần là lưới gõ được ngay (không còn nút "Soạn cả tuần"). Tuần
+  // này đã công bố (Đ268) nên nút lưu là "Lưu và gửi điều chỉnh cho phụ huynh".
+  check('tab tuần là lưới gõ được ngay và vẫn có tệp Excel', await page.locator('#menu-days textarea').count() > 0
+    && await page.locator('.mn-nut-luu button').count() >= 1 && await page.locator('#mn-xl-tai').count() === 1);
   let tn = await khongTranNgang();
   check('tab Thực đơn tuần không tràn ngang ở 390px', tn.ok, tn);
 
@@ -173,12 +181,15 @@ try {
   await page.waitForTimeout(600);
   await dangNhap('phuhuynh', '123456');
   await page.goto(BASE + '/#/menu', { waitUntil: 'networkidle' });
-  await page.waitForSelector('#menu-seg', { timeout: 8000 });
-  await page.click('#menu-seg button:nth-child(2)');
+  await page.waitForSelector('#menu-ngay-seg', { timeout: 8000 });
   await page.click('#menu-ngay-seg [data-ngay="tuan"]');
   await page.waitForTimeout(900);
   const manPh = await page.locator('#view').innerText();
-  check('gia đình thấy món tuần sau lấy từ mẫu', /Cơm mẫu GD T3/.test(manPh) && /Hết táo — đổi sang lê/.test(manPh), manPh.slice(0, 300));
+  // Đ268: gia đình chỉ xem MỘT tuần — thứ Tư là tuần này; tuần sau (lấy từ mẫu,
+  // chưa công bố) chưa hiện, không có nút chuyển tuần.
+  check('gia đình thấy món tuần này, chưa thấy tuần sau, không nút chuyển tuần',
+    await page.locator('#menu-seg').count() === 0 && await page.locator('#menu-days .card').count() === 5
+    && !/Cơm mẫu GD/.test(manPh) && !/Hết táo/.test(manPh), manPh.slice(0, 300));
   check('gia đình không có tab kho / dự kiến', await page.locator('#menu-tab-seg').count() === 0);
   check('gia đình không thấy nhãn mẫu', await page.locator('#view .badge', { hasText: 'Thực đơn mẫu' }).count() === 0);
   check('gia đình không có ô nhập nào', await page.locator('#view input, #view textarea, #view select').count() === 0);
