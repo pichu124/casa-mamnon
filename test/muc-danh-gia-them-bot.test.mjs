@@ -190,8 +190,17 @@ try {
     const chu = (ban1.dong || []).map(d => d.chu).join('\n');
     check('chữ điền sẵn mang ký tự HT cạnh bài', /• Tháp hồng \(học mới · HT\)/.test(chu), chu);
     check('và dòng chú giải đọc chữ mới: "HT = hoàn thành"', /HT = hoàn thành/.test(chu), chu);
-    const g = await req('POST', `/api/baocaohoctap/ban/${ban1.id}/gui`, { cookie: GV, body: {} });
-    check('bài mức HT là nhận định → chưa ghi việc làm tiếp thì KHÔNG gửi được (QUY TẮC 5)', g.status === 400, g);
+    // Trước 02/12: bản có mức HT mà chưa ghi việc làm tiếp thì KHÔNG gửi được
+    // (400). Chủ dự án bỏ luật chặn gửi QUY TẮC 5 riêng ở báo cáo học tập 02/12
+    // (Đ270), lý do: "hành động đó đã được cô ghi rõ ở trong ảnh hay nhận xét
+    // trong hành trình của bé rồi" — QUY TẮC 5 ở Hành trình (mục trên) giữ
+    // nguyên. Thử trên bản của s4 để bản của s1 còn là nháp cho các mục sau.
+    const ban4 = await moBan('s4');
+    const o4 = (ban4.dong || []).find(d => d.kieu === 'muc');
+    await req('PUT', `/api/baocaohoctap/ban/${ban4.id}`, { cookie: GV, body: { o: [{ dongId: o4.id, muc: HT_MA }] } });
+    const g = await req('POST', `/api/baocaohoctap/ban/${ban4.id}/gui`, { cookie: GV, body: {} });
+    check('bản có mức HT, chưa ghi việc làm tiếp → gửi duyệt được (chủ dự án bỏ luật chặn ở báo cáo 02/12)',
+      g.status === 200 && g.data?.choDuyet === true, g);
     const oMuc = (ban1.dong || []).find(d => d.kieu === 'muc');
     const luu = await req('PUT', `/api/baocaohoctap/ban/${ban1.id}`, { cookie: GV, body: { o: [{ dongId: oMuc.id, muc: HT_MA }] } });
     check('ô Thang mức độ lưu được HT', luu.status === 200 && luu.data.ban.dong.find(d => d.id === oMuc.id)?.muc === HT_MA, luu.data);
