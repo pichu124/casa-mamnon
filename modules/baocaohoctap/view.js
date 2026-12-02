@@ -371,7 +371,8 @@ App.views.baocaohoctap = {
     // `m.active !== false`: quản trị xin cả mẫu đang tắt để bật lại được, nên
     // chỗ CHỌN MẪU ĐỂ SOẠN phải tự lọc ra. Với cô thì danh sách vốn đã chỉ có
     // mẫu đang bật — so sánh này không đổi gì.
-    const mauHop = this.sapMau(this._mau.filter(m => m.loai === this._loai && m.active !== false), ds);
+    const mauHop = this._mau.filter(m => m.loai === this._loai && m.active !== false);
+    this.sapMau(mauHop, ds);
     if (!mauHop.some(m => m.id === this._mauId)) this._mauId = (mauHop[0] || {}).id || '';
     const mau = mauHop.find(m => m.id === this._mauId);
     than.innerHTML = `
@@ -396,7 +397,8 @@ App.views.baocaohoctap = {
         Chưa có mẫu nào cho loại báo cáo này. ${this.laQuanTri()
           ? 'Sang thẻ <b>Mẫu báo cáo</b> để tạo mẫu.'
           : 'Nhờ nhà trường tạo mẫu ở phần Quản trị giúp cô nhé.'}
-      </div></div>` : ds.map(x => this.theBe(x, mau, mauHop)).join('')}`;
+      </div></div>` : ''}
+      ${ds.map(x => this.theBe(x, mau, mauHop)).join('')}`;
 
     document.getElementById('bc-loai').onchange = (e) => { this._loai = e.target.value; this._mauId = ''; App.route(); };
     const oMau = document.getElementById('bc-mau');
@@ -417,10 +419,10 @@ App.views.baocaohoctap = {
   trongTuoi(x, m) { return x.thangTuoi != null && x.thangTuoi >= m.tuThang && x.thangTuoi < m.denThang; },
 
   // Mẫu hợp tuổi nhiều bé của nhóm nhất đứng trước; còn lại giữ thứ tự máy chủ
-  // trả (loại, tuổi, tên). Không ẩn mẫu nào.
+  // trả (loại, tuổi, tên). Không ẩn mẫu nào. Sắp tại chỗ.
   sapMau(mau, ds) {
     const so = new Map(mau.map(m => [m.id, ds.filter(x => this.trongTuoi(x, m)).length]));
-    return [...mau].sort((a, b) => so.get(b.id) - so.get(a.id));
+    return mau.sort((a, b) => so.get(b.id) - so.get(a.id));
   },
 
   // Một bé theo mẫu đang chọn. Bản viết theo bản cũ của mẫu (Đ266 lưu thành
@@ -428,14 +430,15 @@ App.views.baocaohoctap = {
   //
   // Bản của một mẫu nhà trường ĐÃ TẮT không thuộc mẫu nào trong ô chọn — vẫn
   // phải mở được (trước 02/12 sổ tra theo loại nên luôn thấy), nên hiện thêm
-  // một nút mở kèm tên mẫu.
+  // một nút mở kèm tên mẫu. Loại chưa có mẫu nào đang dùng (`mau` rỗng): chỉ
+  // tên bé và các nút mở ấy, không nút Soạn.
   theBe(x, mau, mauHop) {
     const cua = (c, m) => c.mauId === m.id || c.mauMoiNhat === m.id;
-    const b = (x.cacBan || []).find(c => cua(c, mau)) || null;
+    const b = mau ? (x.cacBan || []).find(c => cua(c, mau)) || null : null;
     const lac = (x.cacBan || []).filter(c => !mauHop.some(m => cua(c, m)));
     const tuoi = x.thangTuoi == null ? '' : `${x.thangTuoi} tháng`;
     // Bé ngoài khoảng tuổi của mẫu vẫn soạn được: một dòng nhỏ, màu trung tính.
-    const ngoaiTuoi = x.thangTuoi != null && !this.trongTuoi(x, mau);
+    const ngoaiTuoi = !!mau && x.thangTuoi != null && !this.trongTuoi(x, mau);
     return `
       <div class="card" data-be="${UI.esc(x.studentId)}">
         <div class="row-between">
@@ -443,14 +446,14 @@ App.views.baocaohoctap = {
             <div style="font-weight:600">${UI.esc(x.hoTen)}</div>
             ${tuoi ? `<div class="muted small">${UI.esc(tuoi)}${ngoaiTuoi ? ' · ngoài độ tuổi của mẫu' : ''}</div>` : ''}
           </div>
-          ${b ? UI.badge(...this.nhanBuoc(b.buoc, b.ngayCongBo)) : UI.badge('Chưa soạn', 'gray')}
+          ${b ? UI.badge(...this.nhanBuoc(b.buoc, b.ngayCongBo)) : (mau ? UI.badge('Chưa soạn', 'gray') : '')}
         </div>
         ${b && b.buoc === 'tra-lai' && b.yKien ? `<div class="small mt-8" style="line-height:1.6;border-left:3px solid var(--line);padding-left:10px">Quản lý trả lại: ${UI.esc(b.yKien)}</div>` : ''}
         ${b
           ? `<button class="btn outline block mt-8" data-mo="${UI.esc(b.banId)}">${UI.icon('edit', 16)} Mở báo cáo</button>`
-          : `<button class="btn outline block mt-8" data-tao="${UI.esc(x.studentId)}" data-mau="${UI.esc(mau.id)}">
+          : (mau ? `<button class="btn outline block mt-8" data-tao="${UI.esc(x.studentId)}" data-mau="${UI.esc(mau.id)}">
                ${UI.icon('plus', 16)} Soạn
-             </button>`}
+             </button>` : '')}
         ${lac.map(c => `<button class="btn sm outline block mt-8" data-mo="${UI.esc(c.banId)}">Mở ${UI.esc(c.mauTen || 'báo cáo')} (mẫu đã tắt)</button>`).join('')}
       </div>`;
   },
