@@ -770,7 +770,12 @@ App.views.dashboard = {
       .find(x => (!x.campusId || x.campusId === d.coSo) && x.tuNgay <= ngay && x.denNgay >= ngay) || null;
     const anh = ((d.kho && d.kho.anh) || []).find(a => a.date === ngay && a.file) || null;
     const ghiVe = (((d.kho && d.kho.ghiChuVe) || []).find(x => x.date === ngay) || {}).ghiChu || '';
-    const bua = (((d.thucDon && d.thucDon.menus) || []).find(m => m.date === ngay) || {}).meals || [];
+    // Gia đình chỉ xem một tuần (Đ268): chiều thứ Sáu, cuối tuần tuần ấy có thể
+    // đã là tuần sau — khi ấy lấy món HÔM NAY máy chủ trả riêng (`homNay`, chỉ
+    // có khi tuần chứa hôm nay đã công bố).
+    const monHomNay = ((d.thucDon && d.thucDon.menus) || []).find(m => m.date === ngay)
+      || (d.thucDon && d.thucDon.homNay) || null;
+    const bua = (monHomNay && monHomNay.date === ngay && monHomNay.meals) || [];
     const mon = bua.filter(b => b && b.type === 'lunch').flatMap(b => b.items || []).map(String).filter(Boolean);
 
     // Thứ Bảy, Chủ nhật bé không có ngày học thì viết "cô chưa điểm danh" là

@@ -1022,6 +1022,9 @@ body:has(.chat-screen) #toast-zone { bottom: 96px; }
 .mn-chon-tuan { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .mn-chon-tuan b, .mn-chon-tuan input { flex: 1; min-width: 0; text-align: center; }
 .mn-nguon { line-height: 1.6; margin-bottom: 10px; }
+/* Nút lưu của thẻ Thực đơn tuần (Đ268): hai, ba nút tuỳ trạng thái công bố — xuống dòng trên điện thoại. */
+.mn-nut-luu { display: flex; flex-wrap: wrap; gap: 8px; }
+.mn-nut-luu .btn { flex: 1 1 200px; min-width: 0; }
 .o-ngay-dau { flex-wrap: wrap; row-gap: 6px; margin-bottom: 8px; }
 .o-ngay-dau .head-action { padding: 5px 10px; font-size: .74rem; }
 .o-ngay-nhan { display: flex; flex-wrap: wrap; gap: 4px; min-height: 26px; margin-bottom: 8px; }

@@ -145,10 +145,27 @@ check('không còn nút Chép tuần trước (Đ260d — thay bằng kho thực
 console.log('\n[3b] Thực đơn — soạn CẢ TUẦN trên một trang (Y4)');
 // Nhà trường muốn "nhập liệu nhanh nhất có thể". Từ Đ264c (góp ý 01/12) thẻ
 // "Thực đơn tuần" của người soạn LÀ lưới gõ được ngay — không còn nút "Soạn cả
-// tuần" hay hộp thoại sửa từng ngày; gõ cả tuần, bấm "Lưu" một lần.
+// tuần" hay hộp thoại sửa từng ngày; gõ cả tuần, bấm lưu một lần.
+//
+// Đ268 (chủ dự án 02/12): gia đình chỉ xem MỘT tuần đã công bố — tuần này, hay
+// tuần sau từ chiều thứ Sáu. Soạn vào đúng tuần ấy để mục [4] đọc lại được; tuần
+// đã công bố thì nút lưu là "Lưu và gửi điều chỉnh cho phụ huynh", kèm lý do.
+const tuanGiaDinh = await (async () => {
+  const r = await fetch(BASE + '/api/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'phuhuynh', password: '123456' }),
+  });
+  const ck = r.headers.get('set-cookie').split(';')[0];
+  return (await (await fetch(BASE + '/api/menu', { headers: { Cookie: ck } })).json()).week;
+})();
+if (tuanGiaDinh === 1) {
+  await page.click('#menu-seg button:nth-child(2)');
+  await page.waitForTimeout(900);
+}
 check('mở ra cả 5 ngày gõ được ngay trên CÙNG MỘT TRANG',
   await page.locator('#tt-mon-0-1').count() === 1 && await page.locator('#tt-mon-4-1').count() === 1);
-check('và chỉ có MỘT nút "Lưu" cho cả tuần', await page.locator('#td-luu-tuan').count() === 1);
+check('và chỉ có MỘT nút lưu cho cả tuần (tuần đã công bố: "Lưu và gửi điều chỉnh cho phụ huynh")',
+  await page.locator('.mn-nut-luu button').count() === 1 && await page.locator('#td-luu-dieu-chinh').count() === 1);
 check('tên bữa và giờ ăn gấp lại, không chiếm chỗ khi không cần',
   await page.locator('#view .luoi-tuan details').count() === 5, await page.locator('#view .luoi-tuan details').count());
 // Ô "Dán từ bảng Excel / Word" (Đ132) đã gỡ ở Đ231 — chủ dự án chốt 07/10: chỉ dùng tệp Excel mẫu.
@@ -170,7 +187,8 @@ check('và KHÔNG làm bay chữ đang gõ ở ngày khác',
   /Cơm gà kiểm thử tuần/.test(await page.inputValue('#tt-mon-0-1'))
   && /Bún chả kiểm thử tuần/.test(await page.inputValue('#tt-mon-2-1')));
 
-await page.locator('#td-luu-tuan').click();
+await page.fill('#td-ly-do', 'Bài thử: bếp đổi món');
+await page.locator('#td-luu-dieu-chinh').click();
 await page.waitForTimeout(1500);
 check('lưu MỘT lần là cả tuần được lưu (tải lại vẫn còn món)',
   /Cơm gà kiểm thử tuần/.test(await page.inputValue('#tt-mon-0-1').catch(() => ''))

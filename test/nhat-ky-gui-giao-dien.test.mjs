@@ -51,7 +51,8 @@ const HOM_KIA = lui(2);
     { type: 'snack', label: 'Bữa xế', time: '14:30', items: ['Chè đậu xanh'] },
   ];
   for (const ngay of [HOM_NAY, HOM_QUA]) {
-    const td = await req('PUT', `/api/menu/${ngay}`, { cookie: QT, body: { meals: BA_BUA } });
+    // Hôm nay thuộc tuần đã công bố cho gia đình: sửa món phải kèm lý do (Đ268).
+    const td = await req('PUT', `/api/menu/${ngay}`, { cookie: QT, body: { meals: BA_BUA, lyDo: 'Bài thử: soạn thực đơn' } });
     if (td.status !== 200) throw new Error(`Không soạn được thực đơn ${ngay}: ${td.status}`);
   }
   await req('PUT', '/api/nhatky/bua', { cookie: GV4, body: {
