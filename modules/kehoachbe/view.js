@@ -1755,7 +1755,7 @@ App.views.kehoachbe = {
   //
   // Lứa → Môn → Tuần, mỗi tầng một khối gập. Thân của một môn chỉ dựng khi mở
   // (9 làn × 30 tuần × vài mục là vài nghìn hàng). Nhãn loại (Trọng tâm…) là
-  // chữ nhẹ, không tô màu; không phần trăm, không đếm như điểm số.
+  // chữ nhẹ, không tô màu; không phần trăm, không chấm điểm.
   //
   // Mọi nút gắn bằng MỘT sự kiện trên `#kb-lt` (thân môn dựng lười, thêm sau).
   htmlLoTrinh(lt) {
