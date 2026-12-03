@@ -437,9 +437,18 @@ function docKhuonTuan(trang, hangTieuDe, cacO, tuanChon, { boQuaNgay = false, la
       + `Thứ Hai ${ddmm(thuHai)} – Thứ Sáu ${ddmm(thuSau)}/${thuSau.slice(0, 4)}. Nhầm tuần thì đóng lại, chọn đúng tuần rồi nạp lại nhé.`);
   }
 
-  const hang = trang.hang.slice(hangTieuDe + 1, hangTieuDe + 1 + TOI_DA_HANG_EXCEL);
+  const hang = trang.hang.slice(hangTieuDe + 1, hangTieuDe + 1 + TOI_DA_HANG_EXCEL).map(h => (h ? [...h] : h));
   if (trang.hang.length - hangTieuDe - 1 > TOI_DA_HANG_EXCEL) {
     canhBao.push(`Bảng có hơn ${TOI_DA_HANG_EXCEL} hàng — chỉ đọc ${TOI_DA_HANG_EXCEL} hàng đầu.`);
+  }
+  // Ô GỘP NGANG QUA CÁC CỘT NGÀY (Đ272, phiếu thử 02/12 mục 1): bảng của bếp hay
+  // gộp một ô "Sữa tươi" cho cả tuần. Excel chỉ lưu chữ ở ô đầu — đọc như cũ là
+  // chỉ thứ Hai có sữa chiều. Chép xuống mọi cột ngày của vùng gộp.
+  const laCotNgay = new Set(cotNgay.map(c => c.i));
+  for (const g of trang.gopNgang || []) {
+    const h = hang[g.hang - hangTieuDe - 1];
+    if (!h || !laCotNgay.has(g.tuCot) || h[g.tuCot] === undefined) continue;
+    for (let c = g.tuCot + 1; c <= g.denCot; c++) if (laCotNgay.has(c) && h[c] === undefined) h[c] = h[g.tuCot];
   }
   const nhom = new Map();   // type → { bua, ten, mon: [món của từng cột ngày] }
   const khongNhan = [];
@@ -652,9 +661,11 @@ function quyenBanGhi(user, campusId) {
   return quyen;
 }
 
-// Bấm vào tin là mở đúng tuần của tin, không phải tuần đang chạy (Đ261e).
-// Dạng đường dẫn chứ không dạng `?tuan=`: bộ định tuyến tách theo dấu "/".
-const lienKetTuan = (date) => `#/menu/tuan/${congNgay(date, -lechThuHai(date))}`;
+// Bấm vào tin điều chỉnh là mở đúng NGÀY được điều chỉnh (Đ272, trước đó: tuần
+// của ngày ấy — Đ261e), không phải ngày đang xem dở. Dạng đường dẫn chứ không
+// dạng `?ngay=`: bộ định tuyến tách theo dấu "/". Tin công bố tuần vẫn mở
+// `#/menu/tuan/<Thứ Hai>` (lib/thuc-don-mau.js).
+const lienKetNgay = (date) => `#/menu/ngay/${date}`;
 
 // GỬI LẠI TRONG CÙNG NGÀY (chủ dự án 01/12, sau Đ264). `guiMoiNhaMotTin` chặn
 // tin cùng tiêu đề, cùng nhóm, trong cùng ngày — đúng để chống bấm hai lần,
@@ -720,7 +731,8 @@ function loiLyDo(lyDo, canLyDo) {
 }
 const docLyDo = (body) => String(((body || {}).lyDo) ?? '').trim();
 
-// "Bữa trưa: Cá kho, Canh chua → Gà kho, Canh chua" cho từng bữa đổi món.
+// "Bữa trưa: Cá kho, Canh chua → Gà kho, Canh chua" cho từng bữa đổi món —
+// cả bữa, cho LỊCH SỬ ĐIỀU CHỈNH của văn phòng (đối chiếu đủ món trước / sau).
 function tomTatDoi(truoc, sau) {
   const khoa = (m) => (m && m.type && m.type !== 'other' ? `t:${m.type}` : `l:${(m && m.label) || ''}`);
   const cu = new Map((Array.isArray(truoc) ? truoc : []).map(m => [khoa(m), m]));
@@ -740,6 +752,34 @@ function tomTatDoi(truoc, sau) {
   return ra;
 }
 
+// CHỈ MÓN ĐỔI, cho gia đình (tin điều chỉnh, dòng "Đã điều chỉnh" dưới ngày) —
+// phiếu thử 02/12 mục 3: *"thực đơn đổi của món nào chỉ hiện với phụ huynh món
+// đó"*. "Bữa trưa: Cá kho → Gà kho", "Bữa sữa chiều: thêm Sữa tươi", "Bữa phụ
+// chiều: bỏ Chuối"; món giữ nguyên không nhắc.
+function tomTatDoiNgan(truoc, sau) {
+  const khoa = (m) => (m && m.type && m.type !== 'other' ? `t:${m.type}` : `l:${(m && m.label) || ''}`);
+  const cu = new Map((Array.isArray(truoc) ? truoc : []).map(m => [khoa(m), m]));
+  const daXet = new Set();
+  const ra = [];
+  for (const m of (Array.isArray(sau) ? sau : [])) {
+    const k = khoa(m);
+    daXet.add(k);
+    const x = cu.get(k);
+    const monCu = (x && x.items) || [];
+    const monMoi = m.items || [];
+    const bo = monCu.filter(t => !monMoi.includes(t));
+    const them = monMoi.filter(t => !monCu.includes(t));
+    if (bo.length && them.length) ra.push(`${m.label}: ${bo.join(', ')} → ${them.join(', ')}`);
+    else if (them.length) ra.push(`${m.label}: thêm ${them.join(', ')}`);
+    else if (bo.length) ra.push(`${m.label}: bỏ ${bo.join(', ')}`);
+    else if (monCu.join('\n') !== monMoi.join('\n')) ra.push(`${m.label}: đổi thứ tự món`);
+    else if (x && (x.time || '') !== (m.time || '')) ra.push(`${m.label}: giờ ăn ${x.time || '—'} → ${m.time || '—'}`);
+    else if (x && x.label !== m.label) ra.push(`Tên bữa: ${x.label} → ${m.label}`);
+  }
+  for (const [k, x] of cu) if (!daXet.has(k) && (x.items || []).length) ra.push(`${x.label}: bỏ cả bữa`);
+  return ra;
+}
+
 const thuNho = (d) => TEN_THU[new Date(`${d}T00:00:00Z`).getUTCDay()].replace(/^Thứ/, 'thứ');
 const ngayNoi = (d) => `${thuNho(d)} ${ddmm(d)}`;
 
@@ -756,8 +796,9 @@ function ghiLichSuDieuChinh(campusId, doi, lyDo, nguoiSua) {
   }
 }
 
-// Báo gia đình MỘT tin cho cả lượt lưu, liệt kê từng ngày đổi món từ → sang và
-// lý do. Tuần đã qua thì chỉ ghi lịch sử: gia đình không mở được tuần ấy nữa.
+// Báo gia đình MỘT tin cho cả lượt lưu, liệt kê từng ngày CHỈ MÓN ĐỔI và lý
+// do. Tuần đã qua thì chỉ ghi lịch sử: gia đình không mở được tuần ấy nữa.
+// Bấm vào tin mở ĐÚNG NGÀY điều chỉnh đầu tiên (phiếu thử 02/12 mục 2).
 function baoDieuChinh(campusId, doi, lyDo, nguoiSua) {
   const bao = doi.filter(x => mau.thuHaiCua(x.date) >= thuHaiCuaTuan(0)).sort((a, b) => a.date.localeCompare(b.date));
   const nhom = [...new Set(bao.flatMap(x => x.nhom || []))];
@@ -768,14 +809,14 @@ function baoDieuChinh(campusId, doi, lyDo, nguoiSua) {
     : `Thực đơn ${bao.length} ngày${motTuan ? ` tuần từ ${ddmm(mau.thuHaiCua(bao[0].date))}` : ''} được điều chỉnh`;
   const vi = `Vì lý do: ${lyDo}`;
   let dong = bao.map(x => {
-    const doiMon = tomTatDoi(x.truoc, x.sau);
+    const doiMon = tomTatDoiNgan(x.truoc, x.sau);
     return `${ngayNoi(x.date).replace(/^thứ/, 'Thứ')}: ${doiMon.length ? doiMon.join('; ') : 'sửa tên bữa, giờ ăn'}.`;
   }).join('\n');
   const conCho = 990 - vi.length;
   if (dong.length > conCho) dong = `${dong.slice(0, Math.max(0, conCho - 1))}…`;
   return tb.guiMoiNhaMotTin(nhom, {
     title: tieuDeGuiLai(nhom, tieuDe), body: `${dong}\n${vi}`,
-    category: 'Khác', createdBy: nguoiSua, hash: lienKetTuan(bao[0].date),
+    category: 'Khác', createdBy: nguoiSua, hash: lienKetNgay(bao[0].date),
   }).length;
 }
 
@@ -794,7 +835,7 @@ function dieuChinhCuaNgay(campusId, menus) {
     if (!r) continue;
     let truoc = null; let sau = null;
     try { truoc = JSON.parse(r.truoc || 'null'); sau = JSON.parse(r.sau || 'null'); } catch (_) { /* dòng hỏng: bỏ qua */ }
-    ra[m.date] = { tomTat: tomTatDoi(truoc, sau), lyDo: r.lyDo, luc: r.luc };
+    ra[m.date] = { tomTat: tomTatDoiNgan(truoc, sau), lyDo: r.lyDo, luc: r.luc };
   }
   return ra;
 }
@@ -915,6 +956,10 @@ module.exports = (app) => {
       // Trạng thái công bố của tuần cho bếp đang soạn, và lịch sử điều chỉnh.
       ra.congBo = mau.trangThaiCongBo(campusId || '', from);
       ra.lichSuDieuChinh = lichSuDieuChinh(campusId, from);
+      // Ngày từ hôm nay đang có món khác thực đơn mẫu của tuần (Đ272): màn tuần
+      // ghi "Khác thực đơn mẫu" và cho "Lấy lại theo mẫu". Chỉ tên mẫu, không món.
+      ra.khacMau = Object.fromEntries(Object.entries(mau.khacMau(campusId, from, to))
+        .map(([d, x]) => [d, { mau: x.mau }]));
     }
     res.json(ra);
   });
@@ -933,6 +978,51 @@ module.exports = (app) => {
     const kq = thucHienCongBo(quyen.campusId, thuHai, yc, req.user);
     if (kq.loi) return res.status(400).json({ error: kq.loi });
     res.json({ ...kq, campusId: quyen.campusId || null, thuHai, congBo: mau.trangThaiCongBo(quyen.campusId || '', thuHai) });
+  });
+
+  // LẤY LẠI THEO MẪU (Đ272, phiếu thử 02/12 mục 1): những ngày từ hôm nay đang
+  // khác thực đơn mẫu của tuần (`mau.khacMau`) về lại đúng món mẫu. Không xoá gì.
+  //   • Tuần chưa công bố: im lặng — dòng của bếp ghi = món mẫu và đánh dấu "theo
+  //     mẫu", ngày ấy đi theo mẫu như chưa từng sửa (sửa mẫu về sau vẫn tới).
+  //   • Tuần đã công bố: đúng đường sửa sau công bố — bắt buộc lý do, lịch sử
+  //     điều chỉnh, một tin cho mỗi nhà.
+  // Món cũ của từng ngày ghi vào nhật ký quản trị.
+  app.post('/api/menu/lay-lai-mau', requireRole('admin'), (req, res) => {
+    const b = req.body || {};
+    const quyen = coSoDuocGhi(req.user, String(b.campusId || ''));
+    if (!quyen.ok) return res.status(403).json({ error: quyen.loi });
+    const campusId = quyen.campusId;
+    const ds = Array.isArray(b.ngay) ? [...new Set(b.ngay.map(x => ngayISO(x)))] : [];
+    if (!ds.length || ds.length > TOI_DA_NGAY_MOT_LAN || ds.some(d => !d)) {
+      return res.status(400).json({ error: 'Chọn ngày cần lấy lại theo mẫu (tối đa một tuần một lần)' });
+    }
+    const viec = [];
+    for (const d of ds.sort()) {
+      const x = mau.khacMau(campusId, d, d)[d];
+      if (!x) continue;
+      const truoc = (mau.giaiKhoang(campusId, d, d).get(d) || {}).meals || null;
+      viec.push({ date: d, meals: x.meals, truoc, nhom: giaDinhDangXem(campusId, d) });
+    }
+    if (!viec.length) {
+      return res.status(400).json({ error: 'Những ngày này đã đúng thực đơn mẫu (hoặc đã qua) — không cần lấy lại nữa' });
+    }
+    const lyDo = docLyDo(b);
+    const doi = viec.filter(x => x.nhom);
+    const loi = loiLyDo(lyDo, doi.length > 0);
+    if (loi) return res.status(400).json({ error: loi });
+    db.tx(() => {
+      for (const x of viec) mau.layLaiTheoMau(campusId, x.date, x.meals, req.user.id, !x.nhom);
+      if (doi.length) ghiLichSuDieuChinh(campusId, doi.map(x => ({ ...x, sau: x.meals })), lyDo, req.user.id);
+    });
+    db.audit(req.user.id, 'menu-lay-lai-mau', campusId || null, {
+      campusId: campusId || null, ngay: viec.map(x => x.date), truoc: Object.fromEntries(viec.map(x => [x.date, x.truoc])),
+    });
+    let dieuChinh;
+    if (doi.length) {
+      db.audit(req.user.id, 'menu-dieu-chinh', campusId || null, { campusId: campusId || null, ngay: doi.map(x => x.date), lyDo, layLaiMau: true });
+      dieuChinh = { soNgay: doi.length, daGui: baoDieuChinh(campusId, doi.map(x => ({ ...x, sau: x.meals })), lyDo, req.user.id) };
+    }
+    res.json({ daLay: viec.length, ngay: viec.map(x => x.date), campusId: campusId || null, ...(dieuChinh ? { dieuChinh } : {}) });
   });
 
   // =========================================================================
@@ -1237,7 +1327,9 @@ module.exports = (app) => {
     //    chứa được thì GIỮ NGUYÊN — và màn xem trước nói ra là giữ bữa nào.
     const loaiCot = kq.loaiCot || [];
     const tinhNgay = (n) => {
-      const truoc = cu(n.date);
+      // Dòng đã "Lấy lại theo mẫu" (Đ272) không tính là dòng đang có: so với món mẫu.
+      const dong = cu(n.date);
+      const truoc = dong && mau.nguonNgay(campusId, n.date) === (campusId ? 'coso' : 'chung') ? dong : null;
       // Ngày chưa có dòng thật mà đang lấy từ thực đơn mẫu (Đ260d) hay — với một
       // cơ sở — từ bản dùng chung (Đ261e): so với món đang kế thừa, để nạp lại
       // đúng tệp vừa tải không biến cả tuần thành "sửa riêng".
@@ -1253,7 +1345,7 @@ module.exports = (app) => {
         daGap.add(x.type);
         return false;
       });
-      return { truoc, buaCu, khongDoi, giu };
+      return { dong, truoc, buaCu, khongDoi, giu };
     };
     // Ngày nào sẽ thật sự ghi, món mới ra sao, và gia đình nào đang xem ngày ấy
     // ở dạng đã công bố (Đ268) — tính một lần cho cả xem trước lẫn lưu.
@@ -1291,8 +1383,9 @@ module.exports = (app) => {
         if (nhom) doi.push({ date: n.date, truoc: t.buaCu.length ? t.buaCu : null, sau: meals, nhom });
         if (campusId) {
           db.upsert('menu_campus', { campusId, date: n.date, meals, nguoiDang: req.user.id, capNhatLuc: luc }, ['campusId', 'date']);
-        } else if (t.truoc) db.update('menus', t.truoc.id, { meals });
+        } else if (t.dong) db.update('menus', t.dong.id, { meals });
         else db.insert('menus', { id: db.nextId('menu'), date: n.date, meals });
+        mau.boTheoMau(campusId, n.date);
       }
       if (doi.length) ghiLichSuDieuChinh(campusId, doi, lyDo, req.user.id);
     });
@@ -1351,6 +1444,9 @@ module.exports = (app) => {
       const cu = campusId
         ? db.first('menu_campus', 'SELECT * FROM menu_campus WHERE campusId = ? AND date = ?', [campusId, date])
         : db.first('menus', 'SELECT * FROM menus WHERE date = ?', [date]);
+      // Dòng văn phòng đã "Lấy lại theo mẫu" (Đ272) đứng ngoài: ngày ấy đang theo
+      // mẫu, so với món mẫu chứ không so với dòng — lưu nguyên tuần không khoá nó lại.
+      const cuHL = cu && mau.nguonNgay(campusId, date) === (campusId ? 'coso' : 'chung') ? cu : null;
       // Ngày người soạn để trống hẳn mà trước đó cũng chưa có gì: BỎ QUA. Tạo
       // một bản ghi rỗng là màn hình của gia đình hiện ra một ngày trắng trông
       // như bếp quên soạn.
@@ -1358,8 +1454,8 @@ module.exports = (app) => {
         && (x.meals || []).every(m => !((m && m.items) || []).length);
       // Ngày đang lấy từ thực đơn mẫu (Đ260d): để trống thì GHI dòng rỗng — đó là
       // văn phòng bỏ ngày ấy khỏi mẫu; còn lưu y hệt mẫu thì không cần dòng riêng.
-      const nen = cu ? null : mau.nenMau(campusId, date);
-      if (!cu && trongHan && !nen) continue;
+      const nen = cuHL ? null : mau.nenMau(campusId, date);
+      if (!cuHL && trongHan && !nen) continue;
 
       const meals = lamSachBuaAn((x || {}).meals)
         || (trongHan && nen ? lamSachBuaAn(nen.map(m => ({ ...m, items: [] }))) : null);
@@ -1370,10 +1466,10 @@ module.exports = (app) => {
       // này, hay — ngày chưa có dòng — với món đang kế thừa (mẫu, bản dùng chung).
       // Ghi dòng riêng y hệt bản dùng chung là sau này sửa bản chung thì cơ sở
       // không thấy; ghi lại y hệt dòng đang có là báo gia đình một tin vô cớ.
-      const dangCo = cu ? cu.meals : mau.nenKeThua(campusId, date);
+      const dangCo = cuHL ? cuHL.meals : mau.nenKeThua(campusId, date);
       if (dangCo && JSON.stringify(meals) === JSON.stringify(lamSachBuaAn(dangCo))) {
         khongDoi++;
-        if (!cu) giongMau++;
+        if (!cuHL) giongMau++;
         continue;
       }
       sach.push({ date, meals, cu, truoc: dangCo || null, nhom: giaDinhDangXem(campusId, date) });
@@ -1401,6 +1497,7 @@ module.exports = (app) => {
             ['campusId', 'date']);
         } else if (cu) db.update('menus', cu.id, { meals });
         else db.insert('menus', { id: db.nextId('menu'), date, meals });
+        mau.boTheoMau(campusId, date);
       }
       if (doi.length) ghiLichSuDieuChinh(campusId, doi.map(x => ({ ...x, sau: x.meals })), lyDo, req.user.id);
     });
@@ -1469,6 +1566,7 @@ module.exports = (app) => {
           // không bao giờ tra được thực đơn cơ sở sửa hôm nào.
           { campusId, date, meals, nguoiDang: req.user.id, capNhatLuc: new Date().toISOString() },
           ['campusId', 'date']);
+        mau.boTheoMau(campusId, date);
         if (doi.length) ghiLichSuDieuChinh(campusId, doi, lyDo, req.user.id);
       });
       db.audit(req.user.id, 'menu-update', date, { soBua: meals.length, campusId });
@@ -1485,6 +1583,7 @@ module.exports = (app) => {
         rec = { id: db.nextId('menu'), date, meals };
         db.insert('menus', rec);
       }
+      mau.boTheoMau('', date);
       if (doi.length) ghiLichSuDieuChinh('', doi, lyDo, req.user.id);
     });
     db.audit(req.user.id, 'menu-update', date, { soBua: meals.length });

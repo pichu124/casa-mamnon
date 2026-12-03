@@ -349,10 +349,13 @@ try {
     const tieuDe = 'Thực đơn thứ Ba 15/12 được điều chỉnh';
     const tin = tinTieuDe(tieuDe);
     check('tin điều chỉnh tới nhóm cơ sở 1', ['c1', 'c2', 'c4'].every(c => tin.map(x => x.audience).includes(c)), tin.map(x => x.audience));
-    check('…nội dung có bữa, món cũ → mới, và lý do', tin[0] && tin[0].body.includes(`Bữa trưa: ${monCu} → Gà kho gừng, Canh rau`)
-      && tin[0].body.includes(`Vì lý do: ${LY_DO}`), tin[0] && tin[0].body);
+    // Phiếu thử 02/12 mục 3 (Đ272): tin chỉ nêu MÓN ĐỔI — "Canh rau" giữ nguyên thì không nhắc.
+    const monBiThay = monCu.split(', ').filter(x => x !== 'Canh rau').join(', ');
+    check('…nội dung có bữa, chỉ món bị thay → món mới, và lý do', tin[0] && tin[0].body.includes(`Bữa trưa: ${monBiThay} → Gà kho gừng.`)
+      && !tin[0].body.includes('Canh rau') && tin[0].body.includes(`Vì lý do: ${LY_DO}`), tin[0] && tin[0].body);
     const nha = await tinCua(ck.PH, tieuDe);
-    check('…nhà hai con nhận một tin, bấm mở tuần B', nha.length === 1 && nha[0].lienKet === `#/menu/tuan/${B}`, nha);
+    // Phiếu thử 02/12 mục 2 (Đ272): bấm tin điều chỉnh mở đúng NGÀY điều chỉnh (trước: tuần B).
+    check('…nhà hai con nhận một tin, bấm mở đúng ngày thứ Ba', nha.length === 1 && nha[0].lienKet === `#/menu/ngay/${ngayBa}`, nha);
 
     // Nhiều ngày một lượt → một tin liệt kê các ngày.
     const doi2 = JSON.parse(JSON.stringify(doi));
