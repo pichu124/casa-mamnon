@@ -269,6 +269,37 @@ try {
     canh('thứ Tư 14:00, sửa mẫu cùng ngày', a, { truoc });
     check('…hôm nay có bữa sữa chiều như mẫu vừa sửa', coSuaChieu(a.ngay['2026-12-09']), a.ngay['2026-12-09']);
   }
+
+  // =========================================================================
+  console.log('\n[KB8] Đoạn lịch BẢN CŨ ghi hôm 25/11 phủ cả tuần 23/11 — ngày 25/11 đã ăn bản dùng chung, cập nhật xong không được viết lại');
+  // Bản trước Đ272 áp mẫu từ SAU ngày mốc: hôm 25/11 cơ sở 1 ăn bản dùng chung.
+  // Đoạn lịch ghi thẳng như dữ liệu đã có sẵn lúc cập nhật (bản mới không còn
+  // đường nào ghi ra một đoạn lịch theo luật cũ).
+  {
+    const dir = kichBan('kb8');
+    const T = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27'];
+    const id = buoc(dir, '2026-11-25T10:00', `
+      db.run("DELETE FROM menus WHERE date BETWEEN '2026-11-23' AND '2026-11-29'");
+      db.run("DELETE FROM menu_campus WHERE date BETWEEN '2026-11-23' AND '2026-11-29'");
+      A.T.forEach((d, i) => db.insert('menus', { id: db.nextId('menu'), date: d, meals: A.chung[String(i)] }));
+      const m = mau.themMau('cs1', { ten: 'Mẫu cs1', ngay: A.v }).mau;
+      db.insert('menu_lich_xoay', { id: db.nextId('mlich'), campusId: 'cs1', tuNgay: '2026-11-23', denNgay: '2027-01-29',
+        thuTu: JSON.stringify([m.id]), huy: 0, nguoiSua: null, capNhatLuc: '2026-11-25T03:00:00.000Z' });
+      return m.id;`, { T, chung: ngayMau('Chung'), v: ngayMau('cs1') });
+    const trua = (a, d) => ((a.ngay[d] || []).find(b => b.type === 'lunch') || { items: [] }).items[0] || null;
+    const ky = (a) => T.map(d => trua(a, d));
+    const DUNG = ['Trưa Chung T2', 'Trưa Chung T3', 'Trưa Chung T4', 'Trưa cs1 T5', 'Trưa cs1 T6'];
+    let a = chup(dir, '2026-12-03T10:00', 'cs1', T[0], T[4]);
+    check('03/12 đọc lại: 23–24/11 bản dùng chung, 25/11 (ngày mốc) VẪN bản dùng chung như đã ăn, 26–27/11 theo mẫu',
+      J(ky(a)) === J(DUNG), ky(a));
+    // Bản mới ghi một đoạn lịch khác (ghi mốc luật mới) rồi sửa mẫu cơ sở 1 (chốt quá khứ).
+    buoc(dir, '2026-12-03T10:00', `
+      const m2 = mau.themMau('cs2', { ngay: A.v }).mau;
+      mau.themLich('cs2', { tuNgay: '2026-12-07', denNgay: '2027-01-29', thuTu: [m2.id] });
+      mau.suaMau(A.id, { ngay: A.v2 });`, { id, v: ngayMau('cs2'), v2: ngayMau('cs1 mới') });
+    a = chup(dir, '2026-12-03T10:00', 'cs1', T[0], T[4]);
+    check('03/12 sau khi bản mới đặt lịch và sửa mẫu: tuần 23/11 vẫn y như đã ăn', J(ky(a)) === J(DUNG), ky(a));
+  }
 } finally {
   for (const d of cacThuMuc) donThuMucTam(d);
 }
