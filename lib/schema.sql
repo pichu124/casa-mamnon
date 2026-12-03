@@ -739,6 +739,20 @@ CREATE TABLE IF NOT EXISTS menu_dieu_chinh (
 );
 CREATE INDEX IF NOT EXISTS idx_menu_dieu_chinh_ngay ON menu_dieu_chinh(campusId, date);
 
+-- Ngày văn phòng bấm "Lấy lại theo mẫu" ở tuần chưa công bố (Đ272): dòng thực
+-- đơn của phạm vi ngày ấy (`menus` / `menu_campus`) giữ nguyên, ghi = món mẫu;
+-- `vanTay` là mã băm món của dòng lúc bấm. Dòng còn đúng vân tay thì bộ giải
+-- (`lib/thuc-don-mau.js`) bỏ qua — ngày ấy đi theo mẫu, sửa mẫu về sau vẫn tới.
+-- Văn phòng sửa lại ngày ấy hay app chốt món thì `vanTay` để trống (hết hiệu lực).
+CREATE TABLE IF NOT EXISTS menu_theo_mau (
+  campusId TEXT NOT NULL DEFAULT '',
+  date     TEXT NOT NULL,
+  vanTay   TEXT NOT NULL,
+  nguoi    TEXT,
+  luc      TEXT NOT NULL,
+  PRIMARY KEY (campusId, date)
+);
+
 -- ===== Thời khóa biểu (một dòng mỗi lớp) =====
 CREATE TABLE IF NOT EXISTS timetable (
   classId     TEXT PRIMARY KEY REFERENCES classes(id) ON DELETE CASCADE,
