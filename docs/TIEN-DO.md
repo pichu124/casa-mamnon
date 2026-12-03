@@ -13,6 +13,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Góp ý của trường 18/11 (Đ260a–m): làm gì, còn mở gì** → dòng Đ260 cuối nhật ký commit, và khung “Đ260 — việc còn mở” ngay dưới đây
 - **Kiểm thử thay trường 26/11 (Đ261a–g): sửa gì, còn mở gì** → khung “Đ261” ngay dưới đây, dòng Đ261 cuối nhật ký commit; việc chủ dự án làm trên VPS → `docs/DUA-VAO-DUNG.md`
 - **Phản hồi trường 01/12 (Đ264a–e): quyết định chủ dự án, sửa gì, còn mở gì** → khung “Đ264” ngay dưới đây, dòng Đ264 cuối nhật ký commit
+- **Phản hồi trường 03/12 (Đ272–Đ274): thực đơn đúng mẫu, Kế hoạch của bé theo lứa, giao diện theo website** → khung “Đ272–Đ274” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -39,6 +40,47 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > `dontra_*` và ảnh trong `uploads/` của máy đã chạy bản cũ không bị đụng tới, vẫn
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
+
+### Đ272–Đ274 — phản hồi trường 03/12: thực đơn đúng mẫu, Kế hoạch của bé theo lứa, giao diện theo website (03/12/2026)
+
+Phiếu thử 02/12 của trường (thực đơn: C1–C6 đạt, C7–C8 chưa thử, 3 lỗi; báo cáo học tập: B1–B7 đạt, góp ý Kế hoạch
+của bé) và yêu cầu đồng bộ giao diện app với website trường. **Quyết định của chủ dự án 03/12** ghi ở từng mục.
+
+- **Đ272 — thực đơn lấy đúng 100% thực đơn mẫu.** Lỗi: mẫu tuần 1 có sữa chiều mỗi ngày mà thực đơn tuần chỉ hiện
+  3/5 ngày — bản cũ "chốt" ngày (kể cả hôm nay) theo dữ liệu cũ rồi giữ chốt. Chủ dự án: *"các cái về sau lấy chuẩn
+  100% theo thực đơn mẫu … chứ k phải là sửa đè lên"*; không xoá dữ liệu tuần, thay vào đó: (1) chốt và lấp ngày trống
+  chỉ tới **hôm qua**, hôm nay và về sau luôn đọc mẫu; (2) luật mẫu áp **từ ngày mốc** cho đoạn lịch ghi sau khoá
+  `thucdon_mau_ap_tu_ngay_moc`, đoạn cũ giữ luật cũ (không viết lại ngày đã ăn); (3) ngày khác mẫu có nhãn **"Khác thực
+  đơn mẫu"** và nút **"Lấy lại theo mẫu"** (ngày / tuần) — `POST /api/menu/lay-lai-mau`, bảng `menu_theo_mau` ghi dấu
+  để ngày ấy tiếp tục theo mẫu; (4) cơ sở công bố thì món mẫu dùng chung chốt vào bảng mới `menu_chot_chung` trong
+  phạm vi cơ sở ấy, **không** chép vào bản dùng chung; văn phòng cố ý sửa bản dùng chung thì tới cả cơ sở đang giữ món
+  chốt, có lý do và tin báo; (5) tệp Excel thực đơn tuần: ô gộp ngang (một món cho cả tuần) chép cho mọi ngày
+  (`lib/xlsx.js` thêm khoá `gopNgang`, commit riêng). Bài canh `thuc-don-dung-mau` (47 phép) giữ cam kết "về sau
+  luôn đúng mẫu". **Tin điều chỉnh** chỉ nêu món đổi (không cả bữa), chạm tin mở đúng ngày `#/menu/ngay/<ngày>`; một
+  lượt sửa chỉ một tin cho mỗi nhà. Bốn vòng rà đối kháng chặn 5 lỗi — đã sửa.
+- **Đ273 — Kế hoạch của bé theo phiếu 02/12.** Chủ dự án: *nhà trẻ chỉ còn Montessori & Kỹ năng sống (gộp Tiếng Anh;
+  góc Ngôn ngữ có Tiếng Việt và Tiếng Anh) và PE; 3–6 tuổi thêm Cambridge.* Kho bài theo lứa: Cambridge chỉ 3–6, còn 3
+  môn (Communication and Language, Maths, Let's Explore), bỏ khối Tiếng Anh; P.E bỏ hai lĩnh vực con vận động tinh /
+  thô; góc "Ngôn ngữ" có Tiếng Việt và Tiếng Anh. Mã góc không đổi; dòng cũ trong `kehoachbe_baihoc_con` giữ nguyên,
+  bài Tiếng Anh 0–3 / chưa gán lứa chuyển một lần sang góc Ngôn ngữ (đợt `ngon-ngu-0312`). Bé nhà trẻ không thêm
+  được bài Cambridge mới, bài cũ chỉ đọc; gửi duyệt bỏ qua chương trình bé không học tháng đó. **Nạp danh sách bài
+  từ Excel** (tải tệp mẫu → điền → nạp, xem trước, tuỳ chọn ẩn bài cũ trùng lứa). **Nhìn lại cuối tháng toàn màn
+  hình**, gập / mở theo lĩnh vực, mọi mức độ và "Tiếp tục ở tháng sau" thành nút bấm (bấm lại là bỏ); tab Kế hoạch
+  của bé ở Hành trình cũng thành nút. Vòng rà chặn ô lứa thành số ngày Excel — đã sửa.
+- **Đ274 — giao diện theo website trường.** Lấy bộ nhận diện của website (chỉ đọc, không sửa kho website): xanh navy,
+  nền kem, phông Barlow tự lưu trong `public/fonts/` (bỏ Google Fonts ở `index.html`), logo trường ở màn đăng nhập và
+  đầu trang (nền CSS, đúng luật ảnh chỉ qua `/api`), biểu tượng app mới. Chỉ đổi màu, phông, logo — không đổi bố cục
+  hay chữ. Bài `giao-dien-thuong-hieu` (106 phép).
+- `public/sw.js` v156. Hướng dẫn thử (bản 03/12): sửa 6.13, 6.23, 6.24, 7.2, 7.18, C14; vẫn 221 dòng / 80 việc. Bài mới: thuc-don-dung-mau (47), thuc-don-0212 (70),
+  thuc-don-0212-giao-dien (29), ke-hoach-kho-lua-0312 (78), nhin-lai-toan-man-giao-dien (81), giao-dien-thuong-hieu (106).
+
+**Cổng cuối (03/12):** `CHECK_FULL=1 ./scripts/check.sh` **225 tệp / 12.622 phép, 0 đỏ**; `npm run test:giao-dien` đang chạy — ghi số ngay khi xong.
+
+**Còn mở:** (1) nhà có con ở hai cơ sở cùng giữ món chốt nhận hai tin cho một lượt sửa; (2) dữ liệu tuần đã bị bản cũ
+chốt sai trên máy thử vẫn còn — văn phòng bấm "Lấy lại theo mẫu"; (3) tệp mẫu chưa ép cột Lứa thành chữ (cần đổi
+`xlsx.ghi` dùng chung — chưa làm); (4) CSP còn cho fonts.googleapis.com — siết sau; (5) các ô chọn mức độ khác (Sổ
+quan sát, Báo cáo học tập) có đổi thành nút như Nhìn lại không — chờ chủ dự án; (6) bộ đầy đủ dừng ở bài đỏ đầu
+tiên, che bài sau; (7) chờ trường gửi mục tiêu Cambridge theo lứa để nạp (bỏ hết bài hiện tại).
 
 ### Đ268–Đ271 — phản hồi trường 02/12: thực đơn công bố theo lịch, báo cáo học tập, mức đánh giá (02/12/2026)
 
