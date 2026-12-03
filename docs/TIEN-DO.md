@@ -74,7 +74,7 @@ của bé) và yêu cầu đồng bộ giao diện app với website trường. 
 - `public/sw.js` v156. Hướng dẫn thử (bản 03/12): sửa 6.13, 6.23, 6.24, 7.2, 7.18, C14; vẫn 221 dòng / 80 việc. Bài mới: thuc-don-dung-mau (47), thuc-don-0212 (70),
   thuc-don-0212-giao-dien (29), ke-hoach-kho-lua-0312 (78), nhin-lai-toan-man-giao-dien (81), giao-dien-thuong-hieu (106).
 
-**Cổng cuối (03/12):** `CHECK_FULL=1 ./scripts/check.sh` **225 tệp / 12.622 phép, 0 đỏ**; `npm run test:giao-dien` đang chạy — ghi số ngay khi xong.
+**Cổng cuối (03/12):** `CHECK_FULL=1 ./scripts/check.sh` **225 tệp / 12.622 phép, 0 đỏ**; `npm run test:giao-dien` **87 tệp / 3.600 phép, 0 đỏ**.
 
 **Còn mở:** (1) nhà có con ở hai cơ sở cùng giữ món chốt nhận hai tin cho một lượt sửa; (2) dữ liệu tuần đã bị bản cũ
 chốt sai trên máy thử vẫn còn — văn phòng bấm "Lấy lại theo mẫu"; (3) tệp mẫu chưa ép cột Lứa thành chữ (cần đổi
