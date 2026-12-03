@@ -754,6 +754,18 @@ function tomTatDoi(truoc, sau) {
   return ra;
 }
 
+// Món của `a` không ghép được với món nào của `b`, tính cả số lần: ['Sữa', 'Sữa']
+// trừ ['Sữa'] còn ['Sữa'] — bỏ một món ghi trùng là "bỏ", không phải "đổi thứ tự".
+function conLaiSauKhiTru(a, b) {
+  const dem = new Map();
+  for (const t of b) dem.set(t, (dem.get(t) || 0) + 1);
+  return a.filter(t => {
+    const n = dem.get(t) || 0;
+    if (n) dem.set(t, n - 1);
+    return !n;
+  });
+}
+
 // CHỈ MÓN ĐỔI, cho gia đình (tin điều chỉnh, dòng "Đã điều chỉnh" dưới ngày) —
 // phiếu thử 02/12 mục 3: *"thực đơn đổi của món nào chỉ hiện với phụ huynh món
 // đó"*. "Bữa trưa: Cá kho → Gà kho", "Bữa sữa chiều: thêm Sữa tươi", "Bữa phụ
@@ -769,8 +781,8 @@ function tomTatDoiNgan(truoc, sau) {
     const x = cu.get(k);
     const monCu = (x && x.items) || [];
     const monMoi = m.items || [];
-    const bo = monCu.filter(t => !monMoi.includes(t));
-    const them = monMoi.filter(t => !monCu.includes(t));
+    const bo = conLaiSauKhiTru(monCu, monMoi);
+    const them = conLaiSauKhiTru(monMoi, monCu);
     if (bo.length && them.length) ra.push(`${m.label}: ${bo.join(', ')} → ${them.join(', ')}`);
     else if (them.length) ra.push(`${m.label}: thêm ${them.join(', ')}`);
     else if (bo.length) ra.push(`${m.label}: bỏ ${bo.join(', ')}`);
@@ -962,6 +974,10 @@ module.exports = (app) => {
       // ghi "Khác thực đơn mẫu" và cho "Lấy lại theo mẫu". Chỉ tên mẫu, không món.
       ra.khacMau = Object.fromEntries(Object.entries(mau.khacMau(campusId, from, to))
         .map(([d, x]) => [d, { mau: x.mau }]));
+      // Có gia đình nào đang xem một ngày của tuần ở dạng đã công bố không — kể
+      // cả bản dùng chung CHƯA công bố mà một cơ sở đã công bố đang ăn theo nó
+      // (sửa ngày ấy máy chủ bắt lý do): màn soạn hiện ô lý do.
+      ra.canLyDo = [0, 1, 2, 3, 4, 5, 6].some(i => !!giaDinhDangXem(campusId, congNgay(from, i)));
     }
     res.json(ra);
   });
