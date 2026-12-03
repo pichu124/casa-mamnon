@@ -422,8 +422,12 @@ App.views.kehoachbe = {
         for (const c of (s.closest('.kb-khoi') || vung).querySelectorAll('.kb-bai')) {
           if (!c.dataset.nhan && t.ids.includes(c.dataset.bai)) { this.datChip(c, 'hoc-moi'); n++; }
         }
+        // Chọn liền nhiều tuần: thông báo mới thay thông báo trước, không
+        // xếp thành cột dài (UI.toast là tệp dùng chung — không sửa ở đó).
+        if (this._baoChonTuan) this._baoChonTuan.remove();
         UI.toast(n ? `Đã tích ${n} mục tiêu của ${t.nhan} — bấm Lưu nháp để giữ`
           : `Mục tiêu của ${t.nhan} đã được tích từ trước`, n ? 'success' : '');
+        this._baoChonTuan = (document.getElementById('toast-zone') || {}).lastElementChild || null;
       };
     }
   },
@@ -1857,10 +1861,12 @@ App.views.kehoachbe = {
             <div class="kb-lt-dong" data-bai="${UI.esc(bid)}" style="padding:6px 0">
               <div style="line-height:1.5;overflow-wrap:anywhere">${this.chuMucTieu(lt.mucTieu[bid])}</div>
               ${tuanDung.length ? `
-                <select class="kb-lt-vao-tuan" data-bai="${UI.esc(bid)}" aria-label="Thêm vào tuần" style="margin-top:4px">
-                  <option value="">Thêm vào tuần…</option>
-                  ${tuanDung.map((t, j) => `<option value="${UI.esc(t.id)}">${UI.esc(String(j + 1))}. ${UI.esc(t.nhan)}</option>`).join('')}
-                </select>` : ''}
+                <div class="field" style="margin:4px 0 0">
+                  <select class="kb-lt-vao-tuan" data-bai="${UI.esc(bid)}" aria-label="Thêm vào tuần">
+                    <option value="">Thêm vào tuần…</option>
+                    ${tuanDung.map((t, j) => `<option value="${UI.esc(t.id)}">${UI.esc(String(j + 1))}. ${UI.esc(t.nhan)}</option>`).join('')}
+                  </select>
+                </div>` : ''}
             </div>`).join('')}
         </details>` : ''}
       <div style="border-top:1px solid var(--line);padding:8px 0">${cuoi}</div>`;
@@ -1903,13 +1909,19 @@ App.views.kehoachbe = {
     this.ganLoTrinh(vung, document.getElementById('kb-than'));
   },
 
+  // Một thao tác một lúc, tới khi vẽ lại xong: bấm đúp "Lưu tuần mới" hay ↑
+  // không được gửi hai lần (hai tuần "Ôn tập", dời hai bậc).
   async goiLoTrinh(cach, duong, goi, bao) {
+    if (this._ltDangGoi) return;
+    this._ltDangGoi = true;
     try {
-      await (cach === 'PUT' ? API.put : API.post)(`/api/kehoachbe/lo-trinh${duong}`, goi);
-      UI.closeModal();
-      if (bao) UI.toast(bao, 'success');
-    } catch (err) { UI.toast(err.message, 'error'); return; }
-    await this.veLaiLoTrinh();
+      try {
+        await (cach === 'PUT' ? API.put : API.post)(`/api/kehoachbe/lo-trinh${duong}`, goi);
+        UI.closeModal();
+        if (bao) UI.toast(bao, 'success');
+      } catch (err) { UI.toast(err.message, 'error'); return; }
+      await this.veLaiLoTrinh();
+    } finally { this._ltDangGoi = false; }
   },
 
   timTuanLt(id) {
@@ -2072,10 +2084,15 @@ App.views.kehoachbe = {
     const seAn = xem.seAn || [];
     const conLoi = dsTep.some(t => t.loi || (t.canhBao || []).some(c => c.chan));
     const n = (x) => UI.esc(String(x || 0));
+    const docDuoc = dsTep.filter(t => !t.loi);
+    const cong = (k) => docDuoc.reduce((s, t) => s + (t[k] || 0), 0);
     UI.modal(`
       <div class="muted small" style="line-height:1.6;margin-bottom:8px">
         Xem lại từng tệp rồi bấm Lưu. Mục tiêu và tuần đã có trong kho thì giữ nguyên, không thêm lần nữa.
       </div>
+      ${docDuoc.length > 1 ? `<div class="small" id="kb-lt-tong" style="line-height:1.6;margin-bottom:8px"><b>Tổng:</b>
+        ${n(docDuoc.length)} tệp · ${n(cong('soTuan'))} tuần · ${n(cong('soMucTieu'))} mục tiêu (${n(cong('soChuaXep'))} chưa xếp tuần)
+        · mới: ${n(cong('soTuanMoi'))} tuần, ${n(cong('soMucTieuMoi'))} mục tiêu</div>` : ''}
       <div id="kb-lt-xem">
         ${dsTep.map(t => `
           <div class="list-row kb-lt-xem-tep" style="align-items:flex-start">

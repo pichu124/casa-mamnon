@@ -21,6 +21,10 @@
 //   [4] Sửa sau khi nạp (các đường /lo-trinh/tuan… của đơn vị 2): chèn tuần
 //       "Ôn tập" sau tuần 5 → tải lại thấy "6. Ôn tập"; thêm một mục vào tuần
 //       đó, bỏ một mục khỏi tuần 1 → tải lại vẫn đúng.
+//   [5] Sửa sau Đ275: bấm đúp "Lưu tuần mới" / ↓ chỉ gửi một lần (ở [4] và
+//       [5]); tên tuần 80 ký tự không làm ô "Thêm vào tuần…" tràn khổ 390px;
+//       xem trước nhiều tệp có dòng "Tổng:" (ở [1]); chọn nhanh nhiều tuần
+//       liền chỉ còn một thông báo (ở [3]).
 //   Cuối mỗi khổ: không lỗi JavaScript.
 //
 // Phần máy chủ có `test/ke-hoach-lo-trinh-cambridge.test.mjs`.
@@ -160,6 +164,10 @@ async function chayKho(nhan, viewport, mobile, cong) {
     check('xem trước ghi "3–4 tuổi · Let\'s Explore · 3 tuần · 5 mục tiêu (2 chưa xếp tuần)"',
       xem.includes("3–4 tuổi · Let's Explore · 3 tuần · 5 mục tiêu (2 chưa xếp tuần)"), xem);
     check('xem trước ghi phần mới: 30 tuần, 6 mục tiêu', xem.includes('mới: 30 tuần, 6 mục tiêu'), xem);
+    const tong = (await page.locator('#kb-lt-tong').count())
+      ? (await page.locator('#kb-lt-tong').innerText()).replace(/\s+/g, ' ').trim() : '';
+    check('xem trước có dòng tổng cộng từ số của từng tệp',
+      tong === 'Tổng: 2 tệp · 33 tuần · 11 mục tiêu (2 chưa xếp tuần) · mới: 33 tuần, 11 mục tiêu', tong);
     const oAn = page.locator('#kb-lt-an-cu');
     const chuAn = (await oAn.locator('xpath=..').innerText()).replace(/\s+/g, ' ');
     check('ô "Ẩn N bài Cambridge cũ" có và tích sẵn', await oAn.isChecked() && /Ẩn \d+ bài Cambridge cũ/.test(chuAn), chuAn);
@@ -304,6 +312,14 @@ async function chayKho(nhan, viewport, mobile, cong) {
     nh = await nhanChip();
     check('chọn tuần 2: chỉ chip chưa tích thành "Dạy mới", chip đã là "Ôn tập" giữ nguyên',
       nh[chung] === 'on-tap' && nh[moiT2] === 'hoc-moi' && Object.values(nh).filter(Boolean).length === 3, nh);
+    // Chọn lại tuần 1 (đã tích hết, không đổi chip): ba lần chọn liền nhau chỉ
+    // còn một thông báo — của lần sau cùng — không xếp thành cột dài.
+    await chon.selectOption(t1.id);
+    await page.waitForTimeout(300);
+    const baoChon = await page.locator('#toast-zone .toast').evaluateAll(els => els.map(e => e.textContent)
+      .filter(x => /^Đã tích \d+ mục tiêu|đã được tích từ trước$/.test(x)));
+    check('chọn nhanh nhiều tuần liền: chỉ còn MỘT thông báo, của lần chọn sau cùng',
+      baoChon.length === 1 && baoChon[0] === `Mục tiêu của ${t1.nhan} đã được tích từ trước`, baoChon);
     await page.click('#kb-luu');
     await page.waitForTimeout(1500);
     const ke = (((await nhomApi()).danhSach || []).find(x => x.studentId === be.studentId) || {}).ke || {};
@@ -327,11 +343,14 @@ async function chayKho(nhan, viewport, mobile, cong) {
     const goiY = await page.locator('#modal-overlay .kb-lt-goi-y').allInnerTexts();
     check('[4] hộp chèn tuần gợi ý "Ôn tập", "Kiểm tra", "Ôn tập Block 1"', goiY.join('|') === 'Ôn tập|Kiểm tra|Ôn tập Block 1', goiY);
     await page.locator('#modal-overlay .kb-lt-goi-y', { hasText: /^Ôn tập$/ }).click();
-    await page.click('#kb-lt-luu-tuan');
+    // Bấm đúp "Lưu tuần mới": chỉ được gửi một lần.
+    await page.dblclick('#kb-lt-luu-tuan');
     await page.waitForTimeout(1200);
     await moKho();
     mon = await moMaths();
     const td2 = (await mon.locator('details.kb-lt-tuan > summary').allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim());
+    check('[4] bấm đúp "Lưu tuần mới" chỉ chèn MỘT tuần "Ôn tập"',
+      td2.filter(x => /^\d+\. Ôn tập/.test(x)).length === 1 && td2.length === 31, td2.filter(x => /Ôn tập/.test(x)));
     check('[4] tải lại: "6. Ôn tập" ngay sau tuần 5, Block 2 · Tuần 1 thành số 7',
       (td2[5] || '').startsWith('6. Ôn tập') && (td2[6] || '').startsWith('7. Block 2 · Tuần 1') && td2.length === 31, td2.slice(3, 8));
 
@@ -367,6 +386,28 @@ async function chayKho(nhan, viewport, mobile, cong) {
       ttOnTap.nhan === 'Ôn tập' && ttOnTap.goc === false
       && (ttOnTap.muc || []).some(m => m.active !== false && maCua(d4, m.baiHocId) === '2Mn.01'), ttOnTap);
     check(`[4] khổ ${viewport.width}px không tràn ngang sau khi sửa`, await tran() <= 1, `tràn ${await tran()}px`);
+
+    // =======================================================================
+    console.log('\n[5] Bấm đúp ↓ chỉ dời một bậc; tên tuần 80 ký tự không làm tràn ô "Thêm vào tuần…"');
+    const onTap3 = tuanTheoTen(mon, /^6\. Ôn tập/);
+    if (!(await onTap3.evaluate(x => x.open))) await onTap3.locator(':scope > summary').click();
+    await onTap3.locator('[data-lt="xuong"]').dblclick();
+    await page.waitForTimeout(1500);
+    const tuanSauXuong = lanMaths(await lt(QL)).tuan.map(t => t.nhan);
+    check('[5] bấm đúp ↓ ở "6. Ôn tập" → đúng vị trí 7, không nhảy hai bậc',
+      tuanSauXuong.indexOf('Ôn tập') === 6, tuanSauXuong.slice(4, 9));
+    const TEN_DAI = 'Ôn tập tổng hợp cuối Block một và kiểm tra lại toàn bộ mục tiêu đã học trong tháng'.slice(0, 80);
+    const lanKp = ((await lt(QL)).lan || []).find(l => l.lua === '3-4' && l.linhVucCon === 'cam-kham-pha') || { tuan: [] };
+    const doiDai = await req('PUT', `/api/kehoachbe/lo-trinh/tuan/${lanKp.tuan[0].id}`, { cookie: QL, body: { ten: TEN_DAI } });
+    check('[5] đổi tên tuần 1 Let\'s Explore 3–4 tuổi thành tên 80 ký tự → 200', TEN_DAI.length === 80 && doiDai.status === 200, doiDai.data);
+    await moKho();
+    await mo('details.kb-lt-lua[data-nho="lt|3-4"]');
+    await mo('details.kb-lt-mon[data-nho="lt|3-4|cam-kham-pha"]');
+    await mo('details.kb-lt-mon[data-nho="lt|3-4|cam-kham-pha"] details.kb-lt-chua');
+    const oVao = page.locator('details.kb-lt-mon[data-nho="lt|3-4|cam-kham-pha"] select.kb-lt-vao-tuan').first();
+    check('[5] ô "Thêm vào tuần…" có tuần mang tên 80 ký tự',
+      (await oVao.locator('option').allTextContents()).includes(`1. ${TEN_DAI}`), await oVao.locator('option').allTextContents());
+    check(`[5] khổ ${viewport.width}px: tên tuần dài không làm tràn ngang`, await tran() <= 1, `tràn ${await tran()}px`);
 
     check(`không có lỗi JavaScript ở khổ ${viewport.width}px`, loiJs.length === 0, loiJs);
   } finally {
