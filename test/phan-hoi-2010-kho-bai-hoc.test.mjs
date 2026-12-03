@@ -2,8 +2,9 @@
 //
 // Chạy bằng:  node test/phan-hoi-2010-kho-bai-hoc.test.mjs
 //
-//   [A] CSDL MỚI: bộ mặc định nạp kèm lĩnh vực con (Cambridge chia ba mục,
-//       Thể chất chia vận động thô / tinh) và kho nhà trẻ gắn lứa 0–3.
+//   [A] CSDL MỚI: bộ mặc định nạp kèm lĩnh vực con (Cambridge chia ba môn,
+//       Ngôn ngữ chia Tiếng Việt / Tiếng Anh, Thể chất không chia — chủ dự án
+//       đổi 03/12) và kho nhà trẻ gắn lứa 0–3.
 //   [B] LỨA CỦA TỪNG BÉ: bé dưới 36 tháng dùng kho nhà trẻ; nhóm đã khai thì
 //       lời khai thắng ngày sinh.
 //   [C] QUYỀN VÀ KIỂM TRA: cô không sửa kho; lĩnh vực con phải thuộc đúng góc.
@@ -25,11 +26,12 @@ const THANG = HOM_NAY().slice(0, 7);
 const MAU_GIAO = '3-4,4-5,5-6';
 const NHA_TRE = {
   'toan': ['Hộp thả hình khối', 'Xếp vòng theo cột', 'Đếm cùng cô 1–3', 'Phân loại to – nhỏ'],
-  'tieng-viet': ['Gọi tên đồ vật thật', 'Giỏ đồ vật – tranh', 'Đồng dao', 'Xem sách tranh cùng cô'],
+  // Chủ dự án đổi 03/12: tiếng Anh nhà trẻ ở góc Ngôn ngữ, không ở Cambridge.
+  'tieng-viet': ['Gọi tên đồ vật thật', 'Giỏ đồ vật – tranh', 'Đồng dao', 'Xem sách tranh cùng cô',
+    'Hello song', 'Animal sounds', 'Head shoulders knees and toes', 'Numbers 1–3', 'Bye-bye song'],
   'thuc-hanh-cuoc-song': ['Tự cầm cốc', 'Tự xúc ăn', 'Cất giày lên kệ', 'Mở – đóng nắp hộp'],
   'giac-quan': ['Giỏ kho báu', 'Hộp bóng vật thật', 'Lắc hộp âm thanh', 'Xếp tháp 3 khối'],
   'van-hoa': ['Tranh con vật quen thuộc', 'Tưới cây cùng cô', 'Ngắm trời nắng, trời mưa', 'Hát về gia đình'],
-  'cambridge': ['Hello song', 'Animal sounds', 'Head shoulders knees and toes', 'Numbers 1–3', 'Bye-bye song'],
   'the-chat': ['Bò qua đường hầm', 'Đi men theo ghế', 'Đá bóng', 'Leo bậc thấp',
     'Bỏ hạt to vào lọ', 'Xé giấy', 'Nặn đất mềm', 'Xâu vòng to'],
 };
@@ -71,23 +73,26 @@ async function vaoQuanTri(req, login, u, m) {
     const ds = d.baiHoc || [];
     const bai = (goc, ten) => ds.find(b => b.gocLinhVuc === goc && b.ten === ten);
     const lvc = d.linhVucCon || [];
-    check('máy chủ khai sáu lĩnh vực con kèm góc cha và lứa mặc định',
+    // Chủ dự án đổi 03/12: bỏ 'tieng-anh' khỏi Cambridge và hai mục vận động
+    // của Thể chất; góc Ngôn ngữ có hai mục Tiếng Việt / Tiếng Anh.
+    check('máy chủ khai năm lĩnh vực con kèm góc cha và lứa mặc định',
       lvc.map(x => `${x.ma}:${x.gocLinhVuc}`).join(',')
-        === 'cam-giao-tiep:cambridge,cam-toan:cambridge,cam-kham-pha:cambridge,tieng-anh:cambridge,van-dong-tho:the-chat,van-dong-tinh:the-chat'
+        === 'cam-giao-tiep:cambridge,cam-toan:cambridge,cam-kham-pha:cambridge,ngon-ngu-viet:tieng-viet,ngon-ngu-anh:tieng-viet'
         && lvc.every(x => typeof x.ten === 'string' && x.ten && 'lua' in x), lvc);
     check('kho lứa có nhà trẻ đứng đầu, đánh dấu lứa mặc định',
       (d.luaKho || []).map(x => `${x.ma}:${x.macDinh}`).join(',') === '0-3:false,3-4:true,4-5:true,5-6:true', d.luaKho);
     const colours = bai('cambridge', 'Colours');
     check('Colours thuộc "Communication and Language", dùng cho mẫu giáo',
       colours && colours.linhVucCon === 'cam-giao-tiep' && colours.luaApDung.join(',') === MAU_GIAO, colours);
-    const hello = bai('cambridge', 'Hello song');
-    check('bài Tiếng Anh nhà trẻ chỉ dùng cho lứa 0–3',
-      hello && hello.linhVucCon === 'tieng-anh' && hello.luaApDung.join(',') === '0-3', hello);
+    const hello = bai('tieng-viet', 'Hello song');
+    check('bài Tiếng Anh nhà trẻ ở Ngôn ngữ › Tiếng Anh, chỉ dùng cho lứa 0–3',
+      hello && hello.linhVucCon === 'ngon-ngu-anh' && hello.luaApDung.join(',') === '0-3', hello);
+    check('Cambridge không còn bài nhà trẻ', !ds.some(b => b.gocLinhVuc === 'cambridge' && b.luaApDung.includes('0-3')));
     const thapHong = bai('giac-quan', 'Tháp hồng');
     check('Tháp hồng vẫn không gắn lứa và không có lĩnh vực con',
       thapHong && thapHong.lua.length === 0 && thapHong.linhVucCon === '' && thapHong.luaApDung.join(',') === MAU_GIAO, thapHong);
-    check('bài vận động tinh có mục riêng',
-      (bai('the-chat', 'Xé giấy') || {}).linhVucCon === 'van-dong-tinh', bai('the-chat', 'Xé giấy'));
+    check('bài Thể chất không chia mục con (chủ dự án đổi 03/12)',
+      ds.filter(b => b.gocLinhVuc === 'the-chat').every(b => b.linhVucCon === ''), bai('the-chat', 'Xé giấy'));
     const thieu = Object.entries(NHA_TRE).flatMap(([g, ten]) => ten.filter(t => ds.filter(b => b.gocLinhVuc === g && b.ten === t).length !== 1));
     check('mỗi bài nhà trẻ có đúng một dòng, đúng góc', thieu.length === 0, thieu);
     check('mọi bài nhà trẻ gắn lứa 0–3',
@@ -193,7 +198,7 @@ async function vaoQuanTri(req, login, u, m) {
       JSON.stringify(coThay) === JSON.stringify(dao.filter(id => id !== bangTru.id)), coThay.length);
 
     const cam = await kho();
-    const camKhoi = (dsBai) => Object.fromEntries(['cam-giao-tiep', 'cam-toan', 'cam-kham-pha', 'tieng-anh', '']
+    const camKhoi = (dsBai) => Object.fromEntries(['cam-giao-tiep', 'cam-toan', 'cam-kham-pha', '']
       .map(c => [c, khoi(dsBai, 'cambridge', c)]));
     const truocCam = camKhoi(cam);
     check('Cambridge có đủ ba khối mẫu giáo để thử', truocCam['cam-toan'].length >= 3
@@ -208,9 +213,8 @@ async function vaoQuanTri(req, login, u, m) {
     check('Maths đúng thứ tự mới', JSON.stringify(sauKhoi['cam-toan']) === JSON.stringify(daoMaths), sauKhoi['cam-toan']);
     check('hai khối Cambridge kia không bị xáo',
       JSON.stringify(sauKhoi['cam-giao-tiep']) === JSON.stringify(truocCam['cam-giao-tiep'])
-        && JSON.stringify(sauKhoi['cam-kham-pha']) === JSON.stringify(truocCam['cam-kham-pha'])
-        && JSON.stringify(sauKhoi['tieng-anh']) === JSON.stringify(truocCam['tieng-anh']), sauKhoi);
-    const thuTuKhoi = ['cam-giao-tiep', 'cam-toan', 'cam-kham-pha', 'tieng-anh', ''];
+        && JSON.stringify(sauKhoi['cam-kham-pha']) === JSON.stringify(truocCam['cam-kham-pha']), sauKhoi);
+    const thuTuKhoi = ['cam-giao-tiep', 'cam-toan', 'cam-kham-pha', ''];
     const camTheoThuTu = cuaGoc(sauCam, 'cambridge');
     check('cả góc đánh số theo khối (thứ tự lĩnh vực con, "chưa xếp" cuối), liền 0..N-1',
       camTheoThuTu.every((b, i) => b.thuTu === i)
@@ -288,7 +292,7 @@ async function vaoQuanTri(req, login, u, m) {
     check(`kho nhà trẻ nạp đúng một lần (${SO_NHA_TRE} bài)`, demNhaTre() === SO_NHA_TRE, demNhaTre());
     const hello = ds.find(b => b.ten === 'Hello song');
     check('bài nhà trẻ mới mang lứa 0–3 và lĩnh vực con',
-      hello && hello.linhVucCon === 'tieng-anh' && hello.luaApDung.join(',') === '0-3' && hello.nguoiTao === null, hello);
+      hello && hello.linhVucCon === 'ngon-ngu-anh' && hello.luaApDung.join(',') === '0-3' && hello.nguoiTao === null, hello);
     const hopTha = ds.find(b => b.ten === 'Hộp thả hình khối');
     check('bài nhà trẻ xếp sau bài cũ của góc', hopTha && hopTha.thuTu > 1, hopTha);
     const k = (((await req('GET', `/api/kehoachbe?classId=c1&thang=${THANG}`, { cookie: GV })).data || {}).danhSach || [])

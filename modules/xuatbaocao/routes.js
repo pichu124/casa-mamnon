@@ -74,8 +74,8 @@ const CHUC_VU_CHUP_CONG = ['baove', 'vanphong-coso', 'quanly-coso', 'hieu-truong
 const CHUC_VU_NHAN_SU = ['hieu-truong', 'nhansu'];
 const GOC_LINH_VUC = [
   ['toan', 'Toán'],
-  ['tieng-viet', 'Tiếng Việt'],
-  ['cambridge', 'Tiếng Anh (Cambridge)'],
+  ['tieng-viet', 'Ngôn ngữ'],
+  ['cambridge', 'Cambridge'],
   ['thuc-hanh-cuoc-song', 'Thực hành cuộc sống'],
   ['giac-quan', 'Giác quan'],
   ['van-hoa', 'Văn hoá'],

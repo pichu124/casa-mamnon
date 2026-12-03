@@ -155,18 +155,23 @@ try {
     await page.waitForTimeout(300);
     await page.locator('[data-nhin-lai]').first().click();
     await page.waitForTimeout(500);
-    const chon = (await page.locator('.kb-tt').first().locator('option').allInnerTexts()).map(x => x.trim());
-    check('ô "Tiếp tục ở tháng sau" có Dạy mới / Ôn tập / Mở rộng ở tháng sau',
-      chon.join('|') === '— không —|Dạy mới ở tháng sau|Ôn tập ở tháng sau|Mở rộng ở tháng sau', chon);
-    await page.locator('.kb-tt').first().selectOption({ label: 'Mở rộng ở tháng sau' });
+    // Chủ dự án đổi 03/12: ô chọn thành một hàng nút bấm (trước là <select>
+    // `.kb-tt`); giá trị đang chọn đọc ở `data-gt` của hàng.
+    const hangTt = page.locator('#modal-overlay .kb-nl-tt').first();
+    const chon = (await hangTt.locator('.kb-nl-nut').allInnerTexts()).map(x => x.trim());
+    check('hàng nút "Tiếp tục ở tháng sau" có Không / Dạy mới / Ôn tập / Mở rộng ở tháng sau',
+      chon.join('|') === 'Không|Dạy mới ở tháng sau|Ôn tập ở tháng sau|Mở rộng ở tháng sau', chon);
+    await hangTt.locator('.kb-nl-nut', { hasText: 'Mở rộng ở tháng sau' }).click();
     await page.click('#kb-nl-luu');
     await page.waitForTimeout(1500);
     await page.selectOption('#kb-be', 's1');
     await page.waitForTimeout(300);
     await page.locator('[data-nhin-lai]').first().click();
     await page.waitForTimeout(500);
-    check('mở lại phần nhìn lại: vẫn là "Mở rộng ở tháng sau"', (await page.locator('.kb-tt').first().inputValue()) === 'mo-rong',
-      await page.locator('.kb-tt').first().inputValue());
+    const hangTt2 = page.locator('#modal-overlay .kb-nl-tt').first();
+    check('mở lại phần nhìn lại: vẫn là "Mở rộng ở tháng sau"', (await hangTt2.getAttribute('data-gt')) === 'mo-rong'
+      && (await hangTt2.locator('.kb-nl-nut[aria-pressed="true"]').innerText()).trim() === 'Mở rộng ở tháng sau',
+      await hangTt2.getAttribute('data-gt'));
   }
 
   check('không có lỗi JavaScript trong suốt quá trình', loiJs.length === 0, loiJs);

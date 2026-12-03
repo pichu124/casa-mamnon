@@ -77,7 +77,9 @@ try {
     };
     const conKe = mucCon('modules/kehoachbe/routes.js', 'LINH_VUC_CON');
     const conHt = mucCon('modules/hanhtrinh/routes.js', 'LINH_VUC_CON_KH');
-    check('đối chứng — đọc được mục con ở cả hai phân hệ', conKe.length >= 6 && conHt.length >= 6, [conKe.length, conHt.length]);
+    // Chủ dự án đổi 03/12: năm mục con (Cambridge ba môn, Ngôn ngữ hai mục;
+    // Thể chất thôi chia vận động thô / tinh).
+    check('đối chứng — đọc được mục con ở cả hai phân hệ', conKe.length >= 5 && conHt.length >= 5, [conKe.length, conHt.length]);
     check('bản chép mục con ở Hành trình khớp Kế hoạch từng dòng (mã, tên, góc)',
       JSON.stringify(conHt) === JSON.stringify(conKe), `${JSON.stringify(conHt)}\n  vs\n  ${JSON.stringify(conKe)}`);
 

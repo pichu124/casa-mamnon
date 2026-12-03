@@ -270,6 +270,21 @@ App.views.kehoachbe = {
     return ((this._data || {}).ctDuocSua || []).includes(ct);
   },
 
+  // Bé có phần chương trình này không (chủ dự án 03/12: nhà trẻ không học
+  // Cambridge). Bản cũ còn nội dung ở phần đó thì vẫn hiện để đọc. Máy chủ đời
+  // cũ chưa gửi `ctCuaBe` thì như trước — mọi phần.
+  beCoCt(x, ct) {
+    const p = x.ke && x.ke.chuongTrinh ? x.ke.chuongTrinh[ct] : null;
+    return !x.ctCuaBe || x.ctCuaBe.includes(ct) || !!(p && p.coNoiDung);
+  },
+  // Tab của màn: máy chủ đã bỏ phần cả nhóm không học; đang xem một bé thì chỉ
+  // phần bé đó có.
+  tabHien() {
+    const d = this._data || {};
+    const x = this._be && (d.danhSach || []).find(y => y.studentId === this._be);
+    return (d.chuongTrinhTab || []).filter(t => !x || this.beCoCt(x, t.ma));
+  },
+
   // Trạng thái MỘT phần của bản kế hoạch. Máy chủ đời cũ chưa gửi
   // `chuongTrinh` thì về trạng thái chung của cả bản.
   ttCt(k, ct) {
@@ -283,16 +298,20 @@ App.views.kehoachbe = {
   // ================= Màn lập kế hoạch =================
   veLap(than) {
     const d = this._data;
+    const tabs = this.tabHien();
+    if (tabs.length && !tabs.some(t => t.ma === this._ct)) {
+      this._ct = (tabs.find(t => this.duocSuaCt(t.ma)) || tabs[0]).ma;
+    }
     const ct = this._ct;
     const sua = this.duocSuaCt(ct);
     const goc = this.gocCuaCt(ct);
     if (!goc.some(g => g.ma === this._goc[ct])) this._goc[ct] = (goc[0] || {}).ma || '';
-    const ds = (d.danhSach || []).filter(x => !this._be || x.studentId === this._be);
+    const ds = (d.danhSach || []).filter(x => (!this._be || x.studentId === this._be) && this.beCoCt(x, ct));
     const motBe = !!this._be;
 
     than.innerHTML = `
       <div class="seg" id="kb-ct" role="tablist" aria-label="Chương trình" style="overflow-x:auto">
-        ${(d.chuongTrinhTab || []).map(t => `
+        ${tabs.map(t => `
           <button class="${t.ma === ct ? 'active' : ''}" data-ct="${UI.esc(t.ma)}" role="tab"
             aria-selected="${t.ma === ct ? 'true' : 'false'}">${UI.esc(this.TEN_CT[t.ma] || t.chuongTrinh || t.ten)}</button>`).join('')}
       </div>
@@ -519,7 +538,9 @@ App.views.kehoachbe = {
     const maGoc = goc.map(g => g.ma);
     const tt = p && (p.coNoiDung || p.trangThai !== 'nhap')
       ? (this.MAU_DUYET[p.trangThai] || ['', 'gray']) : ['Chưa lập', 'gray'];
-    const khoa = !this.duocSuaCt(ct) || (!!p && p.trangThai !== 'nhap' && p.trangThai !== 'tra-lai');
+    // Bé không học phần này nữa (nhà trẻ với Cambridge, 03/12): bản cũ chỉ để đọc.
+    const khongHoc = !!x.ctCuaBe && !x.ctCuaBe.includes(ct);
+    const khoa = khongHoc || !this.duocSuaCt(ct) || (!!p && p.trangThai !== 'nhap' && p.trangThai !== 'tra-lai');
     const muc = k ? (k.muc || []).filter(m => maGoc.includes(m.gocLinhVuc)) : [];
 
     const baiDaTich = k ? (k.baiHoc || []).filter(b => maGoc.includes(b.gocLinhVuc)) : [];
@@ -588,6 +609,11 @@ App.views.kehoachbe = {
           </div>
           ${UI.badge(tt[0], tt[1])}
         </div>
+
+        ${khongHoc ? `
+          <div class="small muted" style="line-height:1.6;margin-bottom:8px">
+            Nhóm nhà trẻ nay không học phần ${UI.esc(this.TEN_CT[ct] || '')} — đây là bản đã lập từ trước, giữ lại để cô đọc.
+          </div>` : ''}
 
         ${p && p.trangThai === 'tra-lai' && p.yKienDuyet ? `
           <div class="small mt-8" style="line-height:1.6;border-left:3px solid var(--line);padding-left:10px;margin-bottom:10px">
@@ -876,7 +902,9 @@ App.views.kehoachbe = {
         const r = await API.post('/api/kehoachbe/dat-ca-nhom', {
           classId: this._classId, thang: this._thang, chuongTrinh: this._ct, muc, baiHoc,
         });
+        const nhaTre = (r.boQuaNhaTre || []).length;
         UI.toast(`Đã đặt cho ${r.daDat} bé${r.boQua ? `, bỏ qua ${r.boQua} bé đang khoá` : ''}`
+          + `${nhaTre ? `, bỏ qua ${nhaTre} bé nhà trẻ (không học phần này)` : ''}`
           + this.nhacBoQua(r), 'success');
         UI.closeModal();
         App.route();
@@ -928,104 +956,177 @@ App.views.kehoachbe = {
   },
 
   // ================= Nhìn lại cuối tháng =================
+  //
+  // PHIẾU THỬ 02/12: hộp cũ hẹp, mỗi bài hai ô sổ xuống — khó thao tác. Nay
+  // mở TOÀN MÀN HÌNH, bài chia theo lĩnh vực / môn, mỗi nhóm thu gọn được; mức
+  // độ và "Tiếp tục ở tháng sau" hiện HẾT thành nút để cô bấm thẳng, bấm lại
+  // là bỏ chọn. Thanh Đóng / Lưu dính ở đáy. Dữ liệu gửi lên y như cũ.
+  //
+  // Nhóm mặc định MỞ HẾT: cô cuộn một mạch từ trên xuống, nhóm nào xong thì thu
+  // gọn cho gọn mắt — mở từng nhóm một là thêm một lần bấm cho mỗi môn.
+  //
+  // Mọi nút cùng một kiểu, kể cả "Chưa quan sát thấy" — không nút nào đỏ, không
+  // nút nào mang dáng một lỗi (QUY TẮC 2).
   moNhinLai(keId) {
     const d = this._data;
     const x = (d.danhSach || []).find(y => y.ke && y.ke.id === keId);
     if (!x) return;
     // Chỉ phần của chương trình đang mở — cô Cambridge nhìn lại bài Cambridge.
-    const maGoc = this.gocCuaCt(this._ct).map(g => g.ma);
+    const goc = this.gocCuaCt(this._ct);
+    const maGoc = goc.map(g => g.ma);
     const k = { ...x.ke,
       baiHoc: (x.ke.baiHoc || []).filter(b => maGoc.includes(b.gocLinhVuc)),
       muc: (x.ke.muc || []).filter(m => maGoc.includes(m.gocLinhVuc)) };
     if (!k.baiHoc.length && !k.muc.length) return UI.toast('Phần này chưa có bài nào để nhìn lại', 'error');
-    UI.modal(`
-      <div class="list-row" style="border-bottom:none;padding-top:0">
-        ${UI.avatar(x.avatar, 40)}
-        <div class="row-main"><div class="row-title">${UI.esc(x.hoTen)}</div>
-          <div class="row-sub">${UI.esc(this.tenThang(k.thang))} · ${UI.esc(this.TEN_CT[this._ct] || '')}</div></div>
-      </div>
-      <div class="muted small" style="line-height:1.6;margin-bottom:12px">
-        Đây là chỗ <b>nhìn lại</b>, không phải chỗ chấm điểm. "Chưa quan sát thấy" nghĩa là
-        cô chưa có dịp thấy, <b>không phải bé không làm được</b> — chọn nó là bình thường.
-        Việc gì cần làm tiếp thì tích "Tiếp tục ở tháng sau", nút <i>Chép tháng trước</i>
-        sẽ mang nó sang giúp cô.
-      </div>
-      ${this.bangDienGiai((d.mucDo || []).length ? d.mucDo : d.ketQua)}
-      ${(k.baiHoc || []).map((b, i) => `
-        <div style="${i ? 'border-top:1px solid var(--line);padding-top:10px;margin-top:12px' : ''}">
-          <div class="small" style="font-weight:700">${UI.esc(this.ten(d.gocLinhVuc, b.gocLinhVuc))} · ${UI.esc(b.ten)}
-            <span class="muted" style="font-weight:400">· ${UI.esc(this.tenNhan(b.nhan))}</span></div>
-          ${(d.mucDo || []).length ? `
-          <div class="grid-2 mt-8">
-            <div class="field" style="margin:0"><label>Mức độ (chữ quy ước)</label>
-              <select class="kb-md" data-bai-id="${UI.esc(b.id)}">
-                <option value="">— chưa chọn —</option>
-                ${this.chonDuoc(d.mucDo, b.mucDo).map(t => `<option value="${UI.esc(t.ma)}" ${b.mucDo === t.ma ? 'selected' : ''}>${UI.esc(t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten)}</option>`).join('')}
-              </select></div>
-            <div class="field" style="margin:0"><label>Tiếp tục ở tháng sau</label>
-              <select class="kb-tt" data-bai-id="${UI.esc(b.id)}">
-                <option value="">— không —</option>
-                ${(d.tiepTuc || []).map(t => `<option value="${UI.esc(t.ma)}" ${b.tiepTuc === t.ma ? 'selected' : ''}>${UI.esc(t.ten)}</option>`).join('')}
-              </select></div>
-          </div>` : `
+    const coMucDo = (d.mucDo || []).length > 0;
+    const lvc = d.linhVucCon;
+    const nhieuGoc = goc.length > 1;
+
+    // Một hàng nút chọn: giá trị đang chọn nằm ở `data-gt` của hàng.
+    const hangNut = (lop, thuocTinh, ds, dang, khong) => `
+      <div class="kb-nl-chon ${lop}" ${thuocTinh} data-gt="${UI.esc(dang || '')}" role="group"
+        style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">
+        ${(khong ? [{ ma: '', chu: khong }] : []).concat(ds).map(t => `
+          <button type="button" class="btn sm ${t.ma === (dang || '') ? 'primary' : 'outline'} kb-nl-nut" data-gt="${UI.esc(t.ma)}"
+            aria-pressed="${t.ma === (dang || '') ? 'true' : 'false'}"
+            style="white-space:normal;text-align:left;min-height:40px">${UI.esc(t.chu)}</button>`).join('')}
+      </div>`;
+    const mucDoNut = (dang, bo = d.mucDo) => this.chonDuoc(bo, dang).map(t => ({ ma: t.ma, chu: t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten }));
+    const nhanO = (chu) => `<div class="small muted" style="margin-top:10px">${chu}</div>`;
+
+    const theBai = (b, i) => `
+      <div class="kb-nl-bai" style="padding:12px 0;${i ? 'border-top:1px solid var(--line)' : ''}">
+        <div style="font-weight:700;line-height:1.5">${i + 1}. ${UI.esc(b.ten)}
+          <span class="muted" style="font-weight:400">· ${UI.esc(this.tenNhan(b.nhan))}</span></div>
+        ${coMucDo ? `
+          ${nhanO('Mức độ')}
+          ${hangNut('kb-nl-md', `data-bai-id="${UI.esc(b.id)}"`, mucDoNut(b.mucDo), b.mucDo)}
+          ${nhanO('Tiếp tục ở tháng sau')}
+          ${hangNut('kb-nl-tt', `data-bai-id="${UI.esc(b.id)}"`, (d.tiepTuc || []).map(t => ({ ma: t.ma, chu: t.ten })), b.tiepTuc, 'Không')}` : `
           <div class="seg mt-8" data-kl-cua="${UI.esc(b.id)}">
             ${(d.ketLuanBai || []).map(t => `<button type="button" class="${b.ketQua === t.ma ? 'active' : ''}" data-kl="${UI.esc(t.ma)}">${UI.esc(t.ten)}</button>`).join('')}
           </div>`}
-          <input class="kb-bnx mb-8 mt-8" data-bai-id="${UI.esc(b.id)}" value="${UI.esc(b.nhanXet || '')}" placeholder="Ghi chú thêm (không bắt buộc)">
-        </div>`).join('')}
-      ${(k.muc || []).map((m, i) => `
-        <div style="${i || (k.baiHoc || []).length ? 'border-top:1px solid var(--line);padding-top:10px;margin-top:12px' : ''}">
-          <div class="small" style="font-weight:700">${UI.esc(this.ten(d.gocLinhVuc, m.gocLinhVuc))}</div>
-          <div class="small" style="line-height:1.6;margin-bottom:8px">${UI.esc(m.noiDung)}</div>
-          <div class="field" style="margin-bottom:8px">
-            <label>Cuối tháng cô thấy bé đang ở đâu</label>
-            <select id="kb-kq-${i}">
-              <option value="">— chưa chọn —</option>
-              ${this.chonDuoc(d.ketQua, m.ketQua).map(t => `<option value="${UI.esc(t.ma)}" ${m.ketQua === t.ma ? 'selected' : ''}>${UI.esc(t.ten)}</option>`).join('')}
-            </select>
-          </div>
-          <input id="kb-nx-${i}" class="mb-8" value="${UI.esc(m.nhanXet || '')}" placeholder="Ghi chú thêm (không bắt buộc)">
-          <label class="flex" style="gap:8px;cursor:pointer">
-            <input type="checkbox" id="kb-tt-${i}" ${m.tiepTucThangSau ? 'checked' : ''}>
-            <span class="small">Tiếp tục ở tháng sau</span>
-          </label>
-          <input type="hidden" id="kb-id-${i}" value="${UI.esc(m.id)}">
-        </div>`).join('')}
-      <button class="btn primary block mt-14" id="kb-nl-luu">${UI.icon('check', 18)} Lưu phần nhìn lại</button>
-    `, 'Nhìn lại cuối tháng');
+        <textarea class="kb-bnx mt-8" data-bai-id="${UI.esc(b.id)}" rows="2" style="width:100%"
+          placeholder="Ghi chú thêm (không bắt buộc)">${UI.esc(b.nhanXet || '')}</textarea>
+      </div>`;
+    const theMuc = (m, j) => `
+      <div class="kb-nl-muc" style="padding:12px 0;${j ? 'border-top:1px solid var(--line)' : ''}">
+        <div style="line-height:1.6">${UI.esc(m.noiDung)}</div>
+        ${nhanO('Cuối tháng cô thấy bé đang ở đâu')}
+        ${hangNut('kb-nl-kq', `data-i="${m.i}"`, mucDoNut(m.ketQua, d.ketQua), m.ketQua)}
+        <textarea id="kb-nx-${m.i}" class="mt-8" rows="2" style="width:100%"
+          placeholder="Ghi chú thêm (không bắt buộc)">${UI.esc(m.nhanXet || '')}</textarea>
+        <label class="flex" style="gap:8px;cursor:pointer;margin-top:6px;min-height:40px;align-items:center">
+          <input type="checkbox" id="kb-tt-${m.i}" ${m.tiepTucThangSau ? 'checked' : ''}>
+          <span class="small">Tiếp tục ở tháng sau</span>
+        </label>
+      </div>`;
 
-    const ov = document.getElementById('modal-overlay');
-    // Hai nút một hàng: bấm lại nút đang chọn là bỏ chọn — "chưa kết luận"
-    // cũng là một trạng thái hợp lệ, không ép cô phải chọn một trong hai.
+    // Nhóm theo góc + môn (lĩnh vực con), cùng luật chia khối của màn lập.
+    const nhom = [];
+    const mucCoSo = k.muc.map((m, i) => ({ ...m, i }));
+    for (const g of goc) {
+      const bai = k.baiHoc.filter(b => b.gocLinhVuc === g.ma);
+      const khoi = this.coMucCon(g.ma, lvc) ? this.khoiBai(g.ma, bai, lvc).filter(kh => kh.ds.length)
+        : (bai.length ? [{ ma: '', ten: '', ds: bai }] : []);
+      for (const kh of khoi) {
+        nhom.push({ khoa: `${g.ma}|${kh.ma}`, ten: [nhieuGoc || !kh.ten ? g.ten : '', kh.ten].filter(Boolean).join(' › '),
+          dem: `${kh.ds.length} bài`, than: kh.ds.map(theBai).join('') });
+      }
+      const mucG = mucCoSo.filter(m => m.gocLinhVuc === g.ma);
+      if (mucG.length) {
+        nhom.push({ khoa: `${g.ma}|viec-khac`, ten: `${nhieuGoc ? `${g.ten} › ` : ''}Việc khác`,
+          dem: `${mucG.length} việc`, than: mucG.map(theMuc).join('') });
+      }
+    }
+
+    const ov = UI.modal(`
+      <div class="kb-nl" style="max-width:980px;margin:0 auto">
+        <div class="list-row" style="border-bottom:none;padding-top:0">
+          ${UI.avatar(x.avatar, 40)}
+          <div class="row-main"><div class="row-title">${UI.esc(x.hoTen)}</div>
+            <div class="row-sub">${UI.esc(this.tenThang(k.thang))} · ${UI.esc(this.TEN_CT[this._ct] || '')}</div></div>
+        </div>
+        <div class="muted small" style="line-height:1.6;margin-bottom:12px">
+          Đây là chỗ <b>nhìn lại</b>, không phải chỗ chấm điểm. "Chưa quan sát thấy" nghĩa là
+          cô chưa có dịp thấy, <b>không phải bé không làm được</b> — chọn nó là bình thường.
+          Bấm nút để chọn, bấm lại để bỏ chọn. Việc gì cần làm tiếp thì chọn ở "Tiếp tục ở tháng sau",
+          nút <i>Chép tháng trước</i> sẽ mang nó sang giúp cô.
+        </div>
+        ${this.bangDienGiai(coMucDo ? d.mucDo : d.ketQua)}
+        ${nhom.length > 1 ? `
+          <div class="flex" style="gap:8px;margin-bottom:10px;flex-wrap:wrap">
+            <button type="button" class="btn sm outline" id="kb-nl-mo-het">Mở hết</button>
+            <button type="button" class="btn sm outline" id="kb-nl-gon-het">Thu gọn hết</button>
+          </div>` : ''}
+        ${nhom.map(n => `
+          <details class="kb-nl-nhom" data-nhom="${UI.esc(n.khoa)}" open
+            style="border:1px solid var(--line);border-radius:12px;margin-bottom:12px;padding:0 14px">
+            <summary style="cursor:pointer;padding:12px 0;min-height:44px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span style="font-weight:750">${UI.esc(n.ten)}</span>
+              <span class="muted small">· ${UI.esc(n.dem)}</span>
+              <span class="btn sm outline kb-nl-mo" style="margin-left:auto;pointer-events:none">Thu gọn</span>
+            </summary>
+            ${n.than}
+          </details>`).join('')}
+        <div class="kb-nl-thanh" style="position:sticky;bottom:0;z-index:2;display:flex;gap:8px;background:var(--surface);
+          border-top:1px solid var(--line);margin-top:8px;padding:10px 0 calc(10px + env(safe-area-inset-bottom))">
+          <button type="button" class="btn outline" id="kb-nl-dong">Đóng</button>
+          <button type="button" class="btn primary" id="kb-nl-luu" style="flex:1">${UI.icon('check', 18)} Lưu phần nhìn lại</button>
+        </div>
+      </div>
+    `, 'Nhìn lại cuối tháng');
+    this.toanManHinh(ov);
+
+    for (const hang of ov.querySelectorAll('.kb-nl-chon')) {
+      for (const nut of hang.querySelectorAll('.kb-nl-nut')) nut.onclick = () => this.chonNut(hang, nut.dataset.gt);
+    }
+    for (const n of ov.querySelectorAll('.kb-nl-nhom')) {
+      n.addEventListener('toggle', () => { n.querySelector('.kb-nl-mo').textContent = n.open ? 'Thu gọn' : 'Mở rộng'; });
+    }
+    const moHet = (mo) => { for (const n of ov.querySelectorAll('.kb-nl-nhom')) n.open = mo; };
+    const nutMo = ov.querySelector('#kb-nl-mo-het');
+    if (nutMo) nutMo.onclick = () => moHet(true);
+    const nutGon = ov.querySelector('#kb-nl-gon-het');
+    if (nutGon) nutGon.onclick = () => moHet(false);
+    // Hai nút một hàng (màn đời cũ): bấm lại nút đang chọn là bỏ chọn — "chưa
+    // kết luận" cũng là một trạng thái hợp lệ, không ép cô phải chọn.
     for (const seg of ov.querySelectorAll('[data-kl-cua]')) {
       for (const nut of seg.querySelectorAll('button')) {
         nut.onclick = () => {
           const dangChon = nut.classList.contains('active');
-          for (const x of seg.querySelectorAll('button')) x.classList.remove('active');
+          for (const y of seg.querySelectorAll('button')) y.classList.remove('active');
           if (!dangChon) nut.classList.add('active');
         };
       }
     }
-    document.getElementById('kb-nl-luu').onclick = async () => {
-      const muc = (k.muc || []).map((m, i) => ({
-        id: document.getElementById(`kb-id-${i}`).value,
-        ketQua: document.getElementById(`kb-kq-${i}`).value,
-        nhanXet: document.getElementById(`kb-nx-${i}`).value.trim(),
-        tiepTucThangSau: document.getElementById(`kb-tt-${i}`).checked,
+
+    const chup = () => [...ov.querySelectorAll('.kb-nl-chon')].map(h => h.dataset.gt)
+      .concat([...ov.querySelectorAll('textarea')].map(o => o.value), [...ov.querySelectorAll('input[type=checkbox]')].map(o => o.checked),
+        [...ov.querySelectorAll('[data-kl-cua] button.active')].map(b => b.dataset.kl)).join('\u0001');
+    const banDau = chup();
+    ov.querySelector('#kb-nl-dong').onclick = () => {
+      if (chup() !== banDau && !confirm('Cô chưa lưu phần vừa chọn. Đóng mà không lưu?')) return;
+      UI.closeModal();
+    };
+    ov.querySelector('#kb-nl-luu').onclick = async () => {
+      const gt = (sel) => { const h = ov.querySelector(sel); return h ? h.dataset.gt : ''; };
+      const muc = k.muc.map((m, i) => ({
+        id: m.id,
+        ketQua: gt(`.kb-nl-kq[data-i="${i}"]`),
+        nhanXet: ov.querySelector(`#kb-nx-${i}`).value.trim(),
+        tiepTucThangSau: ov.querySelector(`#kb-tt-${i}`).checked,
       }));
+      const ghiChu = (id) => { const o = ov.querySelector(`.kb-bnx[data-bai-id="${id}"]`); return o ? o.value.trim() : ''; };
       // Màn đời mới: mức độ bằng chữ quy ước + "tiếp tục ở tháng sau" —
       // máy chủ tự suy ra kết luận hai mức cho các chỗ đang đọc nó.
-      const baiHoc = (d.mucDo || []).length
-        ? [...ov.querySelectorAll('.kb-md')].map(o => {
-          const id = o.dataset.baiId;
-          const tt = ov.querySelector(`.kb-tt[data-bai-id="${id}"]`);
-          const nx = ov.querySelector(`.kb-bnx[data-bai-id="${id}"]`);
-          return { id, mucDo: o.value, tiepTuc: tt ? tt.value : '', nhanXet: nx ? nx.value.trim() : '' };
-        })
+      const baiHoc = coMucDo
+        ? [...ov.querySelectorAll('.kb-nl-md')].map(h => ({
+          id: h.dataset.baiId, mucDo: h.dataset.gt, tiepTuc: gt(`.kb-nl-tt[data-bai-id="${h.dataset.baiId}"]`), nhanXet: ghiChu(h.dataset.baiId),
+        }))
         : [...ov.querySelectorAll('[data-kl-cua]')].map(seg => {
           const chon = seg.querySelector('button.active');
-          const nx = ov.querySelector(`.kb-bnx[data-bai-id="${seg.dataset.klCua}"]`);
-          return { id: seg.dataset.klCua, ketQua: chon ? chon.dataset.kl : '', nhanXet: nx ? nx.value.trim() : '' };
+          return { id: seg.dataset.klCua, ketQua: chon ? chon.dataset.kl : '', nhanXet: ghiChu(seg.dataset.klCua) };
         });
       try {
         await API.put('/api/kehoachbe/nhin-lai', { id: keId, muc, baiHoc });
@@ -1034,6 +1135,33 @@ App.views.kehoachbe = {
         App.route();
       } catch (err) { UI.toast(err.message, 'error'); }
     };
+  },
+
+  // Bấm một nút trong hàng: chọn nó, bấm lại nút đang chọn là bỏ chọn.
+  chonNut(hang, gt) {
+    const moi = hang.dataset.gt === gt ? '' : gt;
+    hang.dataset.gt = moi;
+    for (const nut of hang.querySelectorAll('.kb-nl-nut')) {
+      const chon = nut.dataset.gt === moi;
+      nut.classList.toggle('primary', chon);
+      nut.classList.toggle('outline', !chon);
+      nut.setAttribute('aria-pressed', chon ? 'true' : 'false');
+    }
+  },
+
+  // Hộp thoại chung (UI.modal) căng TOÀN MÀN HÌNH, tiêu đề dính trên cùng.
+  // Kiểu đặt thẳng trên phần tử — không đụng tệp kiểu dùng chung.
+  toanManHinh(ov) {
+    if (!ov) return;
+    ov.classList.add('kb-toan-man');
+    Object.assign(ov.style, { padding: '0', alignItems: 'stretch' });
+    const hop = ov.querySelector('.modal');
+    Object.assign(hop.style, { maxWidth: 'none', width: '100%', height: '100dvh', maxHeight: '100dvh', borderRadius: '0', paddingTop: '0', paddingBottom: '0' });
+    const tieuDe = hop.querySelector('.modal-title');
+    if (tieuDe) {
+      Object.assign(tieuDe.style, { position: 'sticky', top: '0', zIndex: '3', background: 'var(--surface)',
+        margin: '0 -20px 12px', padding: '10px 20px 6px' });
+    }
   },
 
   // ================= Màn duyệt của quản lý =================
@@ -1288,7 +1416,9 @@ App.views.kehoachbe = {
     };
     // Kho chia theo CHƯƠNG TRÌNH rồi tới từng khối, lọc được theo lứa — đúng
     // cách nhà trường mô tả kho bài chuẩn (góp ý 06/10, mục 6).
-    const theoCt = (d.chuongTrinhTab || []).map(t => ({ ...t, goc: goc.filter(g => (t.goc || []).some(x => x.ma === g.ma)) }));
+    // Đang xem lứa nhà trẻ thì không có phần Cambridge (chủ dự án 03/12).
+    const theoCt = (d.chuongTrinhTab || []).filter(t => loc !== '0-3' || !(d.ctChiMauGiao || []).includes(t.ma))
+      .map(t => ({ ...t, goc: goc.filter(g => (t.goc || []).some(x => x.ma === g.ma)) }));
     // Danh sách ĐỦ của từng khối (kể cả bài đang ẩn và bài bị bộ lọc giấu) —
     // máy chủ chỉ nhận thứ tự mới khi đúng trọn bộ bài của khối.
     const khoiDu = new Map();
@@ -1327,8 +1457,8 @@ App.views.kehoachbe = {
         <div class="muted small" style="line-height:1.7">
           Đây là kho bài cô nhìn thấy khi tích bài cho từng bé. Mỗi bài gắn lứa tuổi
           (nhà trẻ, 3–4, 4–5, 5–6) — cô chỉ thấy bài đúng lứa của bé. Bài không tích
-          lứa nào dùng cho mẫu giáo 3–6 tuổi (mục Tiếng Anh: cho nhà trẻ); bé nhà trẻ
-          chỉ thấy bài có tích ô nhà trẻ. Thêm, sửa, đổi thứ tự bằng nút ↑ ↓, hoặc
+          lứa nào dùng cho mẫu giáo 3–6 tuổi; bé nhà trẻ chỉ thấy bài có tích ô nhà trẻ,
+          và nhà trẻ không học Cambridge. Thêm, sửa, đổi thứ tự bằng nút ↑ ↓, hoặc
           <b>ẩn</b> bài không dùng nữa — không xoá, vì kế hoạch tháng cũ vẫn phải hiện đúng tên bài.
         </div>
         <div class="field mt-8" style="margin-bottom:0">
@@ -1339,6 +1469,11 @@ App.views.kehoachbe = {
           </select>
         </div>
         <button class="btn primary block mt-8" id="kb-bh-them">${UI.icon('plus', 16)} Thêm bài học</button>
+        <div class="grid-2 mt-8">
+          <a class="btn outline" id="kb-bh-tai-mau" href="/api/kehoachbe/bai-hoc/mau-excel">📥 Tải tệp mẫu</a>
+          <button class="btn outline" id="kb-bh-nap">📤 Tải danh sách bài lên</button>
+        </div>
+        <input type="file" id="kb-bh-tep" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">
       </div>
       ${monCs && (monCs.coSo || []).length ? this.theMonCoSo(monCs) : ''}
       ${theoCt.map(t => `
@@ -1359,6 +1494,9 @@ App.views.kehoachbe = {
       };
     }
     document.getElementById('kb-bh-them').onclick = () => this.moSuaBai(null, goc, d.baiHoc || [], lvc);
+    const oTep = document.getElementById('kb-bh-tep');
+    document.getElementById('kb-bh-nap').onclick = () => oTep.click();
+    oTep.onchange = () => this.napTepBai(oTep);
     for (const b of than.querySelectorAll('[data-sua-bai]')) {
       b.onclick = () => this.moSuaBai(b.dataset.suaBai, goc, d.baiHoc || [], lvc);
     }
@@ -1426,7 +1564,7 @@ App.views.kehoachbe = {
               <span>${UI.esc(l.ten)}</span>
             </label>`).join('')}
         </div>
-        <div class="hint">Không tích lứa nào: bài dùng cho mẫu giáo 3–6 tuổi (mục Tiếng Anh: cho nhà trẻ). Bài cho bé nhà trẻ thì tích ô nhà trẻ.</div></div>
+        <div class="hint">Không tích lứa nào: bài dùng cho mẫu giáo 3–6 tuổi. Bài cho bé nhà trẻ thì tích ô nhà trẻ — Cambridge chỉ dành cho lứa 3–6.</div></div>
       ${id ? `<label class="row-between" style="padding:8px 0">
         <span>Đang dùng (bỏ tích để ẩn)</span>
         <input type="checkbox" id="kb-bh-active" ${b.active ? 'checked' : ''}></label>` : ''}
@@ -1461,6 +1599,79 @@ App.views.kehoachbe = {
         UI.toast('Đã lưu danh mục', 'success');
         App.route();
       } catch (err) { UI.toast(err.message, 'error'); }
+    };
+  },
+
+  // TẢI DANH SÁCH BÀI LÊN (phiếu thử 02/12) — xem trước rồi mới lưu, cùng nếp
+  // nạp Excel của thực đơn và mẫu báo cáo. Bài trùng tên với bài đang có thì
+  // giữ bài đang có; "ẩn bài cũ" kể tên từng bài sẽ ẩn trước khi cô bấm Lưu.
+  async napTepBai(oTep) {
+    const f = oTep.files && oTep.files[0];
+    oTep.value = '';
+    if (!f) return;
+    if (!/\.xlsx$/i.test(f.name)) return UI.toast('Cần tệp Excel dạng .xlsx — tải tệp mẫu của app về rồi điền vào đó nhé', 'error');
+    if (f.size > 2 * 1024 * 1024) return UI.toast('Tệp quá lớn — danh sách bài học chỉ vài chục KB', 'error');
+    let tep;
+    try {
+      tep = await new Promise((ok, that) => {
+        const r = new FileReader();
+        r.onload = () => ok(r.result); r.onerror = () => that(new Error('Không đọc được tệp'));
+        r.readAsDataURL(f);
+      });
+    } catch (err) { return UI.toast(err.message, 'error'); }
+    let xem;
+    try { xem = await API.post('/api/kehoachbe/bai-hoc/nap-excel', { tep }); } catch (err) {
+      return UI.modal(`
+        <div id="kb-nap-loi" class="card" style="line-height:1.6">${UI.esc(err.message)}</div>
+        <div class="muted small mt-8">Chưa lưu gì vào kho bài.</div>
+        <button class="btn outline block mt-14" onclick="UI.closeModal()">Đã hiểu</button>
+      `, 'Chưa nạp được tệp Excel');
+    }
+    const dong = xem.dong || [];
+    const cb = xem.canhBao || [];
+    const seAn = xem.seAn || [];
+    const nhanViec = { them: ['Thêm mới', 'green'], trung: ['Đã có — giữ bài đang có', 'gray'] };
+    UI.modal(`
+      <div class="muted small" style="line-height:1.6;margin-bottom:8px">
+        Tệp <b>${UI.esc(f.name)}</b>: <b>${UI.esc(String(xem.soThem || 0))}</b> bài thêm mới,
+        ${UI.esc(String(xem.soTrung || 0))} bài đã có trong kho (giữ bài đang có, không thêm lần nữa). Xem lại rồi bấm Lưu.
+      </div>
+      ${cb.length ? `<div class="card" id="kb-nap-canh-bao" style="background:var(--bg-2);margin-bottom:10px">
+        ${cb.map(c => `<div class="small" style="line-height:1.6">• ${c.chan ? '<b>Cần sửa:</b> ' : ''}${UI.esc(c.loi)}</div>`).join('')}</div>` : ''}
+      <div id="kb-nap-xem" style="max-height:40vh;overflow:auto">
+        ${dong.map(x => `
+          <div class="list-row kb-nap-dong" data-viec="${UI.esc(x.viec)}" style="align-items:flex-start">
+            <div class="row-main" style="min-width:0">
+              <div class="row-title">${UI.esc(x.ten)}</div>
+              <div class="row-sub">${UI.esc([x.tenGoc, x.tenCon].filter(Boolean).join(' › '))} · ${UI.esc(x.tenLua)}${x.moTa ? ` · ${UI.esc(x.moTa)}` : ''}</div>
+            </div>
+            ${UI.badge(...(nhanViec[x.viec] || ['', 'gray']))}
+          </div>`).join('') || '<div class="muted small">Tệp chưa có bài nào đọc được.</div>'}
+      </div>
+      ${seAn.length ? `
+        <label class="flex mt-14" style="gap:8px;align-items:flex-start;cursor:pointer">
+          <input type="checkbox" id="kb-nap-an-cu" style="width:28px;height:28px;margin:0;flex:none">
+          <span class="small" style="line-height:1.6">Ẩn các bài cũ của những môn có trong tệp (${UI.esc(String(seAn.length))} bài) —
+            ẩn chứ không xoá, kế hoạch đã lập vẫn hiện đúng tên bài.</span>
+        </label>
+        <details class="mt-8" id="kb-nap-se-an">
+          <summary class="small" style="cursor:pointer">Xem ${UI.esc(String(seAn.length))} bài sẽ ẩn</summary>
+          <div class="small" style="line-height:1.7">${seAn.map(b => UI.esc([b.tenGoc, b.tenCon, b.ten].filter(Boolean).join(' › '))).join('<br>')}</div>
+        </details>` : ''}
+      ${xem.soLoi ? `<div class="small mt-14" id="kb-nap-con-loi" style="line-height:1.6">Tệp còn ${UI.esc(String(xem.soLoi))} hàng cần sửa. Sửa trong tệp rồi nạp lại nhé.</div>`
+        : (xem.soThem || seAn.length ? `<button class="btn primary block mt-14" id="kb-nap-luu">${UI.icon('check', 18)} Lưu vào kho bài</button>` : '')}
+    `, 'Xem trước danh sách bài');
+    const nut = document.getElementById('kb-nap-luu');
+    if (!nut) return;
+    nut.onclick = async () => {
+      const oAn = document.getElementById('kb-nap-an-cu');
+      nut.disabled = true;
+      try {
+        const r = await API.post('/api/kehoachbe/bai-hoc/nap-excel', { tep, luu: true, anCu: !!(oAn && oAn.checked) });
+        UI.closeModal();
+        UI.toast(`Đã thêm ${r.soThem} bài vào kho${r.soAn ? `, ẩn ${r.soAn} bài cũ` : ''}`, 'success');
+        App.route();
+      } catch (err) { nut.disabled = false; UI.toast(err.message, 'error'); }
     };
   },
 };

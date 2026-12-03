@@ -118,12 +118,14 @@ try {
     await page.waitForTimeout(1500);
     check('chọn bé xong: tab Kế hoạch có ô tháng và lời giải thích chữ quy ước',
       await page.locator('#ht-kh-thang').count() === 1 && /S = đã vững/.test(await chuCua('#ht-be-than')));
+    // Chủ dự án đổi 03/12: mức độ và "tiếp tục" thành hàng nút bấm (trước là
+    // <select>), giống màn Nhìn lại cuối tháng của Kế hoạch.
     const md = page.locator('.ht-kh-md').first();
-    check('có ô mức độ cho bài của phần mình', await md.count() === 1);
-    const chu = await md.locator('option').allInnerTexts();
-    check('ô mức độ đọc chữ quy ước kèm tên', chu.includes('M · Vượt trội') && chu.includes('N · Chưa quan sát thấy'), chu);
-    await md.selectOption('vuot-troi');
-    await page.locator('.ht-kh-tt').first().selectOption('on-tap');
+    check('có hàng chọn mức độ cho bài của phần mình', await md.count() === 1);
+    const chu = (await md.locator('.ht-kh-nut').allInnerTexts()).map(x => x.trim());
+    check('nút mức độ đọc chữ quy ước kèm tên', chu.includes('M · Vượt trội') && chu.includes('N · Chưa quan sát thấy'), chu);
+    await md.locator('.ht-kh-nut[data-gt="vuot-troi"]').click();
+    await page.locator('.ht-kh-tt').first().locator('.ht-kh-nut[data-gt="on-tap"]').click();
     await page.locator('[data-ht-kh-luu="chu-nhiem"]').click();
     await page.waitForTimeout(1500);
     const sau = ((await req('GET', `/api/kehoachbe?classId=c1&thang=${THANG}`, { cookie: GV })).data.danhSach || [])
