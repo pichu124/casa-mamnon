@@ -940,9 +940,12 @@ App.views.kehoachbe = {
         classId: this._classId, thang: this._thang, chuongTrinh: this._ct,
         ...(this._be ? { studentId: this._be } : {}),
       });
+      // Bé nhà trẻ còn phần Cambridge nháp cũ: không gửi, kể tên (03/12).
+      const khongHoc = (r.boQuaKhongHoc || []).length
+        ? `không gửi phần của ${r.boQuaKhongHoc.join(', ')} vì nhóm nhà trẻ không học phần này` : '';
       UI.toast(r.daGui
-        ? `Đã gửi ${r.daGui} kế hoạch cho quản lý${r.trong ? `, bỏ qua ${r.trong} bé chưa có mục nào` : ''}`
-        : 'Chưa có kế hoạch nào để gửi', r.daGui ? 'success' : 'error');
+        ? `Đã gửi ${r.daGui} kế hoạch cho quản lý${r.trong ? `, bỏ qua ${r.trong} bé chưa có mục nào` : ''}${khongHoc ? `, ${khongHoc}` : ''}`
+        : (khongHoc ? `Chưa gửi gì — ${khongHoc}` : 'Chưa có kế hoạch nào để gửi'), r.daGui ? 'success' : 'error');
       App.route();
     } catch (err) { UI.toast(err.message, 'error'); }
   },

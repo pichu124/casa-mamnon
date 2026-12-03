@@ -15,12 +15,16 @@
 //   [C] CSDL đang chạy theo bố cục cũ: đợt chuyển Ngôn ngữ chạy đúng một lần,
 //       bài cũ được ẩn chứ không xoá, kế hoạch cũ vẫn trỏ đúng bài.
 //   [D] Nạp danh sách bài từ Excel: xem trước, lưu, trùng, lỗi, ẩn cũ, phân quyền.
+//   [D2] (review Đ273) Ô lứa "3-4" Excel tự đổi thành NGÀY (ô số sê-ri) vẫn
+//        đọc đúng lứa; "ẩn bài cũ" chỉ ẩn bài có lứa giao với lứa của tệp.
+//   [B2] (review Đ273) Gửi duyệt bỏ qua phần Cambridge nháp của bé nhà trẻ.
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
   batPhanHe, HOM_NAY, GOC,
 } from './_chung.mjs';
 import Database from 'better-sqlite3';
 import path from 'path';
+import zlib from 'zlib';
 import { createRequire } from 'module';
 
 const xlsx = createRequire(import.meta.url)(path.join(GOC, 'lib', 'xlsx.js'));
@@ -44,6 +48,47 @@ async function vaoQuanTri(req, login, u, m) {
 const tepExcel = (hang, ten = 'Bài học') => `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${
   xlsx.ghi([{ ten, dongTieuDe: true, hang }]).toString('base64')}`;
 const COT = ['Lĩnh vực', 'Môn / lĩnh vực con', 'Lứa tuổi', 'Tên bài', 'Mô tả / mục tiêu'];
+
+// Tệp .xlsx có Ô SỐ THẬT (`<v>` không kiểu) — đúng thứ Excel / Google Sheets
+// lưu khi văn phòng gõ "3-4" vào ô General: nó thành ngày, ô giữ số sê-ri.
+// `xlsx.ghi` chỉ ghi ô chữ nên dựng tay: zip không nén (cách 0).
+function zipTho(tep) {
+  const dau = []; const muc = []; let viTri = 0;
+  for (const [ten, noiDung] of tep) {
+    const tenB = Buffer.from(ten); const b = Buffer.from(noiDung); const crc = zlib.crc32(b) >>> 0;
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc, 14);
+    h.writeUInt32LE(b.length, 18); h.writeUInt32LE(b.length, 22); h.writeUInt16LE(tenB.length, 26);
+    dau.push(h, tenB, b);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6);
+    c.writeUInt32LE(crc, 16); c.writeUInt32LE(b.length, 20); c.writeUInt32LE(b.length, 24); c.writeUInt16LE(tenB.length, 28);
+    c.writeUInt32LE(viTri, 42);
+    muc.push(c, tenB);
+    viTri += 30 + tenB.length + b.length;
+  }
+  const cd = Buffer.concat(muc);
+  const e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(tep.length, 8); e.writeUInt16LE(tep.length, 10);
+  e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(viTri, 16);
+  return Buffer.concat([...dau, cd, e]);
+}
+// Hàng: mảng ô; ô là số → ghi ô số, còn lại ô chữ.
+function tepExcelCoSo(hang) {
+  const cot = 'ABCDE';
+  const o = (r, c, v) => (typeof v === 'number'
+    ? `<c r="${cot[c]}${r}"><v>${v}</v></c>`
+    : (v ? `<c r="${cot[c]}${r}" t="inlineStr"><is><t>${v}</t></is></c>` : ''));
+  const sheet = '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+    + hang.map((h, i) => `<row r="${i + 1}">${h.map((v, c) => o(i + 1, c, v)).join('')}</row>`).join('')
+    + '</sheetData></worksheet>';
+  const buf = zipTho([
+    ['[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'],
+    ['xl/workbook.xml', '<?xml version="1.0"?><workbook xmlns:r="r"><sheets><sheet name="Bài học" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0"?><Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'],
+    ['xl/worksheets/sheet1.xml', sheet],
+  ]);
+  return `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${buf.toString('base64')}`;
+}
+// Số sê-ri ngày của Excel cho ngày `ngay` tháng `thang` năm 2026.
+const soNgay = (thang, ngay) => (Date.UTC(2026, thang - 1, ngay) - Date.UTC(1899, 11, 30)) / 86400000;
 
 // ===========================================================================
 // [A] [B] [D] CSDL MỚI
@@ -140,6 +185,21 @@ const COT = ['Lĩnh vực', 'Môn / lĩnh vực con', 'Lứa tuổi', 'Tên bài
     const sau = be(await nhom('c4'), 's10').ke?.baiHoc || [];
     check('sau hai lần bị chặn: bản của bé vẫn đúng một bài Colours (ôn tập)',
       sau.length === 1 && sau[0].baiHocId === colours.id && sau[0].nhan === 'on-tap', sau);
+
+    console.log('\n[B2] Gửi duyệt bỏ qua phần Cambridge nháp của bé nhà trẻ');
+    const tenS10 = be(await nhom('c4'), 's10').hoTen;
+    const ttCam = async () => be(await nhom('c4'), 's10').ke?.chuongTrinh?.['nuoc-ngoai']?.trangThai;
+    const guiMot = await req('POST', '/api/kehoachbe/gui-duyet', { cookie: QL, body: { classId: 'c4', thang: THANG, chuongTrinh: 'nuoc-ngoai', studentId: 's10' } });
+    check('gửi duyệt riêng bé nhà trẻ phần Cambridge: không gửi, kể tên bé bị bỏ qua',
+      guiMot.status === 200 && guiMot.data.daGui === 0 && (guiMot.data.boQuaKhongHoc || []).includes(tenS10), guiMot.data);
+    check('phần Cambridge của bé vẫn là nháp', (await ttCam()) === 'nhap', await ttCam());
+    const guiNhom = await req('POST', '/api/kehoachbe/gui-duyet', { cookie: QL, body: { classId: 'c4', thang: THANG, chuongTrinh: 'nuoc-ngoai' } });
+    check('"Gửi quản lý duyệt cả nhóm" tab Cambridge: bé nhà trẻ bị bỏ qua, kể tên',
+      guiNhom.status === 200 && guiNhom.data.daGui === 0 && (guiNhom.data.boQuaKhongHoc || []).includes(tenS10), guiNhom.data);
+    const guiCu = await req('POST', '/api/kehoachbe/gui-duyet', { cookie: QL, body: { classId: 'c4', thang: THANG, studentId: 's10' } });
+    check('app đời cũ (gửi cả bản) cũng không gửi phần Cambridge của bé nhà trẻ', guiCu.status === 200 && (await ttCam()) === 'nhap', guiCu.data);
+    check('dữ liệu nháp giữ nguyên: vẫn bài Colours',
+      (be(await nhom('c4'), 's10').ke?.baiHoc || []).some(b => b.baiHocId === colours.id));
 
     console.log('\n[A2] Lập, đặt cả nhóm, chép tháng trước cho nhóm nhà trẻ');
     const nn = await req('PUT', '/api/kehoachbe', { cookie: GV4, body: { classId: 'c4', thang: THANG, chuongTrinh: 'chu-nhiem',
@@ -254,6 +314,36 @@ const COT = ['Lĩnh vực', 'Môn / lĩnh vực con', 'Lứa tuổi', 'Tên bài
     check('quá 500 bài một lần → 400', nhieu.status === 400 && /500/.test(nhieu.data.error), nhieu.data);
     const khongCot = await nap(QL, { tep: tepExcel([['A', 'B'], ['x', 'y']]) });
     check('tệp không có cột Tên bài → 400 bảo tải tệp mẫu', khongCot.status === 400 && /tệp mẫu/.test(khongCot.data.error), khongCot.data);
+
+    console.log('\n[D2] Ô lứa thành ngày (ô số) vẫn đọc đúng; ẩn bài cũ theo lứa');
+    const xemSo = await nap(QL, { tep: tepExcelCoSo([COT,
+      ['Cambridge', 'Maths', soNgay(3, 4), 'Đếm hạt Đ273 a', ''],   // "3-4" kiểu Mỹ → 4 tháng 3
+      ['Cambridge', 'Maths', soNgay(4, 3), 'Đếm hạt Đ273 b', ''],   // "3-4" kiểu Việt → 3 tháng 4
+      ['Cambridge', 'Maths', soNgay(5, 4), 'Đếm hạt Đ273 c', ''],   // "4-5" kiểu Việt → 4 tháng 5
+      ['Cambridge', 'Maths', soNgay(5, 6), 'Đếm hạt Đ273 d', ''],   // "5-6" kiểu Mỹ → 6 tháng 5
+      ['Toán', '', soNgay(7, 8), 'Sai ngày Đ273', ''],
+    ]) });
+    const luaCua = (ten) => ((xemSo.data?.dong || []).find(d => d.ten === ten) || {}).lua?.join(',');
+    check('ô lứa là số sê-ri ngày: đọc ra đúng lứa 3–4 / 3–4 / 4–5 / 5–6',
+      xemSo.status === 200 && luaCua('Đếm hạt Đ273 a') === '3-4' && luaCua('Đếm hạt Đ273 b') === '3-4'
+        && luaCua('Đếm hạt Đ273 c') === '4-5' && luaCua('Đếm hạt Đ273 d') === '5-6', xemSo.data);
+    const loiSo = (xemSo.data?.canhBao || []).filter(c => c.chan);
+    check('ô số không ra lứa nào: chặn đúng hàng 6, nói Excel đổi thành ngày, không lộ số sê-ri',
+      loiSo.length === 1 && loiSo[0].hang === 6 && /ngày/.test(loiSo[0].loi) && !/\d{5}/.test(loiSo[0].loi), loiSo);
+
+    const themLua = await nap(QL, { tep: tepExcel([COT,
+      ['Cambridge', 'Maths', '3–4', 'Maths ba bốn Đ273', ''],
+      ['Cambridge', 'Maths', '4–5', 'Maths bốn năm Đ273', ''],
+    ]), luu: true });
+    check('đối chứng — thêm hai bài Maths lứa 3–4 và 4–5', themLua.status === 200 && themLua.data.soThem === 2, themLua.data);
+    const xemAn = await nap(QL, { tep: tepExcel([COT, ['Cambridge', 'Maths', '4–5', 'Maths mới Đ273', '']]) });
+    const seAn2 = (xemAn.data?.seAn || []).map(b => b.ten);
+    check('nạp Maths 4–5: sẽ ẩn bài Maths 4–5 và bài không gắn lứa (mẫu giáo), KHÔNG ẩn bài chỉ 3–4',
+      seAn2.includes('Maths bốn năm Đ273') && seAn2.includes('Shapes') && !seAn2.includes('Maths ba bốn Đ273'), seAn2);
+    const xemNt = await nap(QL, { tep: tepExcel([COT, ['Ngôn ngữ', 'Tiếng Việt', '4–5', 'Kể chuyện Đ273', '']]) });
+    const seAn3 = (xemNt.data?.seAn || []).map(b => b.ten);
+    check('nạp Tiếng Việt cho mẫu giáo: KHÔNG ẩn bài nhà trẻ, vẫn ẩn bài mẫu giáo của môn đó',
+      !seAn3.includes('Gọi tên đồ vật thật') && seAn3.includes('Chữ nhám'), seAn3);
   } finally {
     sv.dung();
     donThuMucTam(DIR);
@@ -291,6 +381,10 @@ const COT = ['Lĩnh vực', 'Môn / lĩnh vực con', 'Lứa tuổi', 'Tên bài
     ins.run('khbh_o3', 'tieng-viet', 'Chữ nhám', '', 0, luc);
     ins.run('khbh_o4', 'the-chat', 'Xé giấy', '', 0, luc); con.run('khbh_o4', 'van-dong-tinh', luc);
     ins.run('khbh_o5', 'cambridge', 'Colours', '', 2, luc); con.run('khbh_o5', 'cam-giao-tiep', luc);
+    // Văn phòng tự gắn lứa mẫu giáo cho một bài mục 'tieng-anh': không phải
+    // bài nhà trẻ, đợt chuyển để nguyên ở Cambridge (review Đ273).
+    ins.run('khbh_o6', 'cambridge', 'Phonics mẫu giáo', '', 3, luc); con.run('khbh_o6', 'tieng-anh', luc);
+    c.prepare("INSERT INTO kehoachbe_baihoc_lua (baiHocId, lua) VALUES ('khbh_o6', '4-5')").run();
     c.prepare("INSERT INTO kehoachbe_dot_nap (dot, luc) VALUES ('bai-nha-tre', ?)").run(luc);
     c.prepare(`INSERT INTO kehoachbe_ke (id, studentId, classId, thang, trangThai, coLap, yKienDuyet)
                VALUES ('kb_o1', 's10', 'c4', ?, 'da-duyet', 't4', '')`).run(THANG);
@@ -313,7 +407,9 @@ const COT = ['Lĩnh vực', 'Môn / lĩnh vực con', 'Lứa tuổi', 'Tên bài
     check('bài cũ được ẨN, vẫn ở góc Cambridge, không xoá',
       id('khbh_o1').active === false && id('khbh_o1').gocLinhVuc === 'cambridge' && id('khbh_o2').active === false, [id('khbh_o1'), id('khbh_o2')]);
     check('dòng mục con cũ "tieng-anh" vẫn nằm trong bảng',
-      dem("SELECT COUNT(*) AS n FROM kehoachbe_baihoc_con WHERE linhVucCon = 'tieng-anh'") === 2);
+      dem("SELECT COUNT(*) AS n FROM kehoachbe_baihoc_con WHERE linhVucCon = 'tieng-anh'") === 3);
+    check('bài "tieng-anh" văn phòng gắn lứa mẫu giáo: giữ ở Cambridge, vẫn đang dùng, không có bản ở Ngôn ngữ',
+      id('khbh_o6').active === true && id('khbh_o6').gocLinhVuc === 'cambridge' && !moi.some(b => b.ten === 'Phonics mẫu giáo'), id('khbh_o6'));
     check('bài Tiếng Việt chưa xếp mục → Ngôn ngữ › Tiếng Việt', id('khbh_o3').linhVucCon === 'ngon-ngu-viet', id('khbh_o3'));
     check('Thể chất: màn thôi đọc mục con, bảng vẫn giữ "van-dong-tinh"',
       id('khbh_o4').linhVucCon === '' && dem("SELECT COUNT(*) AS n FROM kehoachbe_baihoc_con WHERE baiHocId = 'khbh_o4' AND linhVucCon = 'van-dong-tinh'") === 1);

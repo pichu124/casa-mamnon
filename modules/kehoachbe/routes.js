@@ -276,8 +276,9 @@ const BAI_NHA_TRE = [
 // ĐỢT CHUYỂN NGÔN NGỮ (chủ dự án 03/12) — nạp đúng MỘT lần, dấu ở
 // `kehoachbe_dot_nap`:
 //   1. Bài góc Ngôn ngữ chưa xếp mục → mục "Tiếng Việt" (chỉ THÊM dòng mục con).
-//   2. Mỗi bài đang dùng ở mục cũ 'tieng-anh' (Cambridge của nhà trẻ) → một bài
-//      MỚI cùng tên, mô tả, lứa ở Ngôn ngữ › Tiếng Anh; bài cũ được ẨN.
+//   2. Mỗi bài NHÀ TRẺ đang dùng ở mục cũ 'tieng-anh' (lứa 0–3 hoặc chưa gắn
+//      lứa) → một bài MỚI cùng tên, mô tả, lứa ở Ngôn ngữ › Tiếng Anh; bài cũ
+//      được ẨN. Bài văn phòng đã gắn lứa mẫu giáo thì để nguyên ở Cambridge.
 // Vì sao tạo bài mới thay vì đổi góc của bài cũ: kế hoạch đã lưu trỏ vào mã
 // bài, và góc của bài quyết định nó thuộc PHẦN chương trình nào (trạng thái
 // duyệt, ai được nhìn lại). Đổi góc là bài đã duyệt ở phần Cambridge nhảy sang
@@ -432,6 +433,10 @@ function napNgonNgu(db, luc) {
     `SELECT b.* FROM kehoachbe_baihoc b JOIN kehoachbe_baihoc_con c ON c.baiHocId = b.id
       WHERE c.linhVucCon = 'tieng-anh' AND b.active = 1 ORDER BY b.thuTu, b.rowid`);
   for (const b of cu) {
+    // Chỉ bài NHÀ TRẺ của mục cũ (lứa 0–3, hoặc chưa gắn lứa — mục 'tieng-anh'
+    // mặc định là nhà trẻ). Bài văn phòng tự gắn lứa mẫu giáo giữ ở Cambridge.
+    const lua = db.all('kehoachbe_baihoc_lua', 'SELECT lua FROM kehoachbe_baihoc_lua WHERE baiHocId = ?', [b.id]).map(r => r.lua);
+    if (lua.length && !lua.includes('0-3')) continue;
     const daCo = db.first('kehoachbe_baihoc',
       `SELECT b.id FROM kehoachbe_baihoc b JOIN kehoachbe_baihoc_con c ON c.baiHocId = b.id
         WHERE b.gocLinhVuc = 'tieng-viet' AND c.linhVucCon = 'ngon-ngu-anh' AND b.ten = ? AND b.active = 1`, [b.ten]);
@@ -440,7 +445,6 @@ function napNgonNgu(db, luc) {
       const thuTu = db.count("SELECT COALESCE(MAX(thuTu) + 1, 0) AS n FROM kehoachbe_baihoc WHERE gocLinhVuc = 'tieng-viet'");
       db.insert('kehoachbe_baihoc', { id, gocLinhVuc: 'tieng-viet', ten: b.ten, moTa: b.moTa || '', thuTu, active: 1, nguoiTao: null, taoLuc: luc });
       db.run("INSERT INTO kehoachbe_baihoc_con (baiHocId, linhVucCon, capNhatLuc) VALUES (?, 'ngon-ngu-anh', ?)", [id, luc]);
-      const lua = db.all('kehoachbe_baihoc_lua', 'SELECT lua FROM kehoachbe_baihoc_lua WHERE baiHocId = ?', [b.id]).map(r => r.lua);
       for (const l of (lua.length ? lua : ['0-3'])) db.run('INSERT INTO kehoachbe_baihoc_lua (baiHocId, lua) VALUES (?, ?)', [id, l]);
     }
     db.run('UPDATE kehoachbe_baihoc SET active = 0 WHERE id = ?', [b.id]);
@@ -1383,6 +1387,18 @@ module.exports = (app, { db, modules }) => {
     return k && MA_LUA_KHO.includes(`${k[1]}-${k[2]}`) ? [`${k[1]}-${k[2]}`] : null;
   }
 
+  // Ô LỨA THÀNH NGÀY (review Đ273): văn phòng gõ "3-4" vào ô kiểu General,
+  // Excel / Google Sheets đổi thành ngày (4/3 hay 3/4 tuỳ máy) và tệp lưu số
+  // sê-ri ngày. Cặp {ngày, tháng}, không kể thứ tự, là {3,4} / {4,5} / {5,6}
+  // thì ra đúng lứa đó; cặp khác → null.
+  function luaTuSoNgay(so) {
+    const ngay = xlsx.ngayTuSoExcel(so);
+    if (!ngay) return null;
+    const t = Number(ngay.slice(5, 7)); const d = Number(ngay.slice(8, 10));
+    const ma = `${Math.min(t, d)}-${Math.max(t, d)}`;
+    return Math.abs(t - d) === 1 && LUA_MAU_GIAO.includes(ma) ? [ma] : null;
+  }
+
   // Đọc tệp → { dong, canhBao } hoặc { loi }. KHÔNG ghi gì.
   // `canhBao[].chan`: hàng phải sửa trước khi lưu; còn lại là lời nhắc.
   function docTepBai(buf) {
@@ -1440,7 +1456,18 @@ module.exports = (app, { db, modules }) => {
       }
       const lua = [];
       let luaLoi = '';
-      for (const p of o(h, 'lua').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean)) {
+      const oLua = cot.lua === undefined ? '' : h[cot.lua];
+      if (typeof oLua === 'number') {
+        const l = luaTuSoNgay(oLua);
+        if (!l) {
+          chan(Number.isInteger(oLua) && oLua < 100
+            ? `lứa tuổi "${oLua}" app chưa hiểu — ghi Nhà trẻ, 3–4, 4–5 hoặc 5–6.`
+            : 'ô Lứa tuổi đã bị Excel đổi thành ngày tháng — gõ lại dạng "4–5 tuổi" (có chữ "tuổi"), hoặc đặt ô là kiểu Văn bản (Text) rồi gõ 4-5.');
+          continue;
+        }
+        lua.push(...l);
+      }
+      for (const p of (typeof oLua === 'number' ? '' : o(h, 'lua')).split(/[,;\n]+/).map(x => x.trim()).filter(Boolean)) {
         const l = luaTheoChu(p);
         if (!l) { luaLoi = p; break; }
         for (const x of l) if (!lua.includes(x)) lua.push(x);
@@ -1464,14 +1491,27 @@ module.exports = (app, { db, modules }) => {
 
   // Đối chiếu với kho đang dùng: hàng nào thêm, hàng nào đã có; bài nào sẽ ẩn
   // nếu chọn "ẩn bài cũ". Mục con đã bỏ coi như chưa xếp mục (cùng luật kho).
+  //
+  // "Ẩn bài cũ" chỉ đụng bài cùng (lĩnh vực, môn) VÀ có lứa giao với lứa tệp
+  // nạp cho môn đó (review Đ273): nạp Maths 4–5 không ẩn bài 3–4, tệp cho mẫu
+  // giáo không ẩn bài nhà trẻ. Lứa của bài / hàng không gắn lứa theo
+  // `luaApDung` — đúng lứa màn lập kế hoạch đang dùng.
   function doiChieuKho(dong) {
     const kho = danhMucBai();
     const khoaCua = b => `${b.gocLinhVuc}|${b.linhVucCon}|${boDau(b.ten)}`;
     const daCo = new Set(kho.map(khoaCua));
     for (const d of dong) d.viec = daCo.has(d.khoa) ? 'trung' : 'them';
-    const mon = new Set(dong.map(d => `${d.gocLinhVuc}|${d.linhVucCon}`));
+    const luaMon = new Map();
+    for (const d of dong) {
+      const k = `${d.gocLinhVuc}|${d.linhVucCon}`;
+      if (!luaMon.has(k)) luaMon.set(k, new Set());
+      for (const l of luaApDung(d.lua, d.linhVucCon)) luaMon.get(k).add(l);
+    }
     const giu = new Set(dong.map(d => d.khoa));
-    return kho.filter(b => mon.has(`${b.gocLinhVuc}|${b.linhVucCon}`) && !giu.has(khoaCua(b)))
+    return kho.filter((b) => {
+      const l = luaMon.get(`${b.gocLinhVuc}|${b.linhVucCon}`);
+      return l && b.luaApDung.some(x => l.has(x)) && !giu.has(khoaCua(b));
+    })
       .map(b => ({ id: b.id, ten: b.ten, tenGoc: tenGocCua(b.gocLinhVuc), tenCon: b.linhVucCon ? tenConCua(b.linhVucCon) : '' }));
   }
 
@@ -1486,7 +1526,8 @@ module.exports = (app, { db, modules }) => {
       ['1. Mỗi hàng ở trang "Bài học" là một bài. Hàng trống thì app bỏ qua.'],
       ['2. Cột "Lĩnh vực" ghi đúng một trong các lĩnh vực dưới đây; cột "Môn / lĩnh vực con" ghi môn của lĩnh vực đó (nếu có):'],
       ...mon,
-      ['3. Cột "Lứa tuổi": Nhà trẻ, 3–4, 4–5 hoặc 5–6; nhiều lứa thì cách nhau dấu phẩy (ví dụ: 4–5, 5–6). Để trống = dùng cho mẫu giáo 3–6 tuổi.'],
+      ['3. Cột "Lứa tuổi": Nhà trẻ, 3–4 tuổi, 4–5 tuổi hoặc 5–6 tuổi; nhiều lứa thì cách nhau dấu phẩy (ví dụ: 4–5, 5–6). Để trống = dùng cho mẫu giáo 3–6 tuổi.'],
+      ['   Nên gõ kèm chữ "tuổi" (4–5 tuổi): gõ trơn 4-5 thì Excel / Google Sheets hay tự đổi thành ngày tháng. App vẫn cố đọc lại ô đã bị đổi, nhưng ô nào không đọc được sẽ báo để sửa.'],
       [`4. "Tên bài" bắt buộc, tối đa ${TOI_DA_TEN_BAI} ký tự. "Mô tả / mục tiêu" không bắt buộc, tối đa ${TOI_DA_MO_TA} ký tự.`],
       ['5. Bài cùng lĩnh vực, cùng môn, cùng tên với một bài đang có trong kho thì app GIỮ bài đang có, không thêm lần nữa.'],
       ['6. Muốn thay hẳn danh sách của một môn: khi nạp, tích "Ẩn các bài cũ của những môn có trong tệp". Bài cũ được ẩn (không xoá) — kế hoạch đã lập vẫn hiện đúng tên bài.'],
@@ -2012,6 +2053,11 @@ module.exports = (app, { db, modules }) => {
     const luc = new Date().toISOString();
     let daGui = 0;
     let trong = 0;
+    // Bé không học phần đó tháng này (nhà trẻ với Cambridge, 03/12): phần nháp
+    // cũ chỉ để đọc — không gửi, kể tên. Dữ liệu giữ nguyên; phần đã chờ duyệt
+    // / đã duyệt từ trước không đụng.
+    const boQuaKhongHoc = [];
+    const khaiGui = luaNhom.khaiCua(db, classId);
     db.tx(() => {
       for (const be of beCuaNhom(classId)) {
         if (chiBe && be.id !== chiBe) continue;
@@ -2019,7 +2065,10 @@ module.exports = (app, { db, modules }) => {
           'SELECT * FROM kehoachbe_ke WHERE studentId = ? AND thang = ?', [be.id, thang]);
         if (!k) continue;
         const tt = trangThaiCt(k);
-        const guiDuoc = dsCt.filter(c => tt[c].trangThai === 'nhap' || tt[c].trangThai === 'tra-lai');
+        const choGui = dsCt.filter(c => tt[c].trangThai === 'nhap' || tt[c].trangThai === 'tra-lai');
+        const ctBe = ctCuaLua(luaKhoCuaBe(be.dob, thang, khaiGui));
+        const guiDuoc = choGui.filter(c => ctBe.includes(c));
+        if (choGui.some(c => !ctBe.includes(c) && tt[c].coNoiDung)) boQuaKhongHoc.push(be.name);
         if (!guiDuoc.length) continue;
         // Phần rỗng thì không gửi — quản lý mở ra thấy trang trắng.
         const coNoiDung = guiDuoc.filter(c => tt[c].coNoiDung);
@@ -2056,7 +2105,7 @@ module.exports = (app, { db, modules }) => {
         tru: req.user.id,
       });
     }
-    res.json({ ok: true, daGui, trong });
+    res.json({ ok: true, daGui, trong, boQuaKhongHoc });
   });
 
   app.post('/api/kehoachbe/rut-lai', requireRole('teacher', 'admin'), (req, res) => {
