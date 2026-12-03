@@ -31,7 +31,8 @@ const NGAY = HOM_NAY();
 const THANG = NGAY.slice(0, 7);
 
 // Màu thật của ba biến CSS (giao diện sáng): --success, --warning, --danger.
-const VIEN = { trong: 'rgb(16, 185, 129)', duoi: 'rgb(245, 158, 11)', tren: 'rgb(239, 68, 68)' };
+// Đ274 (chủ dự án duyệt 03/12): tông theo bộ nhận diện Casa, vẫn xanh / cam / đỏ.
+const VIEN = { trong: 'rgb(46, 107, 63)', duoi: 'rgb(180, 83, 9)', tren: 'rgb(184, 40, 42)' };
 
 const browser = await chromium.launch({ executablePath: CHROMIUM });
 const loiJs = [];

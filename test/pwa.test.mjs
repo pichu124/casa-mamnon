@@ -33,7 +33,8 @@ console.log('\n[1] Manifest & icon');
   check('có name + short_name', !!m.name && !!m.short_name);
   check('display standalone', m.display === 'standalone');
   check('start_url + scope', m.start_url === '/' && m.scope === '/');
-  check('theme_color khớp thiết kế mới', m.theme_color === '#4f46e5', m.theme_color);
+  // Đ274: navy của bộ nhận diện Casa thay tím #4f46e5 (chủ dự án duyệt 03/12).
+  check('theme_color khớp thiết kế mới', m.theme_color === '#23265a', m.theme_color);
   const png192 = m.icons.find(i => i.sizes === '192x192' && i.type === 'image/png');
   const png512 = m.icons.find(i => i.sizes === '512x512' && i.type === 'image/png');
   const maskable = m.icons.filter(i => i.purpose === 'maskable');

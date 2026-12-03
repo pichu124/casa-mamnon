@@ -57,6 +57,14 @@ const SHELL_ASSETS = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
+  '/thuong-hieu/logo-logomark.svg',
+  '/thuong-hieu/logo-logomark-2.svg',
+  '/fonts/barlow-latin-400-normal.woff2',
+  '/fonts/barlow-latin-600-normal.woff2',
+  '/fonts/barlow-latin-700-normal.woff2',
+  '/fonts/barlow-vietnamese-400-normal.woff2',
+  '/fonts/barlow-vietnamese-600-normal.woff2',
+  '/fonts/barlow-vietnamese-700-normal.woff2',
 ];
 
 self.addEventListener('install', (event) => {
