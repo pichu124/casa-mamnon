@@ -14,6 +14,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Kiểm thử thay trường 26/11 (Đ261a–g): sửa gì, còn mở gì** → khung “Đ261” ngay dưới đây, dòng Đ261 cuối nhật ký commit; việc chủ dự án làm trên VPS → `docs/DUA-VAO-DUNG.md`
 - **Phản hồi trường 01/12 (Đ264a–e): quyết định chủ dự án, sửa gì, còn mở gì** → khung “Đ264” ngay dưới đây, dòng Đ264 cuối nhật ký commit
 - **Phản hồi trường 03/12 (Đ272–Đ274): thực đơn đúng mẫu, Kế hoạch của bé theo lứa, giao diện theo website** → khung “Đ272–Đ274” ngay dưới đây
+- **Lộ trình Cambridge theo Block / Tuần (Đ275): nạp 9 tệp, chèn tuần ôn tập / kiểm tra** → khung “Đ275” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -40,6 +41,39 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > `dontra_*` và ảnh trong `uploads/` của máy đã chạy bản cũ không bị đụng tới, vẫn
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
+
+### Đ275 — lộ trình Cambridge theo Block / Tuần trong Kho bài học (03/12/2026)
+
+Trường gửi 9 tệp "Kế hoạch theo tuần" Cambridge (EY1: CLL, Maths, Let's Explore; EY2, EY3: ESL, Maths, Let's
+Explore — mỗi tệp 6 Block × 5 tuần, mỗi tuần vài learning statement kèm mã và loại Focus / Ongoing / Partial). Chủ dự
+án: *"add thẳng lên … bỏ hết cái hiện tại đi"* và *"khi up lên xong thì vẫn cho bổ sung thêm được … phải chèn thêm các
+tuần ôn tập lại và kiểm tra"*. **Quyết định 03/12:** trần Cambridge 120 mục / bé / tháng (phần khác giữ 40); nhãn
+"Trọng tâm (Focus) / Xuyên suốt (Ongoing) / Một phần (Partial)"; mã (1CLc.01…) chỉ cô thấy, gia đình và báo cáo chỉ
+thấy câu tiếng Anh. ESL của EY2/EY3 xếp vào môn Communication and Language (tự quyết, ghi để chủ dự án biết).
+
+- Mỗi learning statement là một bài thường của kho (góc cambridge, đúng một lứa: EY1 = 3–4, EY2 = 4–5, EY3 = 5–6) nên
+  kế hoạch tháng, duyệt, nhìn lại, báo cáo, tắt môn theo cơ sở, luật nhà trẻ không Cambridge chạy nguyên. Ba bảng mới
+  (CREATE IF NOT EXISTS): `kehoachbe_lotrinh_tuan`, `kehoachbe_lotrinh_muctieu`, `kehoachbe_lotrinh_tuan_muc`.
+- **Nạp** (`POST /api/kehoachbe/lo-trinh/nap-excel`, nút "📤 Nạp lộ trình Cambridge"): nhiều tệp một lượt, xem trước
+  từng tệp + dòng tổng, lưu cả lô trong một giao dịch (một tệp lỗi → không lưu gì). Lứa đọc từ "EARLY YEARS n" và đối
+  chiếu tên tệp. Nạp lại không nhân đôi, tuần ẩn / mục đã bỏ không sống lại. Bài Cambridge cũ **ẩn** (không xoá) đúng
+  một lần (`kehoachbe_dot_nap` 'cam-lo-trinh-an-cu'); kế hoạch cũ vẫn hiện đúng tên. Dữ liệu Cambridge **không** nằm
+  trong kho mã (chữ có bản quyền) — trên máy thử bấm nút nạp 9 tệp một lần.
+- **Bổ sung sau khi nạp** (chỉ quản trị): chèn tuần trước / sau bất kỳ tuần nào (gợi ý "Ôn tập", "Kiểm tra"), đổi tên,
+  ↑ ↓, ẩn / hiện; thêm mục tiêu có sẵn hoặc gõ mục mới vào tuần, bỏ mục khỏi tuần. Bảy mã nhật ký có nhãn tiếng Việt.
+- **Kế hoạch tháng:** mục Cambridge sắp theo lộ trình; ô "Chọn nhanh cả tuần…" tích "Dạy mới" cho mục chưa tích.
+- Số trên 9 tệp thật: **270 tuần, 587 mục tiêu (58 chưa xếp tuần, đều ở Let's Explore), 1.541 liên kết tuần–mục**.
+- Rà đối kháng: không lỗi chặn; 3 điểm nhỏ (bấm đúp tạo hai tuần, hai tệp chung mã khác môn lưu lặng, ô chọn tuần tràn
+  ở 390px) + 2 điểm từ kiểm chứng app thật (dòng tổng, thông báo chồng) — đã sửa, có bài canh. Bộ đầy đủ từng đỏ ở
+  QUY TẮC 4 vì một dòng chú thích có chữ "điểm số" — đổi chữ, không nới bộ canh.
+- Hướng dẫn thử: thêm 6.28 (222 dòng). Bài mới: ke-hoach-lo-trinh-cambridge (160), ke-hoach-lo-trinh-giao-dien (120).
+
+**Cổng cuối (03/12):** đang chạy — ghi số ngay khi xong.
+
+**Còn mở:** (1) "Chép tháng trước" chép cả bài đã ẩn (luật cũ cho mọi bài ẩn) — có đổi chỉ chép bài đang dùng không;
+(2) "Đặt cả nhóm" không đếm lại trần — một bé có thể vượt 120, lần lưu sau bị chặn tới khi bỏ bớt; (3) chưa có nút sửa
+câu / ẩn một mục tiêu (API có sẵn `PUT /lo-trinh/muc-tieu/:id`); (4) kho phình ~600 dòng — `GET /api/kehoachbe` nặng
+thêm ~250–300 KB, nên lọc bài theo lứa khi trường đông; (5) nhìn lại cuối tháng 60–120 mục mỗi bé là nặng cho cô.
 
 ### Đ272–Đ274 — phản hồi trường 03/12: thực đơn đúng mẫu, Kế hoạch của bé theo lứa, giao diện theo website (03/12/2026)
 
@@ -80,7 +114,7 @@ của bé) và yêu cầu đồng bộ giao diện app với website trường. 
 chốt sai trên máy thử vẫn còn — văn phòng bấm "Lấy lại theo mẫu"; (3) tệp mẫu chưa ép cột Lứa thành chữ (cần đổi
 `xlsx.ghi` dùng chung — chưa làm); (4) CSP còn cho fonts.googleapis.com — siết sau; (5) các ô chọn mức độ khác (Sổ
 quan sát, Báo cáo học tập) có đổi thành nút như Nhìn lại không — chờ chủ dự án; (6) bộ đầy đủ dừng ở bài đỏ đầu
-tiên, che bài sau; (7) chờ trường gửi mục tiêu Cambridge theo lứa để nạp (bỏ hết bài hiện tại).
+tiên, che bài sau; (7) ~~chờ trường gửi mục tiêu Cambridge~~ — xong ở Đ275.
 
 ### Đ268–Đ271 — phản hồi trường 02/12: thực đơn công bố theo lịch, báo cáo học tập, mức đánh giá (02/12/2026)
 
