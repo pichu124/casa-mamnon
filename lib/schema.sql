@@ -753,6 +753,18 @@ CREATE TABLE IF NOT EXISTS menu_theo_mau (
   PRIMARY KEY (campusId, date)
 );
 
+-- Món mẫu DÙNG CHUNG đã chốt cho riêng một cơ sở lúc cơ sở ấy công bố tuần
+-- (Đ272): bộ giải (`lib/thuc-don-mau.js`) đặt nó ngay sau `menu_campus`. Không
+-- chép vào `menus` (khoá bản dùng chung và cơ sở khác khỏi mẫu), không chép vào
+-- `menu_campus` (ngày ấy thành bếp riêng, Nhật ký hiện lại bữa cơ sở đã tắt).
+CREATE TABLE IF NOT EXISTS menu_chot_chung (
+  campusId TEXT NOT NULL,
+  date     TEXT NOT NULL,
+  meals    TEXT NOT NULL,          -- JSON, cùng hình dạng `meals` với `menus`
+  luc      TEXT NOT NULL,
+  PRIMARY KEY (campusId, date)
+);
+
 -- ===== Thời khóa biểu (một dòng mỗi lớp) =====
 CREATE TABLE IF NOT EXISTS timetable (
   classId     TEXT PRIMARY KEY REFERENCES classes(id) ON DELETE CASCADE,

@@ -9,6 +9,8 @@
 //   • Gia đình đang xem thứ Ba, chạm tin điều chỉnh thứ Sáu → mở thực đơn thứ
 //     Sáu (mục 2); dòng "Đã điều chỉnh" chỉ nêu món đổi (mục 3). Tin cũ (liên
 //     kết tuần) vẫn mở được.
+//   • Bản dùng chung chưa công bố mà cơ sở 2 đã công bố đang ăn theo nó: màn
+//     soạn bản dùng chung có ô lý do (máy chủ bắt lý do khi sửa ngày ấy).
 //
 // Máy chủ chạy ĐỒNG HỒ THỬ thứ Tư 09/12/2026 10:00; trình duyệt cùng giờ.
 // Tuần này (07/12) đã công bố (chuyển đổi lúc cập nhật), tuần sau (14/12) chưa.
@@ -47,6 +49,8 @@ const mkVp = taoQuanTri(DIR, 'Văn Phòng Cơ Sở 1', 'td0212g_vp');
 datChucVu(DIR, 'td0212g_vp', 'vanphong-coso');
 khoaVaoCoSo(DIR, 'td0212g_vp', 'cs1');
 daDoiMatKhau(DIR, 'td0212g_vp');
+const mkQt = taoQuanTri(DIR, 'Ban Giám Hiệu', 'td0212g_qt');
+daDoiMatKhau(DIR, 'td0212g_qt');
 const doc = (sql, ...p) => { const c = new Database(CSDL, { readonly: true }); try { return c.prepare(sql).all(...p); } finally { c.close(); } };
 
 const { BASE, dung } = await dungMayChu({ port: Number(process.env.TEST_PORT || 9770), dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
@@ -220,6 +224,23 @@ try {
     check('cô: mở thứ Năm 17/12 (tuần sau), nút "Tuần sau" đang chọn',
       /Thứ Năm, 17\/12/.test(await page.locator('#menu-days .card-title').first().innerText())
       && /Tuần sau/.test(await page.locator('#menu-seg button.active').innerText()), await page.locator('#menu-days').innerText());
+    await ctx.close();
+  }
+
+  // =========================================================================
+  console.log('\n[5] Văn phòng trường 1280px: bản dùng chung chưa công bố, cơ sở 2 đã công bố đang ăn theo nó → có ô lý do');
+  {
+    const qt = (await taoLogin(req)('td0212g_qt', mkQt)).cookie;
+    const dong = await req('PUT', '/api/menu/tuan', { cookie: qt, body: { ngay: [{ date: B, meals: bua5('chung', 0) }] } });
+    const cb = await req('POST', '/api/menu/cong-bo', { cookie: qt, body: { campusId: 'cs2', tuan: B } });
+    check('bối cảnh: bản dùng chung có dòng thứ Hai 14/12, cơ sở 2 công bố tuần ấy', dong.status === 200 && cb.status === 200, [dong.data, cb.data]);
+    const { ctx, page } = await moTrang(1280);
+    await dangNhap(page, 'td0212g_qt', mkQt);
+    await moTuan(page, true);
+    const nhan = await page.locator('label[for="td-ly-do"]').allInnerTexts();
+    check('tuần sau của bản dùng chung: có ô lý do, nói rõ khi nào cần',
+      nhan.length === 1 && /cơ sở đã công bố/.test(nhan[0]), nhan);
+    check('…vẫn còn nút "Lưu" (bản dùng chung chưa công bố)', await page.locator('#td-luu-tuan').count() === 1);
     await ctx.close();
   }
 

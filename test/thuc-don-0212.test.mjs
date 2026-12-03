@@ -12,6 +12,8 @@
 //       (mục 2); lịch sử của văn phòng vẫn đủ cả bữa.
 //   [5] Tệp Excel thực đơn có ô "Bữa sữa chiều" GỘP NGANG qua các cột ngày: mọi
 //       ngày của vùng gộp đều có sữa (mục 1, kịch bản f) — kho mẫu và tuần.
+//   [6] Bản dùng chung chưa công bố mà một cơ sở đã công bố đang ăn theo nó:
+//       GET báo `canLyDo` để màn soạn hiện ô lý do (máy chủ bắt lý do ngày ấy).
 //
 // Đồng hồ thử: thứ Tư 09/12/2026 10:00. Việc hẹn giờ tắt (HEN_GIO_PHUT=0), và
 // đã chuyển đổi công bố từ tuần 30/11 — tuần đang chạy CHƯA công bố cho tới khi
@@ -207,6 +209,15 @@ try {
     const ls = ((await xem('week=0&campusId=cs1')).lichSuDieuChinh || []).find(x => x.date === T5W);
     check('văn phòng: lịch sử điều chỉnh vẫn ghi đủ cả bữa trước → sau',
       ls && ls.tomTat.includes('Bữa trưa: Trưa C T5, Canh rau → Gà kho, Canh rau'), ls);
+
+    // Món ghi trùng hai lần rồi bỏ một lần: là "bỏ", không phải "đổi thứ tự món".
+    const voiSua = (items) => meals.map(b => (b.type === 'milk' ? { ...b, items } : b));
+    const s1 = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: [{ date: T5W, meals: voiSua(['Sữa chua', 'Sữa chua']) }], lyDo: 'Ghi nhầm' } });
+    const s2 = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { campusId: 'cs1', ngay: [{ date: T5W, meals: voiSua(['Sữa chua']) }], lyDo: 'Bỏ dòng trùng' } });
+    check('sửa món trùng hai lượt, có lý do', s1.status === 200 && s2.status === 200, [s1.data, s2.data]);
+    const cacTin = (await tinThucDon(PH)).filter(n => n.title.includes(`thứ Năm ${T5W.slice(8, 10)}/12`)).map(n => n.body);
+    check('tin: ["Sữa chua", "Sữa chua"] → ["Sữa chua"] nói "bỏ Sữa chua"',
+      cacTin.some(b => b.includes('Bữa sữa chiều: bỏ Sữa chua')) && !cacTin.some(b => b.includes('đổi thứ tự món')), cacTin);
   }
 
   // =========================================================================
@@ -233,6 +244,21 @@ try {
     const suaTuan = (xemTuan.data.ngay || []).map(n => ((n.bua.find(b => b.type === 'milk') || {}).items || []).join());
     check('nạp tệp tuần: xem trước năm ngày đều có sữa chiều', xemTuan.status === 200 && suaTuan.length === 5
       && suaTuan.every(x => x === 'Sữa tươi Vinamilk'), [xemTuan.status, suaTuan]);
+  }
+
+  // =========================================================================
+  console.log('\n[6] Bản dùng chung CHƯA công bố mà cơ sở 2 đã công bố đang ăn theo nó: màn soạn biết cần ô lý do');
+  {
+    const T2 = W2;
+    const truoc = await xem(`tuan=${W2}`);
+    check('trước khi cơ sở 2 công bố: tuần 21/12 của bản dùng chung không cần lý do', truoc.canLyDo === false, truoc.canLyDo);
+    const dong = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { ngay: [{ date: T2, meals: bua5('chung riêng', 0) }] } });
+    const cb = await req('POST', '/api/menu/cong-bo', { cookie: QT, body: { campusId: 'cs2', tuan: W2 } });
+    check('bối cảnh: bản dùng chung có dòng thứ Hai 21/12, cơ sở 2 công bố tuần ấy', dong.status === 200 && cb.status === 200, [dong.data, cb.data]);
+    const sau = await xem(`tuan=${W2}`);
+    check('…bản dùng chung (chưa công bố) báo canLyDo — màn soạn hiện ô lý do', sau.canLyDo === true && !sau.congBo.daCongBo, [sau.canLyDo, sau.congBo]);
+    const thieu = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { ngay: [{ date: T2, meals: bua5('chung sửa', 0) }] } });
+    check('…đúng là máy chủ bắt lý do khi sửa ngày ấy', thieu.status === 400 && /lý do/.test(thieu.data.error || ''), thieu.data);
   }
 } finally {
   await sv.dungHan();

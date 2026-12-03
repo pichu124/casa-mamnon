@@ -687,6 +687,7 @@ App.views.menu = {
       this._congBo = data.congBo || null;
       this._lichSu = data.lichSuDieuChinh || [];
       this._khacMau = data.khacMau || {};
+      this._canLyDo = !!data.canLyDo;
       this.veCoSo();
       const ten = document.getElementById('mn-ten-tuan');
       if (ten) ten.textContent = this.tenTuan(data.from);
@@ -777,9 +778,9 @@ App.views.menu = {
       return UI.toast('Thực đơn tuần này đã công bố cho phụ huynh — ghi lý do điều chỉnh ở ô dưới lưới rồi bấm lại nhé', 'error');
     }
     const ngayChu = dates.map(d => this.tieuDeNgay(d)).join(', ');
-    const hoi = daCongBo
-      ? `Lấy lại theo thực đơn mẫu cho ${ngayChu}?\n\nPhụ huynh sẽ nhận tin điều chỉnh kèm lý do.`
-      : `Lấy lại theo thực đơn mẫu cho ${ngayChu}?\n\nMón đang có của ngày ấy được thay bằng món của thực đơn mẫu. Tuần này chưa công bố nên không báo ai.`;
+    let hoi = `Lấy lại theo thực đơn mẫu cho ${ngayChu}?\n\nMón đang có của ngày ấy được thay bằng món của thực đơn mẫu. Tuần này chưa công bố nên không báo ai.`;
+    if (daCongBo) hoi = `Lấy lại theo thực đơn mẫu cho ${ngayChu}?\n\nPhụ huynh sẽ nhận tin điều chỉnh kèm lý do.`;
+    else if (this.coTheCanLyDo()) hoi = `Lấy lại theo thực đơn mẫu cho ${ngayChu}?\n\nNgày nào cơ sở đã công bố đang ăn theo bản này thì phụ huynh cơ sở ấy nhận tin điều chỉnh kèm lý do.`;
     if (!confirm(hoi)) return;
     try {
       const kq = await API.post('/api/menu/lay-lai-mau', {
@@ -802,6 +803,9 @@ App.views.menu = {
 
   tuanDaQua() { return this.congNgay(this._from, 6) < UI.todayStr(); },
   daCongBo() { return !!(this._congBo && this._congBo.daCongBo); },
+  // Sửa tuần này có thể cần lý do: tuần đã công bố, hay (bản dùng chung) một cơ
+  // sở đã công bố đang ăn theo nó — máy chủ bắt lý do cho đúng ngày ấy.
+  coTheCanLyDo() { return this.daCongBo() || !!this._canLyDo; },
 
   dongCongBo() {
     const c = this._congBo;
@@ -853,8 +857,9 @@ App.views.menu = {
       <div class="luoi-tuan dang-soan luoi-5" style="--so-cot:${this._tuan.length}">
         ${this._tuan.map((ng, i) => this.theSoanNgay(ng, i, cheDo)).join('')}
       </div>
-      ${daCongBo ? `<div class="field mt-14" style="margin-bottom:0">
-          <label for="td-ly-do">Lý do điều chỉnh (bắt buộc — gửi kèm cho phụ huynh)</label>
+      ${!mau && this.coTheCanLyDo() ? `<div class="field mt-14" style="margin-bottom:0">
+          <label for="td-ly-do">${daCongBo ? 'Lý do điều chỉnh (bắt buộc — gửi kèm cho phụ huynh)'
+    : 'Lý do điều chỉnh (cần khi sửa ngày cơ sở đã công bố đang ăn theo bản này — gửi kèm cho phụ huynh cơ sở ấy)'}</label>
           <textarea id="td-ly-do" rows="2" maxlength="300" placeholder="VD: Nhà cung cấp hết cá, đổi sang thịt gà"></textarea>
         </div>` : ''}
       ${mau ? '' : '<div id="mn-hen" style="display:none"></div>'}
