@@ -702,7 +702,9 @@ const LOI_THIEU_LY_DO = 'Thực đơn tuần này đã công bố cho phụ huyn
 // Gia đình nào đang xem món ngày `date` của bếp `campusId` ở dạng đã công bố.
 // null = chưa ai (tuần chưa công bố); mảng (có thể rỗng) = tuần đã công bố.
 // Bản dùng chung: nhóm chưa gắn cơ sở (khi bản chung đã công bố) và cơ sở đã
-// công bố mà ngày ấy không có món riêng — sửa bản chung là họ thấy đổi.
+// công bố mà ngày ấy không có món riêng — sửa bản chung là họ thấy đổi. Ngày cơ
+// sở đã chốt món mẫu dùng chung lúc công bố ('chot-chung') thì sửa bản chung
+// không tới cơ sở ấy nữa: không bắt lý do, không báo vì họ.
 // Thứ Bảy, Chủ nhật không phải ngày học bù thì gia đình không thấy ngày ấy:
 // sửa không cần lý do, không báo ai (giữ luật Đ263).
 function giaDinhDangXem(campusId, date) {
@@ -715,7 +717,7 @@ function giaDinhDangXem(campusId, date) {
   for (const c of db.campuses()) {
     if (!mau.daCongBo(c.id, thuHai)) continue;
     const nguon = mau.nguonNgay(c.id, date);
-    if (nguon === 'coso' || nguon === 'mau-coso') continue;
+    if (nguon === 'coso' || nguon === 'mau-coso' || nguon === 'chot-chung') continue;
     co = true;
     nhom.push(...mau.nhomCuaPhamVi(c.id));
   }

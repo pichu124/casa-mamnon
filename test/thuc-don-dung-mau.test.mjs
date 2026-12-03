@@ -300,6 +300,57 @@ try {
     a = chup(dir, '2026-12-03T10:00', 'cs1', T[0], T[4]);
     check('03/12 sau khi bản mới đặt lịch và sửa mẫu: tuần 23/11 vẫn y như đã ăn', J(ky(a)) === J(DUNG), ky(a));
   }
+
+  // =========================================================================
+  console.log('\n[KB9] Cơ sở 1 công bố tuần sau (ăn theo mẫu dùng chung) rồi mẫu dùng chung được sửa');
+  // Món chốt lúc cơ sở 1 công bố là của CƠ SỞ 1: bản dùng chung và cơ sở chưa
+  // công bố vẫn theo mẫu; cơ sở 1 giữ món gia đình đã thấy, kể cả khi bản dùng
+  // chung công bố sau với món mới.
+  {
+    const dir = kichBan('kb9');
+    const id = buoc(dir, GIO.T2s, `
+      const m = mau.themMau('', { ngay: A.v1 }).mau;
+      mau.themLich('', { tuNgay: A.W, denNgay: '2027-01-29', thuTu: [m.id] });
+      mau.congBoTuan('cs1', A.W1, { cach: 'ngay' });
+      return m.id;`, { v1: ngayMau('v1', KHONG_SUA), W, W1 });
+    const cs1Truoc = chup(dir, GIO.T2s, 'cs1');
+    buoc(dir, GIO.T3, 'mau.suaMau(A.id, { ngay: A.v });', { id, v: ngayMau('v2') });
+    const chung = chup(dir, GIO.T3, '');
+    console.log(`    (tuần sau: bản dùng chung có sữa chiều ${demSua(chung, W1)}/5 ngày)`);
+    canh('thứ Ba, bản dùng chung (chưa công bố tuần sau) theo mẫu vừa sửa', chung);
+    const cs2 = chup(dir, GIO.T3, 'cs2');
+    console.log(`    (tuần sau: cơ sở 2 có sữa chiều ${demSua(cs2, W1)}/5 ngày)`);
+    canh('thứ Ba, cơ sở 2 (ăn theo bản dùng chung, chưa công bố) theo mẫu vừa sửa', cs2);
+    const cs1 = chup(dir, GIO.T3, 'cs1');
+    const giuCs1 = (a) => [0, 1, 2, 3, 4].every(i => J(a.ngay[congNgay(W1, i)]) === J(cs1Truoc.ngay[congNgay(W1, i)]));
+    check('thứ Ba, cơ sở 1: tuần sau đã công bố giữ món đã chốt (C6)', giuCs1(cs1));
+    canh('thứ Ba, cơ sở 1: tuần chưa công bố theo mẫu vừa sửa', cs1);
+    const rieng = buoc(dir, GIO.T3, `return [...mau.giaiKhoang('cs1', A.W1, A.den).values()].map(x => x.rieng);`, { W1, den: congNgay(W1, 4) });
+    check('cơ sở 1: món đã chốt KHÔNG thành thực đơn bếp riêng (Nhật ký không hiện lại bữa cơ sở đã tắt — Đ260g)',
+      rieng.length === 5 && rieng.every(x => x === false), rieng);
+    buoc(dir, '2026-12-11T18:00', "mau.congBoTuan('', A.W1, { cach: 'tu-dong' });", { W1 });
+    const sau = chup(dir, '2026-12-11T18:00', 'cs1');
+    check('thứ Sáu bản dùng chung công bố tuần sau (món mới): cơ sở 1 vẫn giữ món đã công bố', giuCs1(sau));
+    const cs2Sau = chup(dir, '2026-12-11T18:00', 'cs2');
+    check('…cơ sở 2 công bố theo bản dùng chung, đủ 5/5 ngày sữa chiều', demSua(cs2Sau, W1) === 5, demSua(cs2Sau, W1));
+  }
+
+  // =========================================================================
+  console.log('\n[KB10] Cơ sở 1 công bố tuần sau lúc còn trống, rồi bản dùng chung đặt lịch phủ tuần ấy, rồi sửa mẫu dùng chung');
+  {
+    const dir = kichBan('kb10');
+    buoc(dir, GIO.T2s, "db.insert('menu_cong_bo', { campusId: 'cs1', thuHai: A.W1, congBoLuc: '2026-12-07T00:00:00.000Z', cach: 'ngay', baoLuc: '2026-12-07T00:00:00.000Z' });", { W1 });
+    const id = buoc(dir, GIO.T2, `
+      const m = mau.themMau('', { ngay: A.v1 }).mau;
+      mau.themLich('', { tuNgay: A.W, denNgay: '2027-01-29', thuTu: [m.id] });
+      return m.id;`, { v1: ngayMau('v1', KHONG_SUA), W });
+    const truoc = chup(dir, GIO.T2, 'cs1');
+    buoc(dir, GIO.T3, 'mau.suaMau(A.id, { ngay: A.v });', { id, v: ngayMau('v2') });
+    const a = chup(dir, GIO.T3, 'cs1');
+    const doi = [0, 1, 2, 3, 4].map(i => congNgay(W1, i)).filter(d => J(a.ngay[d]) !== J(truoc.ngay[d]));
+    check('thứ Ba, sửa mẫu dùng chung: tuần cơ sở 1 đã công bố KHÔNG tự đổi món (không ai được báo)', !doi.length, doi);
+    canh('thứ Ba, bản dùng chung theo mẫu vừa sửa', chup(dir, GIO.T3, ''));
+  }
 } finally {
   for (const d of cacThuMuc) donThuMucTam(d);
 }
