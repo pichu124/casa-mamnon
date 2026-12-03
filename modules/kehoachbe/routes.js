@@ -467,6 +467,191 @@ function napDanhMuc(db) {
   if (!daNap(DOT_NGON_NGU)) db.tx(() => napNgonNgu(db, luc));
 }
 
+// ===========================================================================
+// LỘ TRÌNH CAMBRIDGE THEO TUẦN (Đ275) — BỘ ĐỌC TỆP
+// ===========================================================================
+//
+// Tệp "Kế hoạch theo tuần" của Cambridge Early Years 1–3: 6 Block × 5 tuần,
+// mỗi hàng là một learning statement ở một tuần, kèm Loại Focus / Ongoing /
+// Partial; trang "Chưa có hoạt động" kể statement không có tuần nào. EY1 →
+// lứa 3–4, EY2 → 4–5, EY3 → 5–6. Câu chữ là của Cambridge — trường nạp bằng
+// nút, kho mã không chứa bản sao nào.
+//
+// Hàm THUẦN: đọc tệp → { lua, linhVucCon, tuan, mucTieu, canhBao } hoặc
+// { loi }. Không ghi gì. Đặt ngoài phần đăng ký đường dẫn để chạy tay được
+// trên tệp thật và để bài test gọi thẳng.
+const LUA_THEO_EY = { 1: '3-4', 2: '4-5', 3: '5-6' };
+const LOAI_MUC_TIEU = [['focus', 'Trọng tâm (Focus)'], ['ongoing', 'Xuyên suốt (Ongoing)'], ['partial', 'Một phần (Partial)']];
+const TOI_DA_MUC_TIEU = 600;
+const TOI_DA_MA_MUC_TIEU = 40;
+const TOI_DA_TUAN_LAN = 80;
+const TOI_DA_MUC_TUAN = 40;
+const TOI_DA_HANG_LO_TRINH = 1500;
+
+// Môn Cambridge từ một đoạn chữ đã bỏ dấu (tiêu đề "Đọc trước" hoặc tên tệp).
+function monLoTrinh(chu) {
+  if (/\b(communication|esl|cll)\b/.test(chu)) return 'cam-giao-tiep';
+  if (/\bmath/.test(chu)) return 'cam-toan';
+  if (/\bexplore\b/.test(chu)) return 'cam-kham-pha';
+  return '';
+}
+
+// Hàng tiêu đề (trong 6 hàng đầu) có đủ các cột `can` (so theo boDau).
+function hangTieuDe(trang, can) {
+  for (let r = 0; r < Math.min(6, trang.hang.length); r++) {
+    const o = (trang.hang[r] || []).map(boDau);
+    if (can.every(k => o.some(x => x === k || x.startsWith(`${k} `)))) return r;
+  }
+  return -1;
+}
+
+function cotLoTrinh(hang) {
+  const cot = {};
+  (hang || []).forEach((x, i) => {
+    const t = boDau(x);
+    const dat = (k) => { if (cot[k] === undefined) cot[k] = i; };
+    if (t === 'block') dat('soBlock');
+    else if (t.startsWith('tuan chung')) dat('tuanChung');
+    else if (t === 'tuan') dat('soTuan');
+    else if (t === 'ma') dat('ma');
+    else if (t.startsWith('learning statement')) dat('ten');
+    else if (t === 'loai') dat('loai');
+    else if (t === 'nhom chinh' || t === 'linh vuc') dat('nhom');
+    else if (t === 'mang' || t === 'mon mang') dat('mang');
+  });
+  return cot;
+}
+
+function docTepLoTrinh(buf, tenTep = '') {
+  const tenHien = String(tenTep || 'Excel');
+  const bang = xlsx.doc(buf);
+  const loiDang = `Tệp "${tenHien}" không phải lộ trình Cambridge theo tuần: cần trang "Kế hoạch theo tuần" có các cột Block, Tuần, Tuần chung, Mã, Learning statement, Loại.`;
+  let trang = bang.find(b => boDau(b.ten).startsWith('ke hoach theo tuan'));
+  let dau = trang ? hangTieuDe(trang, ['ma', 'learning statement']) : -1;
+  if (!trang) {
+    for (const b of bang) {
+      const r = hangTieuDe(b, ['ma', 'learning statement', 'loai']);
+      if (r >= 0) { trang = b; dau = r; break; }
+    }
+  }
+  if (!trang || dau < 0) return { loi: loiDang };
+  const cot = cotLoTrinh(trang.hang[dau]);
+  if (cot.ma === undefined || cot.ten === undefined || cot.loai === undefined
+    || (cot.tuanChung === undefined && (cot.soBlock === undefined || cot.soTuan === undefined))) {
+    return { loi: loiDang };
+  }
+
+  // LỨA: "CAMBRIDGE EARLY YEARS n" ở ô đầu trang "Đọc trước" (không có thì ô
+  // đầu của mọi trang), đối chiếu với "EYn" trong tên tệp.
+  const docTruoc = bang.find(b => boDau(b.ten).startsWith('doc truoc'));
+  const oDau = (b) => String(((b && b.hang[0]) || [])[0] == null ? '' : b.hang[0][0]);
+  const tieuDe = (docTruoc && /EARLY\s+YEARS\s*\d/i.test(oDau(docTruoc)) ? oDau(docTruoc) : '')
+    || bang.map(oDau).find(x => /EARLY\s+YEARS\s*\d/i.test(x)) || '';
+  const eyTieuDe = (/EARLY\s+YEARS\s*(\d)/i.exec(tieuDe) || [])[1];
+  const eyTen = (/EY\s*_?(\d)/i.exec(tenHien) || [])[1];
+  if (eyTieuDe && eyTen && eyTieuDe !== eyTen) {
+    return { loi: `Tệp "${tenHien}" ghi EARLY YEARS ${eyTieuDe} nhưng tên tệp là EY${eyTen} — kiểm tra lại tệp.` };
+  }
+  const ey = eyTieuDe || eyTen;
+  const lua = LUA_THEO_EY[ey];
+  if (!lua) {
+    return { loi: ey
+      ? `Tệp "${tenHien}" là Cambridge Early Years ${ey} — app chỉ nhận Early Years 1, 2, 3 (lứa 3–4, 4–5, 5–6 tuổi).`
+      : `Tệp "${tenHien}" chưa cho biết Early Years mấy: cần dòng "CAMBRIDGE EARLY YEARS 1/2/3" ở trang "Đọc trước", hoặc tên tệp có EY1/EY2/EY3.` };
+  }
+  // MÔN: phần sau dấu gạch của tiêu đề, dự phòng tên tệp.
+  const linhVucCon = monLoTrinh(boDau(tieuDe.split(/[–—-]/).slice(1).join(' '))) || monLoTrinh(boDau(tenHien));
+  if (!linhVucCon) {
+    return { loi: `Tệp "${tenHien}" chưa cho biết môn nào: tiêu đề hoặc tên tệp cần có Communication and Language (ESL), Maths hoặc Let's Explore.` };
+  }
+
+  const canhBao = [];
+  const o = (h, k) => (cot[k] === undefined || h[cot[k]] == null ? '' : String(h[cot[k]]).trim());
+  const so = (v) => { const k = /\d+/.exec(String(v == null ? '' : v)); return k ? Number(k[0]) : null; };
+  const tuan = new Map();
+  const mucTieu = new Map();
+  const thuTuGap = new Map();
+  let soHang = 0;
+  for (let r = dau + 1; r < trang.hang.length; r++) {
+    const h = trang.hang[r] || [];
+    const hang = r + 1;
+    if (!h.some(x => String(x == null ? '' : x).trim())) continue;
+    if (++soHang > TOI_DA_HANG_LO_TRINH) return { loi: `Tệp "${tenHien}" có quá ${TOI_DA_HANG_LO_TRINH} hàng — đây không giống tệp lộ trình một môn.` };
+    const chan = (loi) => canhBao.push({ hang, chan: true, loi: `Hàng ${hang}: ${loi}` });
+    const soBlock = so(o(h, 'soBlock'));
+    const soTuan = so(o(h, 'soTuan'));
+    let tuanChung;
+    if (cot.tuanChung !== undefined) {
+      const v = h[cot.tuanChung];
+      tuanChung = typeof v === 'number' ? v : (/^\s*\d+\s*$/.test(String(v == null ? '' : v)) ? Number(v) : null);
+    } else if (soBlock && soTuan) {
+      const k = `${soBlock}|${soTuan}`;
+      if (!thuTuGap.has(k)) thuTuGap.set(k, thuTuGap.size + 1);
+      tuanChung = thuTuGap.get(k);
+    }
+    if (!Number.isInteger(tuanChung) || tuanChung < 1) { chan('chưa rõ tuần (cột "Tuần chung" cần là số 1, 2, 3…).'); continue; }
+    const ma = o(h, 'ma');
+    if (!ma) { chan('chưa có mã learning statement.'); continue; }
+    if (ma.length > TOI_DA_MA_MUC_TIEU) { chan(`mã dài quá ${TOI_DA_MA_MUC_TIEU} ký tự.`); continue; }
+    const ten = o(h, 'ten').replace(/\s+/g, ' ');
+    if (!ten) { chan(`mã ${ma} chưa có learning statement.`); continue; }
+    if (ten.length > TOI_DA_MUC_TIEU) { chan(`learning statement của ${ma} dài quá ${TOI_DA_MUC_TIEU} ký tự.`); continue; }
+    const chuLoai = o(h, 'loai');
+    let loai = boDau(chuLoai);
+    if (!LOAI_MUC_TIEU.some(([m]) => m === loai)) {
+      if (chuLoai) canhBao.push({ hang, chan: false, loi: `Hàng ${hang}: Loại "${chuLoai}" app chưa biết (chỉ có Focus, Ongoing, Partial) — để trống loại.` });
+      loai = '';
+    }
+    const cu = mucTieu.get(ma);
+    if (!cu) mucTieu.set(ma, { ma, ten, nhom: o(h, 'nhom'), mang: o(h, 'mang'), coTuan: true });
+    else if (cu.ten !== ten) canhBao.push({ hang, chan: false, loi: `Hàng ${hang}: mã ${ma} có câu khác hàng trước — app giữ câu gặp đầu tiên.` });
+    if (!tuan.has(tuanChung)) tuan.set(tuanChung, { tuanChung, soBlock, soTuan, muc: [] });
+    const t = tuan.get(tuanChung);
+    if (t.muc.some(m => m.ma === ma)) {
+      canhBao.push({ hang, chan: false, loi: `Hàng ${hang}: mã ${ma} lặp lại trong cùng tuần ${tuanChung} — app bỏ qua hàng này.` });
+      continue;
+    }
+    t.muc.push({ ma, loai });
+  }
+  if (tuan.size > TOI_DA_TUAN_LAN) return { loi: `Tệp "${tenHien}" có quá ${TOI_DA_TUAN_LAN} tuần — lộ trình một môn chỉ vài chục tuần.` };
+  const tuanDay = [...tuan.values()].find(t => t.muc.length > TOI_DA_MUC_TUAN);
+  if (tuanDay) return { loi: `Tệp "${tenHien}": tuần ${tuanDay.tuanChung} có quá ${TOI_DA_MUC_TUAN} mục tiêu.` };
+
+  const chua = bang.find(b => boDau(b.ten).startsWith('chua co hoat dong'));
+  const dauChua = chua ? hangTieuDe(chua, ['ma', 'learning statement']) : -1;
+  if (dauChua >= 0) {
+    const cotChua = cotLoTrinh(chua.hang[dauChua]);
+    const oc = (h, k) => (cotChua[k] === undefined || h[cotChua[k]] == null ? '' : String(h[cotChua[k]]).trim());
+    for (let r = dauChua + 1; r < chua.hang.length; r++) {
+      const h = chua.hang[r] || [];
+      const ma = oc(h, 'ma');
+      const ten = oc(h, 'ten').replace(/\s+/g, ' ');
+      if (!ma || !ten || mucTieu.has(ma)) continue;
+      const hang = `"${chua.ten}" ${r + 1}`;
+      if (ma.length > TOI_DA_MA_MUC_TIEU || ten.length > TOI_DA_MUC_TIEU) {
+        canhBao.push({ hang, chan: true, loi: `Trang "${chua.ten}" hàng ${r + 1}: mã hoặc learning statement dài quá.` });
+        continue;
+      }
+      mucTieu.set(ma, { ma, ten, nhom: oc(h, 'nhom'), mang: oc(h, 'mang'), coTuan: false });
+    }
+  }
+  if (!mucTieu.size) return { loi: `Tệp "${tenHien}" chưa có hàng mục tiêu nào ở trang "${trang.ten}".` };
+
+  // Chữ số đầu của mã là số Early Years (1CLc.01, 2CL.ESLc.03) — lệch thì nhắc,
+  // không chặn: tệp có thể đúng mà mã ghi theo cách khác.
+  const lech = [...mucTieu.keys()].filter(m => /^\d/.test(m) && m[0] !== String(ey));
+  if (lech.length) {
+    canhBao.push({ hang: null, chan: false,
+      loi: `${lech.length} mã không bắt đầu bằng số ${ey} của Early Years ${ey} (ví dụ ${lech.slice(0, 3).join(', ')}) — kiểm tra lại tệp có đúng lứa không.` });
+  }
+  return {
+    lua, linhVucCon,
+    tuan: [...tuan.values()].sort((a, b) => a.tuanChung - b.tuanChung),
+    mucTieu: [...mucTieu.values()],
+    canhBao,
+  };
+}
+
 module.exports = (app, { db, modules }) => {
   function nhomCuaToi(user) {
     return db.classIdsOf(user).map(id => db.findClass(id))
@@ -529,6 +714,15 @@ module.exports = (app, { db, modules }) => {
         con.set(r.baiHocId, r.linhVucCon);
       }
     } catch (_) { /* chưa có bảng lĩnh vực con: mọi bài chưa xếp mục */ }
+    // Mục tiêu lộ trình Cambridge (Đ275): mã và vị trí theo tuần — chỉ THÊM khoá.
+    const maMuc = new Map();
+    let viTri = new Map();
+    try {
+      for (const r of db.all('kehoachbe_lotrinh_muctieu', 'SELECT baiHocId, ma FROM kehoachbe_lotrinh_muctieu')) {
+        maMuc.set(r.baiHocId, r.ma);
+      }
+      viTri = viTriLoTrinh(boLoTrinh());
+    } catch (_) { /* chưa có bảng lộ trình: không bài nào là mục tiêu */ }
     return db.all('kehoachbe_baihoc',
       `SELECT * FROM kehoachbe_baihoc ${tatCa ? '' : 'WHERE active = 1'} ORDER BY gocLinhVuc, thuTu, rowid`)
       .map(b => {
@@ -536,9 +730,67 @@ module.exports = (app, { db, modules }) => {
         // Mục con đã bỏ (03/12: vận động thô / tinh, tiếng Anh của Cambridge)
         // thì thôi đọc — bài coi như chưa xếp mục, dòng cũ vẫn nằm trong bảng.
         const c = laMucConDangDung(con.get(b.id)) ? con.get(b.id) : '';
-        return { ...b, active: b.active !== 0, lua: l, linhVucCon: c, luaApDung: luaApDung(l, c) };
+        return { ...b, active: b.active !== 0, lua: l, linhVucCon: c, luaApDung: luaApDung(l, c),
+          laMucTieu: maMuc.has(b.id), maMucTieu: maMuc.get(b.id) || '',
+          thuTuLoTrinh: viTri.has(b.id) ? viTri.get(b.id) : null };
       })
       .filter(b => !tat || !tat.has(b.linhVucCon));
+  }
+
+  // LỘ TRÌNH CAMBRIDGE THEO TUẦN (Đ275) — đọc ba bảng một lượt. Mặc định chỉ
+  // phần đang dùng (tuần, liên kết, mục tiêu active); `tatCa` kèm cả phần đã
+  // ẩn cho màn sửa của quản trị. `lienKet`: tuanId → liên kết theo thứ tự.
+  function boLoTrinh(tatCa = false) {
+    const tuan = db.all('kehoachbe_lotrinh_tuan',
+      `SELECT * FROM kehoachbe_lotrinh_tuan ${tatCa ? '' : 'WHERE active = 1'} ORDER BY lua, linhVucCon, thuTu, rowid`);
+    const mucTieu = db.all('kehoachbe_lotrinh_muctieu',
+      `SELECT m.*, b.ten AS ten, b.active AS active FROM kehoachbe_lotrinh_muctieu m
+         JOIN kehoachbe_baihoc b ON b.id = m.baiHocId ${tatCa ? '' : 'WHERE b.active = 1'} ORDER BY m.rowid`);
+    const coMuc = new Set(mucTieu.map(m => m.baiHocId));
+    const lienKet = new Map();
+    for (const l of db.all('kehoachbe_lotrinh_tuan_muc',
+      `SELECT * FROM kehoachbe_lotrinh_tuan_muc ${tatCa ? '' : 'WHERE active = 1'} ORDER BY thuTu, rowid`)) {
+      if (!coMuc.has(l.baiHocId)) continue;
+      if (!lienKet.has(l.tuanId)) lienKet.set(l.tuanId, []);
+      lienKet.get(l.tuanId).push(l);
+    }
+    return { tuan, mucTieu, lienKet };
+  }
+  // Nhãn tuần: tên trường đặt, không có thì "Block b · Tuần t" của Cambridge.
+  function nhanTuan(t) {
+    if (t.ten) return t.ten;
+    return t.soBlock && t.soTuan ? `Block ${t.soBlock} · Tuần ${t.soTuan}` : `Tuần ${t.tuanChung || ''}`.trim();
+  }
+  // Vị trí xuất hiện ĐẦU TIÊN của mỗi mục tiêu trong làn (theo tuần, rồi thứ
+  // tự trong tuần). Mục chưa xếp tuần không có vị trí.
+  function viTriLoTrinh(bo) {
+    const vi = new Map();
+    const dem = new Map();
+    for (const t of bo.tuan) {
+      const lan = `${t.lua}|${t.linhVucCon}`;
+      for (const l of bo.lienKet.get(t.id) || []) {
+        if (vi.has(l.baiHocId)) continue;
+        const n = dem.get(lan) || 0;
+        vi.set(l.baiHocId, n);
+        dem.set(lan, n + 1);
+      }
+    }
+    return vi;
+  }
+  // Khoá `loTrinh` của màn lập kế hoạch: tuần đang dùng, mục tiêu đang dùng,
+  // bỏ làn của môn cơ sở đang tắt. Hỏng thì rỗng — màn lập vẫn chạy như cũ.
+  function loTrinhChoKe(tat) {
+    try {
+      const bo = boLoTrinh();
+      const lan = [];
+      for (const t of bo.tuan) {
+        if (tat && tat.has(t.linhVucCon)) continue;
+        let l = lan.find(x => x.lua === t.lua && x.linhVucCon === t.linhVucCon);
+        if (!l) lan.push(l = { lua: t.lua, linhVucCon: t.linhVucCon, tuan: [] });
+        l.tuan.push({ id: t.id, nhan: nhanTuan(t), ids: (bo.lienKet.get(t.id) || []).map(x => x.baiHocId) });
+      }
+      return lan;
+    } catch (_) { return []; }
   }
 
   // Bài đã tích của một kế hoạch, kèm tên và góc lấy từ danh mục. Bài đã bị
@@ -1132,6 +1384,12 @@ module.exports = (app, { db, modules }) => {
       return r ? r.linhVucCon : '';
     } catch (_) { return ''; }
   }
+  // Chưa có bảng lộ trình thì chưa có mục tiêu nào — bài nào cũng là bài thường.
+  function laMucTieuLoTrinh(baiHocId) {
+    try {
+      return !!db.first('kehoachbe_lotrinh_muctieu', 'SELECT baiHocId FROM kehoachbe_lotrinh_muctieu WHERE baiHocId = ?', [baiHocId]);
+    } catch (_) { return false; }
+  }
 
   // =========================================================================
   // ĐỌC
@@ -1199,6 +1457,8 @@ module.exports = (app, { db, modules }) => {
       tiepTuc: TIEP_TUC.map(([ma, ten]) => ({ ma, ten })),
       // Kho của CƠ SỞ của nhóm: bỏ môn hiệu trưởng đã tắt (góp ý 18/11).
       baiHoc: danhMucBai({ tat }),
+      // Lộ trình Cambridge theo tuần (Đ275) — khoá thêm, app cũ bỏ qua.
+      loTrinh: loTrinhChoKe(tat),
       monTatCoSo: [...tat],
       laQuanLy: req.user.role === 'admin',
       nhom: nhomCuaToi(req.user).map(c => ({ id: c.id, name: c.name })),
@@ -1249,6 +1509,11 @@ module.exports = (app, { db, modules }) => {
 
   function luuBai(req, res, cu) {
     if (chiVanPhong(req, res)) return;
+    // Mục tiêu lộ trình Cambridge (Đ275): đường này cắt tên còn 120 ký tự và
+    // đổi được lứa / môn — làm lệch phần lộ trình. Sửa ở đường /lo-trinh.
+    if (cu && laMucTieuLoTrinh(cu.id)) {
+      return res.status(400).json({ error: 'Mục tiêu theo lộ trình Cambridge sửa ở phần Lộ trình tuần của kho bài' });
+    }
     const b = req.body || {};
     const goc = b.gocLinhVuc === undefined && cu ? cu.gocLinhVuc : chuoi(b.gocLinhVuc, 40);
     if (!MA_GOC.includes(goc)) return res.status(400).json({ error: `Góc lĩnh vực "${goc}" không hợp lệ` });
@@ -1411,6 +1676,9 @@ module.exports = (app, { db, modules }) => {
       }
       if (trang) break;
     }
+    if (!trang && bang.some(b => boDau(b.ten).startsWith('ke hoach theo tuan'))) {
+      return { loi: 'Đây là tệp lộ trình Cambridge theo tuần — dùng nút “Nạp lộ trình Cambridge” ở phần Cambridge của kho bài.' };
+    }
     if (!trang) return { loi: 'Tệp không có cột "Tên bài". Tải tệp mẫu của app về rồi điền vào đó nhé.' };
     const cot = {};
     (trang.hang[dau] || []).forEach((x, i) => {
@@ -1496,6 +1764,9 @@ module.exports = (app, { db, modules }) => {
   // nạp cho môn đó (review Đ273): nạp Maths 4–5 không ẩn bài 3–4, tệp cho mẫu
   // giáo không ẩn bài nhà trẻ. Lứa của bài / hàng không gắn lứa theo
   // `luaApDung` — đúng lứa màn lập kế hoạch đang dùng.
+  //
+  // Mục tiêu lộ trình Cambridge (Đ275) không bao giờ nằm trong tập "ẩn bài
+  // cũ": nạp tệp bài Maths kèm "ẩn cũ" không được xoá sạch lộ trình Maths.
   function doiChieuKho(dong) {
     const kho = danhMucBai();
     const khoaCua = b => `${b.gocLinhVuc}|${b.linhVucCon}|${boDau(b.ten)}`;
@@ -1510,7 +1781,7 @@ module.exports = (app, { db, modules }) => {
     const giu = new Set(dong.map(d => d.khoa));
     return kho.filter((b) => {
       const l = luaMon.get(`${b.gocLinhVuc}|${b.linhVucCon}`);
-      return l && b.luaApDung.some(x => l.has(x)) && !giu.has(khoaCua(b));
+      return l && !b.laMucTieu && b.luaApDung.some(x => l.has(x)) && !giu.has(khoaCua(b));
     })
       .map(b => ({ id: b.id, ten: b.ten, tenGoc: tenGocCua(b.gocLinhVuc), tenCon: b.linhVucCon ? tenConCua(b.linhVucCon) : '' }));
   }
@@ -1591,6 +1862,208 @@ module.exports = (app, { db, modules }) => {
     const cu = db.first('kehoachbe_baihoc', 'SELECT * FROM kehoachbe_baihoc WHERE id = ?', [chuoi(req.params.id, 40)]);
     if (!cu) return res.status(404).json({ error: 'Không tìm thấy bài học này' });
     return luuBai(req, res, cu);
+  });
+
+  // =========================================================================
+  // LỘ TRÌNH CAMBRIDGE THEO TUẦN (Đ275)
+  // =========================================================================
+  //
+  // Chủ dự án: các tệp Cambridge là "kế hoạch học tập theo từng tuần từng
+  // block để upload lên", và "bỏ hết cái hiện tại đi". Mỗi learning statement
+  // là một bài thường của kho (góc cambridge, đúng lứa, đúng môn); ba bảng
+  // `kehoachbe_lotrinh_*` giữ tuần, mã và liên kết tuần–mục tiêu.
+  //
+  // NẠP LẠI KHÔNG NHÂN ĐÔI: mục tiêu khớp theo (lứa, mã), tuần theo (lứa, môn,
+  // tuần chung), liên kết theo (tuần, mục tiêu). Đã có thì giữ nguyên — tuần
+  // trường đã đổi tên / ẩn / dời chỗ, mục đã bỏ khỏi tuần đều không sống lại.
+  //
+  // "BỎ HẾT CÁI HIỆN TẠI" = ẨN (active = 0) mọi bài Cambridge không phải mục
+  // tiêu lộ trình, đúng MỘT lần (dấu `cam-lo-trinh-an-cu`): bài văn phòng tự
+  // thêm sau đó không bị các lần nạp tiếp theo ẩn đi. Kế hoạch cũ vẫn hiện đúng
+  // tên bài nhờ `baiCuaKe` đọc cả bài đã ẩn.
+  const DOT_AN_CAM_CU = 'cam-lo-trinh-an-cu';
+  const TOI_DA_TEP_LO_TRINH = 12;
+  const MON_LO_TRINH = LINH_VUC_CON.filter(([, , g]) => g === 'cambridge');
+  const LAN_LO_TRINH = LUA_MAU_GIAO.flatMap(lua => MON_LO_TRINH.map(([m]) => ({ lua, linhVucCon: m })));
+  const tenLuaDu = (ma) => (LUA_KHO.find(([m]) => m === ma) || [ma, ma])[1];
+
+  function daAnCamCu() {
+    return !!db.count('SELECT COUNT(*) AS n FROM kehoachbe_dot_nap WHERE dot = ?', [DOT_AN_CAM_CU]);
+  }
+  function camCuSeAn() {
+    if (daAnCamCu()) return [];
+    return danhMucBai().filter(b => b.gocLinhVuc === 'cambridge' && !b.laMucTieu)
+      .map(b => ({ id: b.id, ten: b.ten, tenCon: b.linhVucCon ? tenConCua(b.linhVucCon) : '' }));
+  }
+
+  // Một tệp đã đọc → đếm phần mới; `ghi` thì ghi luôn (bên gọi bọc giao dịch).
+  // Xem trước và Lưu đi chung đường này, nên số xem trước đúng là số sẽ lưu.
+  function napMotTep(kq, { ghi = false, userId = null, luc = null } = {}) {
+    const { lua, linhVucCon } = kq;
+    const canhBao = [];
+    const idCuaMa = new Map();   // mã → baiHocId; null = mục tiêu mới (xem trước)
+    let soMucTieuMoi = 0; let soTuanMoi = 0; let soLienKetMoi = 0;
+    let thuTuBai = ghi ? db.count("SELECT COALESCE(MAX(thuTu) + 1, 0) AS n FROM kehoachbe_baihoc WHERE gocLinhVuc = 'cambridge'") : 0;
+    for (const m of kq.mucTieu) {
+      const cu = db.first('kehoachbe_lotrinh_muctieu',
+        `SELECT m.baiHocId, m.linhVucCon, b.ten AS ten FROM kehoachbe_lotrinh_muctieu m
+           LEFT JOIN kehoachbe_baihoc b ON b.id = m.baiHocId WHERE m.lua = ? AND m.ma = ?`, [lua, m.ma]);
+      if (cu && cu.linhVucCon !== linhVucCon) {
+        canhBao.push({ hang: null, chan: true, loi: `Mã ${m.ma} đã có ở môn ${tenConCua(cu.linhVucCon)} của lứa ${tenLuaDu(lua)} — kiểm tra lại tệp.` });
+        continue;
+      }
+      if (cu) {
+        if (cu.ten !== m.ten) canhBao.push({ hang: null, chan: false, loi: `Mã ${m.ma}: câu trong tệp khác câu đang có trong kho — app giữ câu đang có.` });
+        idCuaMa.set(m.ma, cu.baiHocId);
+        continue;
+      }
+      soMucTieuMoi++;
+      if (!ghi) { idCuaMa.set(m.ma, null); continue; }
+      const id = db.nextId('khbh');
+      db.insert('kehoachbe_baihoc', { id, gocLinhVuc: 'cambridge', ten: m.ten, moTa: '', thuTu: thuTuBai++, active: 1, nguoiTao: userId, taoLuc: luc });
+      db.run('INSERT INTO kehoachbe_baihoc_con (baiHocId, linhVucCon, capNhatLuc) VALUES (?, ?, ?)', [id, linhVucCon, luc]);
+      db.run('INSERT INTO kehoachbe_baihoc_lua (baiHocId, lua) VALUES (?, ?)', [id, lua]);
+      db.run(`INSERT INTO kehoachbe_lotrinh_muctieu (baiHocId, lua, linhVucCon, ma, nhom, mang, nguon, taoLuc)
+              VALUES (?, ?, ?, ?, ?, ?, 'tep', ?)`, [id, lua, linhVucCon, m.ma, m.nhom, m.mang, luc]);
+      idCuaMa.set(m.ma, id);
+    }
+
+    const lan = db.all('kehoachbe_lotrinh_tuan',
+      'SELECT id, tuanChung FROM kehoachbe_lotrinh_tuan WHERE lua = ? AND linhVucCon = ? ORDER BY thuTu, rowid', [lua, linhVucCon]);
+    const soTuanCu = lan.length;
+    const tuanCu = new Map(lan.filter(t => t.tuanChung != null).map(t => [t.tuanChung, t.id]));
+    for (const t of kq.tuan) {
+      let tuanId = tuanCu.get(t.tuanChung) || null;
+      if (!tuanId) {
+        soTuanMoi++;
+        if (ghi) {
+          tuanId = db.nextId('khlt');
+          db.insert('kehoachbe_lotrinh_tuan', { id: tuanId, lua, linhVucCon, thuTu: 0, ten: '', soBlock: t.soBlock, soTuan: t.soTuan,
+            tuanChung: t.tuanChung, active: 1, nguoiTao: userId, taoLuc: luc, capNhatLuc: luc });
+          // Ngay sau tuần từ tệp có tuần chung lớn nhất nhỏ hơn nó; không có thì đầu làn.
+          let sau = -1;
+          lan.forEach((x, i) => {
+            if (x.tuanChung != null && x.tuanChung < t.tuanChung && (sau < 0 || x.tuanChung > lan[sau].tuanChung)) sau = i;
+          });
+          lan.splice(sau + 1, 0, { id: tuanId, tuanChung: t.tuanChung });
+        }
+      }
+      t.muc.forEach((mu, i) => {
+        if (!idCuaMa.has(mu.ma)) return;   // mã bị chặn ở trên
+        const baiHocId = idCuaMa.get(mu.ma);
+        if (tuanId && baiHocId && db.first('kehoachbe_lotrinh_tuan_muc',
+          'SELECT tuanId FROM kehoachbe_lotrinh_tuan_muc WHERE tuanId = ? AND baiHocId = ?', [tuanId, baiHocId])) return;
+        soLienKetMoi++;
+        if (ghi) {
+          db.run(`INSERT OR IGNORE INTO kehoachbe_lotrinh_tuan_muc (tuanId, baiHocId, loai, thuTu, active, nguon, capNhatLuc)
+                  VALUES (?, ?, ?, ?, 1, 'tep', ?)`, [tuanId, baiHocId, mu.loai, i, luc]);
+        }
+      });
+    }
+    if (soTuanCu + soTuanMoi > TOI_DA_TUAN_LAN) {
+      canhBao.push({ hang: null, chan: true, loi: `Lộ trình ${tenConCua(linhVucCon)} ${tenLuaDu(lua)} sẽ quá ${TOI_DA_TUAN_LAN} tuần.` });
+    }
+    if (ghi && soTuanMoi) lan.forEach((x, i) => db.run('UPDATE kehoachbe_lotrinh_tuan SET thuTu = ? WHERE id = ?', [(i + 1) * 10, x.id]));
+    return { soTuanMoi, soMucTieuMoi, soLienKetMoi, canhBao };
+  }
+
+  // Đọc: cô xem để lập kế hoạch, quản trị xem để sửa (`tatCa=1` kèm phần đã ẩn).
+  app.get('/api/kehoachbe/lo-trinh', requireRole('teacher', 'admin'), (req, res) => {
+    const tatCa = req.user.role === 'admin' && String(req.query.tatCa || '') === '1';
+    const bo = boLoTrinh(tatCa);
+    const mucTieu = {};
+    for (const m of bo.mucTieu) {
+      mucTieu[m.baiHocId] = { ma: m.ma, ten: m.ten, nhom: m.nhom, mang: m.mang, active: m.active !== 0, nguon: m.nguon };
+    }
+    const daXep = new Set();
+    for (const t of bo.tuan) {
+      if (t.active === 0) continue;
+      for (const l of bo.lienKet.get(t.id) || []) if (l.active !== 0) daXep.add(l.baiHocId);
+    }
+    res.json({
+      loai: LOAI_MUC_TIEU.map(([ma, ten]) => ({ ma, ten })),
+      lua: LUA_MAU_GIAO.map(ma => ({ ma, ten: tenLuaDu(ma) })),
+      mon: MON_LO_TRINH.map(([ma, ten]) => ({ ma, ten })),
+      daAnCu: daAnCamCu(),
+      lan: LAN_LO_TRINH.map(({ lua, linhVucCon }) => ({
+        lua, linhVucCon,
+        tuan: bo.tuan.filter(t => t.lua === lua && t.linhVucCon === linhVucCon).map(t => ({
+          id: t.id, nhan: nhanTuan(t), ten: t.ten, soBlock: t.soBlock, soTuan: t.soTuan, tuanChung: t.tuanChung,
+          goc: t.tuanChung != null, active: t.active !== 0,
+          muc: (bo.lienKet.get(t.id) || []).map(l => ({ baiHocId: l.baiHocId, loai: l.loai, nguon: l.nguon, active: l.active !== 0 })),
+        })),
+        chuaXep: bo.mucTieu.filter(m => m.lua === lua && m.linhVucCon === linhVucCon && !daXep.has(m.baiHocId)).map(m => m.baiHocId),
+      })),
+      mucTieu,
+    });
+  });
+
+  // Nạp một hay nhiều tệp: không `luu` = xem trước, không ghi gì; `luu` = cả
+  // lô trong MỘT giao dịch, tệp nào lỗi thì cả lô không lưu.
+  app.post('/api/kehoachbe/lo-trinh/nap-excel', requireRole('teacher', 'admin'), (req, res) => {
+    if (chiVanPhong(req, res)) return;
+    const b = req.body || {};
+    if (!Array.isArray(b.tep) || !b.tep.length) return res.status(400).json({ error: 'Chưa nhận được tệp Excel nào' });
+    if (b.tep.length > TOI_DA_TEP_LO_TRINH) {
+      return res.status(400).json({ error: `Một lần nạp tối đa ${TOI_DA_TEP_LO_TRINH} tệp — chia ra nạp làm nhiều lần nhé.` });
+    }
+    napDanhMucNeuTrong();
+    const daLan = new Map();
+    const tep = b.tep.map((t, i) => {
+      const ten = chuoi((t || {}).ten, 200) || `Tệp ${i + 1}`;
+      const k = /^data:[^;,]*;base64,(.+)$/s.exec(String((t || {}).du || ''));
+      if (!k) return { ten, loi: `Chưa nhận được nội dung tệp "${ten}".` };
+      const buf = Buffer.from(k[1], 'base64');
+      if (buf.length > TOI_DA_TEP_BAI) return { ten, loi: `Tệp "${ten}" quá lớn — tệp lộ trình một môn chỉ vài chục KB.` };
+      let kq;
+      try { kq = docTepLoTrinh(buf, ten); } catch (err) {
+        return { ten, loi: `Không đọc được tệp "${ten}": ${err.message}. Mở bằng Excel rồi lưu lại dạng .xlsx thử nhé.` };
+      }
+      if (kq.loi) return { ten, loi: kq.loi };
+      const khoa = `${kq.lua}|${kq.linhVucCon}`;
+      if (daLan.has(khoa)) {
+        return { ten, loi: `Tệp "${ten}" cùng lứa ${tenLuaDu(kq.lua)} và môn ${tenConCua(kq.linhVucCon)} với tệp "${daLan.get(khoa)}" — mỗi môn của mỗi lứa chỉ chọn một tệp.` };
+      }
+      daLan.set(khoa, ten);
+      return { ten, kq, dem: napMotTep(kq) };
+    });
+    const ket = tep.map(({ ten, kq, dem, loi }) => (loi ? { ten, loi } : {
+      ten, lua: kq.lua, tenLua: tenLuaDu(kq.lua), linhVucCon: kq.linhVucCon, tenMon: tenConCua(kq.linhVucCon),
+      soTuan: kq.tuan.length, soMucTieu: kq.mucTieu.length, soChuaXep: kq.mucTieu.filter(m => !m.coTuan).length,
+      soLienKet: kq.tuan.reduce((s, t) => s + t.muc.length, 0),
+      soTuanMoi: dem.soTuanMoi, soMucTieuMoi: dem.soMucTieuMoi, soLienKetMoi: dem.soLienKetMoi,
+      canhBao: [...kq.canhBao, ...dem.canhBao],
+    }));
+    const tepLoi = ket.filter(t => t.loi);
+    if (tepLoi.length === ket.length) {
+      return res.status(400).json({ error: `${tepLoi.map(t => t.loi).join(' ')} Chưa lưu gì vào kho bài.`, tep: ket });
+    }
+    const seAn = camCuSeAn();
+    if (!b.luu) return res.json({ tep: ket, seAn, daAnCu: daAnCamCu() });
+    if (tepLoi.length) {
+      return res.status(400).json({ error: `Còn ${tepLoi.length} tệp chưa nạp được (${tepLoi.map(t => t.ten).join(', ')}) — bỏ tệp đó ra hoặc sửa rồi nạp lại. Chưa lưu gì vào kho bài.` });
+    }
+    const conHang = ket.filter(t => t.canhBao.some(c => c.chan));
+    if (conHang.length) {
+      return res.status(400).json({ error: `Tệp ${conHang.map(t => `"${t.ten}"`).join(', ')} còn chỗ cần sửa — sửa trong tệp rồi nạp lại nhé. Chưa lưu gì vào kho bài.` });
+    }
+    const anCu = b.anCu === true && !daAnCamCu();
+    const luc = new Date().toISOString();
+    const tong = { soTuanMoi: 0, soMucTieuMoi: 0, soLienKetMoi: 0 };
+    db.tx(() => {
+      for (const t of tep) {
+        const d = napMotTep(t.kq, { ghi: true, userId: req.user.id, luc });
+        for (const k of Object.keys(tong)) tong[k] += d[k];
+      }
+      if (anCu) {
+        for (const x of seAn) db.run('UPDATE kehoachbe_baihoc SET active = 0 WHERE id = ?', [x.id]);
+        db.run('INSERT INTO kehoachbe_dot_nap (dot, luc) VALUES (?, ?)', [DOT_AN_CAM_CU, luc]);
+      }
+    });
+    const soAn = anCu ? seAn.length : 0;
+    db.audit(req.user.id, 'kehoachbe-nap-lo-trinh', null,
+      { lan: tep.map(t => `${t.kq.lua}|${t.kq.linhVucCon}`), ...tong, soAn: soAn || undefined });
+    res.json({ ok: true, ...tong, soAn });
   });
 
   // GỢI Ý cho một bé một tháng: bài "Tiếp tục cùng con" của tháng gần nhất.
@@ -2799,3 +3272,5 @@ module.exports = (app, { db, modules }) => {
 
 // Dữ liệu mẫu (data/seed.js) dựng kho bài bằng đúng hàm máy chủ dùng.
 module.exports.napDanhMuc = napDanhMuc;
+// Bộ đọc tệp lộ trình Cambridge (Đ275) — chạy tay trên tệp thật, bài test gọi thẳng.
+module.exports.docTepLoTrinh = docTepLoTrinh;

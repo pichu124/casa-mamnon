@@ -247,3 +247,59 @@ CREATE TABLE IF NOT EXISTS kehoachbe_bao_gia_dinh (
   baoLuc      TEXT,
   PRIMARY KEY (keId, chuongTrinh)
 );
+
+-- LỘ TRÌNH CAMBRIDGE THEO TUẦN (Đ275): mỗi learning statement là MỘT dòng
+-- `kehoachbe_baihoc` thường (góc cambridge, đúng một lứa, đúng một môn) — nhờ
+-- vậy kế hoạch tháng, duyệt, nhìn lại, báo cáo dùng lại nguyên vẹn. Ba bảng
+-- dưới đây chỉ mang phần "lộ trình". Bỏ = cột `active = 0`, không xoá dòng.
+--
+-- TUẦN: một làn = (lua, linhVucCon). Tuần từ tệp có `tuanChung` (khoá nạp
+-- lại); tuần trường chèn thêm (ôn tập, kiểm tra) có `tuanChung` NULL.
+-- `ten` rỗng = nhãn "Block b · Tuần t".
+CREATE TABLE IF NOT EXISTS kehoachbe_lotrinh_tuan (
+  id         TEXT PRIMARY KEY,
+  lua        TEXT NOT NULL,
+  linhVucCon TEXT NOT NULL,
+  thuTu      INTEGER NOT NULL DEFAULT 0,
+  ten        TEXT NOT NULL DEFAULT '',
+  soBlock    INTEGER,
+  soTuan     INTEGER,
+  tuanChung  INTEGER,
+  active     INTEGER NOT NULL DEFAULT 1,
+  nguoiTao   TEXT,
+  taoLuc     TEXT,
+  capNhatLuc TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS kehoachbe_lotrinh_tuan_goc ON kehoachbe_lotrinh_tuan(lua, linhVucCon, tuanChung);
+CREATE INDEX IF NOT EXISTS kehoachbe_lotrinh_tuan_lan ON kehoachbe_lotrinh_tuan(lua, linhVucCon, thuTu);
+
+-- MỤC TIÊU: phần Cambridge của một dòng `kehoachbe_baihoc`. Mã / nhóm / mảng /
+-- lứa / môn chụp lúc tạo và không đổi (sửa bài thường từ chối dòng này).
+-- `ma` rỗng = mục trường tự gõ thêm.
+CREATE TABLE IF NOT EXISTS kehoachbe_lotrinh_muctieu (
+  baiHocId   TEXT PRIMARY KEY,
+  lua        TEXT NOT NULL,
+  linhVucCon TEXT NOT NULL,
+  ma         TEXT NOT NULL DEFAULT '',
+  nhom       TEXT NOT NULL DEFAULT '',
+  mang       TEXT NOT NULL DEFAULT '',
+  nguon      TEXT NOT NULL DEFAULT 'tep',
+  taoLuc     TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS kehoachbe_lotrinh_muctieu_ma ON kehoachbe_lotrinh_muctieu(lua, ma) WHERE ma <> '';
+CREATE INDEX IF NOT EXISTS kehoachbe_lotrinh_muctieu_lan ON kehoachbe_lotrinh_muctieu(lua, linhVucCon);
+
+-- MỤC TIÊU TRONG TUẦN. `loai`: focus | ongoing | partial | '' — thuộc tính của
+-- CẶP (tuần, mục tiêu). `active = 0` = đã bỏ khỏi tuần: nạp lại cùng tệp KHÔNG
+-- bật lại. "Chưa xếp tuần" không lưu — suy ra từ bảng này.
+CREATE TABLE IF NOT EXISTS kehoachbe_lotrinh_tuan_muc (
+  tuanId     TEXT NOT NULL,
+  baiHocId   TEXT NOT NULL,
+  loai       TEXT NOT NULL DEFAULT '',
+  thuTu      INTEGER NOT NULL DEFAULT 0,
+  active     INTEGER NOT NULL DEFAULT 1,
+  nguon      TEXT NOT NULL DEFAULT 'tep',
+  capNhatLuc TEXT,
+  PRIMARY KEY (tuanId, baiHocId)
+);
+CREATE INDEX IF NOT EXISTS kehoachbe_lotrinh_tuan_muc_bai ON kehoachbe_lotrinh_tuan_muc(baiHocId);

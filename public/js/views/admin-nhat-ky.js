@@ -198,6 +198,7 @@ Object.assign(App.views.admin, {
       'kehoachbe-nhin-lai': 'Ghi nhìn lại cuối tháng',
       'kehoachbe-sap-xep-bai': 'Sắp xếp thứ tự bài trong kho bài học',
       'kehoachbe-nap-bai': 'Nạp danh sách bài học từ tệp Excel',
+      'kehoachbe-nap-lo-trinh': 'Nạp lộ trình Cambridge theo tuần từ tệp Excel',
       'baocaohoctap-gui': 'Gửi báo cáo học tập chờ duyệt',
       'baocaohoctap-duyet': 'Duyệt báo cáo học tập',
       'baocaohoctap-tra-lai': 'Trả lại báo cáo cho cô',
