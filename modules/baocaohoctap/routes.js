@@ -100,8 +100,8 @@ const NHOM_CHUONG_TRINH = [
 // kehoachbe; mã lạ (góc mới chưa chép sang đây) thì để trống, không lộ mã.
 const TEN_GOC = {
   'toan': 'Toán',
-  'tieng-viet': 'Tiếng Việt',
-  'cambridge': 'Tiếng Anh (Cambridge)',
+  'tieng-viet': 'Ngôn ngữ',
+  'cambridge': 'Cambridge',
   'thuc-hanh-cuoc-song': 'Thực hành cuộc sống',
   'giac-quan': 'Giác quan',
   'van-hoa': 'Văn hoá',

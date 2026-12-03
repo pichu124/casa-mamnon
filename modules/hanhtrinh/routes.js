@@ -126,8 +126,8 @@ const MA_LINH_VUC = LINH_VUC.map(x => x[0]);
 // đối chiếu bản chép này với hai bản ở Kế hoạch và Báo cáo.
 const GOC_KE_HOACH = [
   ['toan', 'Toán'],
-  ['tieng-viet', 'Tiếng Việt'],
-  ['cambridge', 'Tiếng Anh (Cambridge)'],
+  ['tieng-viet', 'Ngôn ngữ'],
+  ['cambridge', 'Cambridge'],
   ['thuc-hanh-cuoc-song', 'Thực hành cuộc sống'],
   ['giac-quan', 'Giác quan'],
   ['van-hoa', 'Văn hoá'],
@@ -145,17 +145,17 @@ const CHUONG_TRINH_CUA_GOC = {
 function chuongTrinhCuaGoc(ma) {
   return CHUONG_TRINH_CUA_GOC[String(ma || '')] || 'chu-nhiem';
 }
-// MỤC CON CỦA KẾ HOẠCH (góp ý 18/11): Cambridge chia Communication and
-// Language / Maths / Let's Explore, Thể chất chia vận động thô / tinh. Chép
-// từ `LINH_VUC_CON` của Kế hoạch (mã, tên, góc cha), cùng lý do và cùng bài
-// đối chiếu với bản chép `GOC_KE_HOACH` ở trên.
+// MỤC CON CỦA KẾ HOẠCH (góp ý 18/11; chủ dự án đổi 03/12): Cambridge chia
+// Communication and Language / Maths / Let's Explore, Ngôn ngữ chia Tiếng
+// Việt / Tiếng Anh, Thể chất không chia. Chép từ `LINH_VUC_CON` của Kế hoạch
+// (mã, tên, góc cha), cùng lý do và cùng bài đối chiếu với bản chép
+// `GOC_KE_HOACH` ở trên.
 const LINH_VUC_CON_KH = [
   ['cam-giao-tiep', 'Communication and Language', 'cambridge'],
   ['cam-toan', 'Maths', 'cambridge'],
   ['cam-kham-pha', "Let's Explore", 'cambridge'],
-  ['tieng-anh', 'Tiếng Anh', 'cambridge'],
-  ['van-dong-tho', 'Vận động thô', 'the-chat'],
-  ['van-dong-tinh', 'Vận động tinh', 'the-chat'],
+  ['ngon-ngu-viet', 'Tiếng Việt', 'tieng-viet'],
+  ['ngon-ngu-anh', 'Tiếng Anh', 'tieng-viet'],
 ];
 
 const TOI_DA_MO_TA = 1000;

@@ -57,6 +57,7 @@ const huyHieu = require('../../lib/huy-hieu');
 const baoNT = require('../../lib/bao-nha-truong');
 const tbnv = require('../../lib/thong-bao-nv');
 const tbb = require('../../lib/thong-bao-be');
+const xlsx = require('../../lib/xlsx');
 
 const THANG_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -67,8 +68,11 @@ const THANG_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 // nguyên vì kế hoạch đã lưu và mẫu báo cáo đang trỏ vào mã đó; chỉ đổi nhãn.
 const GOC_LINH_VUC = [
   ['toan', 'Toán'],
-  ['tieng-viet', 'Tiếng Việt'],
-  ['cambridge', 'Tiếng Anh (Cambridge)'],
+  // Chủ dự án đổi 03/12: góc này gọi là "Ngôn ngữ", chia hai mục con Tiếng
+  // Việt / Tiếng Anh (tiếng Anh của nhà trẻ gộp vào đây). Mã giữ nguyên.
+  ['tieng-viet', 'Ngôn ngữ'],
+  // Cambridge chỉ còn ba môn, không còn phần "Tiếng Anh" riêng (03/12).
+  ['cambridge', 'Cambridge'],
   ['thuc-hanh-cuoc-song', 'Thực hành cuộc sống'],
   ['giac-quan', 'Giác quan'],
   ['van-hoa', 'Văn hoá'],
@@ -203,16 +207,27 @@ const BAI_MAC_DINH = {
 // LĨNH VỰC CON (góp ý 20/10) — một tầng xếp mục NẰM TRÊN góc, không thay góc:
 // kế hoạch đã lưu vẫn trỏ vào mã góc như cũ. Mỗi dòng: [mã, tên, góc cha, lứa
 // mặc định của bài chưa gắn lứa (null = theo luật chung của `luaApDung`)].
-// Năm góc Montessori không chia mục con.
+//
+// Chủ dự án đổi 03/12: Cambridge chỉ còn ba môn (bỏ mục 'tieng-anh' của nhà
+// trẻ); góc Ngôn ngữ chia Tiếng Việt / Tiếng Anh; Thể chất KHÔNG chia mục nữa
+// (bỏ 'van-dong-tho' / 'van-dong-tinh'). Mã đã bỏ vẫn còn trong bảng
+// `kehoachbe_baihoc_con` — chỉ thôi đọc, bài mang nó coi như chưa xếp mục.
 const LUA_MAU_GIAO = ['3-4', '4-5', '5-6'];
 const LINH_VUC_CON = [
   ['cam-giao-tiep', 'Communication and Language', 'cambridge', LUA_MAU_GIAO],
   ['cam-toan', 'Maths', 'cambridge', LUA_MAU_GIAO],
   ['cam-kham-pha', "Let's Explore", 'cambridge', LUA_MAU_GIAO],
-  ['tieng-anh', 'Tiếng Anh', 'cambridge', ['0-3']],
-  ['van-dong-tho', 'Vận động thô', 'the-chat', null],
-  ['van-dong-tinh', 'Vận động tinh', 'the-chat', null],
+  ['ngon-ngu-viet', 'Tiếng Việt', 'tieng-viet', null],
+  ['ngon-ngu-anh', 'Tiếng Anh', 'tieng-viet', null],
 ];
+function laMucConDangDung(ma) {
+  return LINH_VUC_CON.some(([m]) => m === ma);
+}
+// CAMBRIDGE CHỈ CHO LỨA 3–6 (chủ dự án 03/12): nhà trẻ có Montessori & Kỹ năng
+// sống và Thể chất. Kế hoạch Cambridge đã lưu của bé nhà trẻ vẫn đọc được —
+// chỉ không lập mới.
+const CT_CHI_MAU_GIAO = ['nuoc-ngoai'];
+const GOC_CHI_MAU_GIAO = ['cambridge'];
 // Môn Cambridge hiệu trưởng TẮT ĐƯỢC cho một cơ sở (góp ý 18/11): cơ sở chỉ
 // dạy tiếng Anh thì "tắt 2 môn còn lại". Communication and Language là phần
 // tiếng Anh nên không nằm ở đây.
@@ -236,28 +251,39 @@ const CON_CUA_BAI_MAC_DINH = {
   'Greetings & songs': 'cam-giao-tiep', 'Classroom objects': 'cam-giao-tiep',
   'Numbers 1–10': 'cam-toan', 'Shapes': 'cam-toan', 'Big and small': 'cam-toan', 'Patterns': 'cam-toan',
   'Animals': 'cam-kham-pha', 'Body parts': 'cam-kham-pha', 'Weather': 'cam-kham-pha',
-  'Đi theo vạch': 'van-dong-tho', 'Bật xa tại chỗ': 'van-dong-tho', 'Ném bóng trúng đích': 'van-dong-tho',
-  'Bò chui qua cổng': 'van-dong-tho', 'Đi thăng bằng trên ghế': 'van-dong-tho',
-  'Chuyền bóng qua đầu': 'van-dong-tho', 'Chạy đổi hướng theo hiệu lệnh': 'van-dong-tho',
-  'Nhảy lò cò': 'van-dong-tho', 'Leo thang gióng': 'van-dong-tho', 'Khởi động cùng nhạc': 'van-dong-tho',
-  'Xâu hạt theo mẫu': 'van-dong-tinh', 'Cắt giấy theo đường thẳng': 'van-dong-tinh',
 };
 
 // KHO BÀI NHÀ TRẺ (lứa 0–3) — điểm xuất phát cho nhóm nhà trẻ, văn phòng sửa /
 // ẩn được như mọi bài khác. Mỗi dòng: [góc, lĩnh vực con, tên các bài]. Nạp
 // đúng MỘT lần (dấu `DOT_NHA_TRE` ở bảng `kehoachbe_dot_nap`), kể cả vào CSDL
 // đang chạy.
+//
+// Chủ dự án đổi 03/12: tiếng Anh nhà trẻ nằm ở Ngôn ngữ › Tiếng Anh, Thể chất
+// không chia mục. CSDL đã nạp đợt này theo bố cục cũ thì đợt `DOT_NGON_NGU`
+// dưới đây chuyển giúp.
 const DOT_NHA_TRE = 'bai-nha-tre';
 const BAI_NHA_TRE = [
   ['toan', '', ['Hộp thả hình khối', 'Xếp vòng theo cột', 'Đếm cùng cô 1–3', 'Phân loại to – nhỏ']],
-  ['tieng-viet', '', ['Gọi tên đồ vật thật', 'Giỏ đồ vật – tranh', 'Đồng dao', 'Xem sách tranh cùng cô']],
+  ['tieng-viet', 'ngon-ngu-viet', ['Gọi tên đồ vật thật', 'Giỏ đồ vật – tranh', 'Đồng dao', 'Xem sách tranh cùng cô']],
+  ['tieng-viet', 'ngon-ngu-anh', ['Hello song', 'Animal sounds', 'Head shoulders knees and toes', 'Numbers 1–3', 'Bye-bye song']],
   ['thuc-hanh-cuoc-song', '', ['Tự cầm cốc', 'Tự xúc ăn', 'Cất giày lên kệ', 'Mở – đóng nắp hộp']],
   ['giac-quan', '', ['Giỏ kho báu', 'Hộp bóng vật thật', 'Lắc hộp âm thanh', 'Xếp tháp 3 khối']],
   ['van-hoa', '', ['Tranh con vật quen thuộc', 'Tưới cây cùng cô', 'Ngắm trời nắng, trời mưa', 'Hát về gia đình']],
-  ['cambridge', 'tieng-anh', ['Hello song', 'Animal sounds', 'Head shoulders knees and toes', 'Numbers 1–3', 'Bye-bye song']],
-  ['the-chat', 'van-dong-tho', ['Bò qua đường hầm', 'Đi men theo ghế', 'Đá bóng', 'Leo bậc thấp']],
-  ['the-chat', 'van-dong-tinh', ['Bỏ hạt to vào lọ', 'Xé giấy', 'Nặn đất mềm', 'Xâu vòng to']],
+  ['the-chat', '', ['Bò qua đường hầm', 'Đi men theo ghế', 'Đá bóng', 'Leo bậc thấp',
+    'Bỏ hạt to vào lọ', 'Xé giấy', 'Nặn đất mềm', 'Xâu vòng to']],
 ];
+
+// ĐỢT CHUYỂN NGÔN NGỮ (chủ dự án 03/12) — nạp đúng MỘT lần, dấu ở
+// `kehoachbe_dot_nap`:
+//   1. Bài góc Ngôn ngữ chưa xếp mục → mục "Tiếng Việt" (chỉ THÊM dòng mục con).
+//   2. Mỗi bài đang dùng ở mục cũ 'tieng-anh' (Cambridge của nhà trẻ) → một bài
+//      MỚI cùng tên, mô tả, lứa ở Ngôn ngữ › Tiếng Anh; bài cũ được ẨN.
+// Vì sao tạo bài mới thay vì đổi góc của bài cũ: kế hoạch đã lưu trỏ vào mã
+// bài, và góc của bài quyết định nó thuộc PHẦN chương trình nào (trạng thái
+// duyệt, ai được nhìn lại). Đổi góc là bài đã duyệt ở phần Cambridge nhảy sang
+// phần Montessori — đổi nghĩa dữ liệu cũ. Bài cũ ẩn đi vẫn hiện đúng tên trong
+// kế hoạch đã lập. Không DELETE dòng nào.
+const DOT_NGON_NGU = 'ngon-ngu-0312';
 
 // BỘ MỨC ĐÁNH GIÁ — đọc từ `lib/nhan-danh-gia.js`, nguồn chung của mọi phân
 // hệ (Đ271): nhà trường thêm / ẩn mức, sửa chữ, ký tự quy ước (M/S/W/N/NA…)
@@ -294,6 +320,17 @@ const TOI_DA_TEN_BAI = 120;
 const TOI_DA_MO_TA = 300;
 const TOI_DA_LY_DO = 500;
 const TOI_DA_DE_XUAT_NOI_DUNG = 1500;
+// Nạp danh sách bài từ Excel (03/12): trần tệp và số hàng — chặn tệp lỗi, một
+// kho bài của trường chỉ vài trăm bài.
+const TOI_DA_TEP_BAI = 2 * 1024 * 1024;
+const TOI_DA_DONG_NAP = 500;
+const COT_TEP_BAI = ['Lĩnh vực', 'Môn / lĩnh vực con', 'Lứa tuổi', 'Tên bài', 'Mô tả / mục tiêu'];
+
+// Bỏ dấu, chữ thường, chỉ giữ chữ và số — để so khớp chữ người dùng gõ.
+function boDau(s) {
+  return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+}
 
 function thangNay() {
   return ngay.thangNay();
@@ -308,6 +345,16 @@ function thangNay() {
 const MA_CT = nhomCo.NHOM.map(x => x[0]);
 function gocCuaCt(ct) {
   return MA_GOC.filter(g => chuongTrinhCuaGoc(g) === ct);
+}
+// Chương trình bé học được theo lứa của kho bài: nhà trẻ không có Cambridge
+// (chủ dự án 03/12). Chưa rõ lứa (thiếu ngày sinh) thì cả ba như trước.
+function ctCuaLua(lua) {
+  return lua === '0-3' ? MA_CT.filter(ct => !CT_CHI_MAU_GIAO.includes(ct)) : MA_CT.slice();
+}
+// Bài / mục đang có của một bản (mã bài, hoặc góc + nội dung) thì vẫn giữ
+// được — luật chỉ chặn THÊM MỚI phần bé không học.
+function tenNhomKhongHoc(ct) {
+  return `Nhóm nhà trẻ không học phần ${nhomCo.CHUONG_TRINH[ct] || ct}`;
 }
 
 // LỨA TUỔI CỦA KHO BÀI: nhà trẻ (dưới 3 tuổi) và ba lứa 3–4, 4–5, 5–6 nhà
@@ -377,8 +424,32 @@ function napBaiNhaTre(db, luc) {
   }
   db.run('INSERT INTO kehoachbe_dot_nap (dot, luc) VALUES (?, ?)', [DOT_NHA_TRE, luc]);
 }
+function napNgonNgu(db, luc) {
+  db.run(`INSERT INTO kehoachbe_baihoc_con (baiHocId, linhVucCon, capNhatLuc)
+          SELECT id, 'ngon-ngu-viet', ? FROM kehoachbe_baihoc
+           WHERE gocLinhVuc = 'tieng-viet' AND id NOT IN (SELECT baiHocId FROM kehoachbe_baihoc_con)`, [luc]);
+  const cu = db.all('kehoachbe_baihoc',
+    `SELECT b.* FROM kehoachbe_baihoc b JOIN kehoachbe_baihoc_con c ON c.baiHocId = b.id
+      WHERE c.linhVucCon = 'tieng-anh' AND b.active = 1 ORDER BY b.thuTu, b.rowid`);
+  for (const b of cu) {
+    const daCo = db.first('kehoachbe_baihoc',
+      `SELECT b.id FROM kehoachbe_baihoc b JOIN kehoachbe_baihoc_con c ON c.baiHocId = b.id
+        WHERE b.gocLinhVuc = 'tieng-viet' AND c.linhVucCon = 'ngon-ngu-anh' AND b.ten = ? AND b.active = 1`, [b.ten]);
+    if (!daCo) {
+      const id = db.nextId('khbh');
+      const thuTu = db.count("SELECT COALESCE(MAX(thuTu) + 1, 0) AS n FROM kehoachbe_baihoc WHERE gocLinhVuc = 'tieng-viet'");
+      db.insert('kehoachbe_baihoc', { id, gocLinhVuc: 'tieng-viet', ten: b.ten, moTa: b.moTa || '', thuTu, active: 1, nguoiTao: null, taoLuc: luc });
+      db.run("INSERT INTO kehoachbe_baihoc_con (baiHocId, linhVucCon, capNhatLuc) VALUES (?, 'ngon-ngu-anh', ?)", [id, luc]);
+      const lua = db.all('kehoachbe_baihoc_lua', 'SELECT lua FROM kehoachbe_baihoc_lua WHERE baiHocId = ?', [b.id]).map(r => r.lua);
+      for (const l of (lua.length ? lua : ['0-3'])) db.run('INSERT INTO kehoachbe_baihoc_lua (baiHocId, lua) VALUES (?, ?)', [id, l]);
+    }
+    db.run('UPDATE kehoachbe_baihoc SET active = 0 WHERE id = ?', [b.id]);
+  }
+  db.run('INSERT INTO kehoachbe_dot_nap (dot, luc) VALUES (?, ?)', [DOT_NGON_NGU, luc]);
+}
 function napDanhMuc(db) {
   const luc = new Date().toISOString();
+  const daNap = (dot) => !!db.count('SELECT COUNT(*) AS n FROM kehoachbe_dot_nap WHERE dot = ?', [dot]);
   if (!db.count('SELECT COUNT(*) AS n FROM kehoachbe_baihoc')) {
     db.tx(() => {
       for (const [goc, ds] of Object.entries(BAI_MAC_DINH)) {
@@ -386,9 +457,10 @@ function napDanhMuc(db) {
       }
       napBaiNhaTre(db, luc);
     });
-  } else if (!db.count('SELECT COUNT(*) AS n FROM kehoachbe_dot_nap WHERE dot = ?', [DOT_NHA_TRE])) {
+  } else if (!daNap(DOT_NHA_TRE)) {
     db.tx(() => napBaiNhaTre(db, luc));
   }
+  if (!daNap(DOT_NGON_NGU)) db.tx(() => napNgonNgu(db, luc));
 }
 
 module.exports = (app, { db, modules }) => {
@@ -457,7 +529,9 @@ module.exports = (app, { db, modules }) => {
       `SELECT * FROM kehoachbe_baihoc ${tatCa ? '' : 'WHERE active = 1'} ORDER BY gocLinhVuc, thuTu, rowid`)
       .map(b => {
         const l = lua.get(b.id) || [];
-        const c = con.get(b.id) || '';
+        // Mục con đã bỏ (03/12: vận động thô / tinh, tiếng Anh của Cambridge)
+        // thì thôi đọc — bài coi như chưa xếp mục, dòng cũ vẫn nằm trong bảng.
+        const c = laMucConDangDung(con.get(b.id)) ? con.get(b.id) : '';
         return { ...b, active: b.active !== 0, lua: l, linhVucCon: c, luaApDung: luaApDung(l, c) };
       })
       .filter(b => !tat || !tat.has(b.linhVucCon));
@@ -729,7 +803,10 @@ module.exports = (app, { db, modules }) => {
   //
   // `tat` (góp ý 18/11): mục con cơ sở đang tắt — bài MỚI thuộc đó bị từ chối;
   // bài có trong `daTich` (đã tích từ trước khi tắt) thì vẫn giữ được.
-  function docBaiHoc(x, res, ct = null, { tat = null, daTich = null } = {}) {
+  //
+  // `ctBe` (03/12): chương trình bé này học được — bài MỚI của phần khác (nhà
+  // trẻ với Cambridge) bị từ chối; bài đã tích từ trước thì giữ được.
+  function docBaiHoc(x, res, ct = null, { tat = null, daTich = null, ctBe = null, tenBe = '' } = {}) {
     if (!x || !Array.isArray(x.baiHoc)) return null;
     const ra = [];
     const daCo = new Set();
@@ -740,6 +817,11 @@ module.exports = (app, { db, modules }) => {
       if (!bai) { res.status(400).json({ error: 'Có bài học không còn trong danh mục' }); return undefined; }
       if (ct && chuongTrinhCuaGoc(bai.gocLinhVuc) !== ct) {
         res.status(400).json({ error: `Bài "${bai.ten}" không thuộc chương trình ${nhomCo.CHUONG_TRINH[ct] || ct}` });
+        return undefined;
+      }
+      const ctBai = chuongTrinhCuaGoc(bai.gocLinhVuc);
+      if (ctBe && !ctBe.includes(ctBai) && !(daTich && daTich.has(id))) {
+        res.status(400).json({ error: `${tenNhomKhongHoc(ctBai)} nên bài "${bai.ten}" không thêm cho bé ${tenBe} được` });
         return undefined;
       }
       if (tat && tat.size && !(daTich && daTich.has(id)) && tat.has(conCuaBai(id))) {
@@ -760,7 +842,7 @@ module.exports = (app, { db, modules }) => {
 
   // Đọc mục chữ ("Việc khác") từ thân yêu cầu; `ct` = chỉ góc của chương trình
   // đó. Lỗi thì đã trả 400 và trả về undefined.
-  function docMuc(x, res, ct = null) {
+  function docMuc(x, res, ct = null, { ctBe = null, mucCu = [], tenBe = '' } = {}) {
     const gocCt = ct ? gocCuaCt(ct) : null;
     const muc = [];
     for (const m of ((x || {}).muc || [])) {
@@ -772,6 +854,11 @@ module.exports = (app, { db, modules }) => {
       }
       const noiDung = chuoi((m || {}).noiDung, TOI_DA_NOI_DUNG);
       if (!noiDung) continue;   // ô trống là ô cô chưa định làm gì ở góc đó
+      const ctMuc = chuongTrinhCuaGoc(goc);
+      if (ctBe && !ctBe.includes(ctMuc) && !mucCu.some(o => o.gocLinhVuc === goc && o.noiDung === noiDung)) {
+        res.status(400).json({ error: `${tenNhomKhongHoc(ctMuc)} nên không thêm việc mới cho bé ${tenBe} được` });
+        return undefined;
+      }
       muc.push({ gocLinhVuc: goc, noiDung });
     }
     if (muc.length > TOI_DA_MUC_MOI_BE) {
@@ -1061,12 +1148,15 @@ module.exports = (app, { db, modules }) => {
     const lichSu = lichSuCuaNhom(be.map(b => b.id), thang);
     const danhSach = be.map(b => {
       const ke = keCuaBe(b.id, thang);
+      const lua = luaKhoCuaBe(b.dob, thang, khaiLua);
       return {
         studentId: b.id, hoTen: b.name, avatar: b.avatar, ke,
         // Các tháng trước, mới nhất trước (góp ý 20/10, N3) — khoá thêm.
         lichSu: lichSu.get(b.id),
         // Lứa của kho bài cho bé này ở tháng đang xem (góp ý 06/10, mục 6).
-        lua: luaKhoCuaBe(b.dob, thang, khaiLua),
+        lua,
+        // Chương trình bé học được theo lứa (03/12: nhà trẻ không có Cambridge).
+        ctCuaBe: ctCuaLua(lua),
         // Gợi ý từ tháng gần nhất — chỉ khi bé CHƯA có bản tháng này; đã có
         // bản thì cô đã quyết rồi, gợi ý nữa là nói chen.
         goiY: ke ? null : goiYChoThang(b.id, thang),
@@ -1088,7 +1178,13 @@ module.exports = (app, { db, modules }) => {
       // KHÔNG ĐỔI KHOÁ CŨ. `gocLinhVuc` giữ nguyên hình dạng cũ cộng đúng một
       // trường, nên điện thoại đang giữ bản app cũ đọc nó y như trước và
       // không hề biết `chuongTrinhTab` có mặt.
-      chuongTrinhTab: tabChuongTrinh(),
+      //
+      // Chủ dự án 03/12: chỉ những phần nhóm này học — nhóm toàn bé nhà trẻ
+      // không có tab Cambridge, trừ khi tháng này còn bản Cambridge cũ để đọc.
+      chuongTrinhTab: danhSach.length
+        ? tabChuongTrinh().filter(t => danhSach.some(x => x.ctCuaBe.includes(t.ma)
+          || (x.ke && x.ke.chuongTrinh && x.ke.chuongTrinh[t.ma] && x.ke.chuongTrinh[t.ma].coNoiDung)))
+        : tabChuongTrinh(),
       // Bộ mức hiện hành (Đ271), kể cả mức đã ẩn (`an`) để bản cũ còn ra chữ.
       ketQua: ndg.choManHinh(db),
       nhanBai: NHAN_BAI.map(([ma, ten]) => ({ ma, ten })),
@@ -1134,6 +1230,8 @@ module.exports = (app, { db, modules }) => {
       nhanBai: NHAN_BAI.map(([ma, ten]) => ({ ma, ten })),
       luaKho: luaKhoChoManHinh(),
       linhVucCon: linhVucConChoManHinh(),
+      // Chương trình chỉ dành cho mẫu giáo (03/12) — kho lọc lứa nhà trẻ thì ẩn.
+      ctChiMauGiao: CT_CHI_MAU_GIAO,
       baiHoc: danhMucBai({ tatCa }),
     });
   });
@@ -1175,9 +1273,15 @@ module.exports = (app, { db, modules }) => {
       if (con && !linhVucConHop(con, goc)) {
         return res.status(400).json({ error: 'Mục con này không thuộc góc lĩnh vực đã chọn' });
       }
+      // Mục con đã bỏ (03/12) không hiện trên màn nên màn gửi rỗng: giữ nguyên
+      // dòng cũ trong bảng, không xoá.
+      if (con === '' && cu && conCuaBai(cu.id) && !laMucConDangDung(conCuaBai(cu.id))) con = null;
     } else if (cu && cu.gocLinhVuc !== goc) {
       const cuCon = conCuaBai(cu.id);
-      if (cuCon && !linhVucConHop(cuCon, goc)) con = '';
+      if (cuCon && laMucConDangDung(cuCon) && !linhVucConHop(cuCon, goc)) con = '';
+    }
+    if (GOC_CHI_MAU_GIAO.includes(goc) && lua && lua.includes('0-3')) {
+      return res.status(400).json({ error: 'Cambridge chỉ dành cho lứa 3–6 tuổi — bỏ tích ô nhà trẻ giúp nhé' });
     }
 
     napDanhMucNeuTrong();
@@ -1201,7 +1305,7 @@ module.exports = (app, { db, modules }) => {
       { gocLinhVuc: goc, ten, active, lua: lua || undefined, linhVucCon: con === null ? undefined : con });
     const r = db.first('kehoachbe_baihoc', 'SELECT * FROM kehoachbe_baihoc WHERE id = ?', [id]);
     const luaBai = luaCuaBai(id);
-    const conBai = conCuaBai(id);
+    const conBai = laMucConDangDung(conCuaBai(id)) ? conCuaBai(id) : '';
     res.json({ ok: true, baiHoc: { ...r, active: r.active !== 0, lua: luaBai, linhVucCon: conBai, luaApDung: luaApDung(luaBai, conBai) } });
   }
 
@@ -1245,6 +1349,199 @@ module.exports = (app, { db, modules }) => {
     });
     db.audit(req.user.id, 'kehoachbe-sap-xep-bai', goc, { linhVucCon: con, soBai: ids.length });
     res.json({ ok: true, baiHoc: danhMucBai({ tatCa: true }).filter(x => x.gocLinhVuc === goc) });
+  });
+
+  // =========================================================================
+  // NẠP DANH SÁCH BÀI TỪ EXCEL (phiếu thử 02/12)
+  // =========================================================================
+  //
+  // Văn phòng tải tệp mẫu, điền mỗi hàng một bài, nạp lại → XEM TRƯỚC (hàng nào
+  // thêm, hàng nào đã có, hàng nào cần sửa) → Lưu. Cùng nếp với thực đơn và mẫu
+  // báo cáo: không ghi gì cho tới khi bấm Lưu, và lúc Lưu đọc lại chính tệp ấy.
+  //
+  // TRÙNG = BỎ QUA, KHÔNG CẬP NHẬT: bài cùng lĩnh vực, cùng môn, cùng tên với
+  // một bài đang dùng thì giữ nguyên bài đang có. Cập nhật thẳng là đổi lứa /
+  // mô tả của bài đã tích trong kế hoạch của bé mà không ai nhìn thấy.
+  //
+  // "ẨN BÀI CŨ" (tuỳ chọn): bài đang dùng của những môn có trong tệp mà tệp
+  // không nhắc tới thì ẨN (active = 0) — đúng cách kho bài vẫn ẩn bài, không
+  // xoá. Bài trùng tên trong tệp được giữ. Màn xem trước kể tên từng bài sẽ ẩn.
+  const tenGocCua = (ma) => (GOC_LINH_VUC.find(([m]) => m === ma) || [ma, ma])[1];
+  const tenConCua = (ma) => (LINH_VUC_CON.find(([m]) => m === ma) || [ma, ''])[1];
+  const tenLuaCua = (ma) => ({ '0-3': 'Nhà trẻ', '3-4': '3–4', '4-5': '4–5', '5-6': '5–6' })[ma] || ma;
+  const GOC_THEO_CHU = new Map();
+  for (const [ma, ten] of GOC_LINH_VUC) { GOC_THEO_CHU.set(boDau(ma), ma); GOC_THEO_CHU.set(boDau(ten), ma); }
+  // Tên cũ / tên trường hay gọi.
+  for (const [chu, ma] of [['Tiếng Việt', 'tieng-viet'], ['Tiếng Anh (Cambridge)', 'cambridge'], ['P.E', 'the-chat'], ['PE', 'the-chat']]) {
+    GOC_THEO_CHU.set(boDau(chu), ma);
+  }
+  function luaTheoChu(chu) {
+    const t = boDau(chu).replace(/\s*tuoi$/, '').trim();
+    if (t.startsWith('nha tre') || t === '0 3') return ['0-3'];
+    if (t === 'mau giao') return LUA_MAU_GIAO.slice();
+    const k = /^(\d) (\d)$/.exec(t);
+    return k && MA_LUA_KHO.includes(`${k[1]}-${k[2]}`) ? [`${k[1]}-${k[2]}`] : null;
+  }
+
+  // Đọc tệp → { dong, canhBao } hoặc { loi }. KHÔNG ghi gì.
+  // `canhBao[].chan`: hàng phải sửa trước khi lưu; còn lại là lời nhắc.
+  function docTepBai(buf) {
+    const bang = xlsx.doc(buf);
+    const thuTu = [...bang.filter(b => b.ten === 'Bài học'), ...bang.filter(b => b.ten !== 'Bài học')];
+    let trang = null; let dau = -1;
+    for (const b of thuTu) {
+      for (let r = 0; r < Math.min(6, b.hang.length) && !trang; r++) {
+        if ((b.hang[r] || []).some(x => boDau(x).startsWith('ten bai'))) { trang = b; dau = r; }
+      }
+      if (trang) break;
+    }
+    if (!trang) return { loi: 'Tệp không có cột "Tên bài". Tải tệp mẫu của app về rồi điền vào đó nhé.' };
+    const cot = {};
+    (trang.hang[dau] || []).forEach((x, i) => {
+      const t = boDau(x);
+      const dat = (k) => { if (cot[k] === undefined) cot[k] = i; };
+      if (t.startsWith('ten')) dat('ten');
+      else if (t.startsWith('mon') || t.includes('linh vuc con')) dat('con');
+      else if (t.startsWith('linh vuc') || t.startsWith('goc')) dat('goc');
+      else if (t.startsWith('lua') || t.includes('do tuoi')) dat('lua');
+      else if (t.startsWith('mo ta') || t.includes('muc tieu')) dat('moTa');
+    });
+    if (cot.goc === undefined) return { loi: 'Tệp không có cột "Lĩnh vực". Tải tệp mẫu của app về rồi điền vào đó nhé.' };
+    const o = (h, k) => (cot[k] === undefined ? '' : String(h[cot[k]] == null ? '' : h[cot[k]]).trim());
+    const dong = []; const canhBao = [];
+    const daGap = new Map();
+    for (let r = dau + 1; r < trang.hang.length; r++) {
+      const h = trang.hang[r] || [];
+      const hang = r + 1;
+      if (!h.some(x => String(x == null ? '' : x).trim())) continue;
+      const chan = (loi) => canhBao.push({ hang, chan: true, loi: `Hàng ${hang}: ${loi}` });
+      const ten = o(h, 'ten').replace(/\s+/g, ' ');
+      if (!ten) { canhBao.push({ hang, chan: false, loi: `Hàng ${hang} có chữ nhưng chưa có tên bài — app bỏ qua hàng này.` }); continue; }
+      if (ten.length > TOI_DA_TEN_BAI) { chan(`tên bài dài quá ${TOI_DA_TEN_BAI} ký tự.`); continue; }
+      const chuGoc = o(h, 'goc');
+      const goc = GOC_THEO_CHU.get(boDau(chuGoc));
+      if (!goc) {
+        chan(`${chuGoc ? `lĩnh vực "${chuGoc}" app chưa biết` : 'chưa ghi lĩnh vực'} — ghi một trong: ${GOC_LINH_VUC.map(x => x[1]).join(', ')}.`);
+        continue;
+      }
+      const conCuaGoc = LINH_VUC_CON.filter(([, , g]) => g === goc);
+      const chuCon = o(h, 'con');
+      let con = '';
+      if (conCuaGoc.length) {
+        const k = conCuaGoc.find(([m, t]) => boDau(chuCon) && (boDau(m) === boDau(chuCon) || boDau(t) === boDau(chuCon)));
+        if (!k) {
+          const ds = conCuaGoc.map(x => x[1]);
+          chan(`${chuCon ? `môn "${chuCon}" không thuộc ${tenGocCua(goc)}` : `${tenGocCua(goc)} cần ghi môn`} — ghi một trong: ${ds.join(', ')}.`);
+          continue;
+        }
+        con = k[0];
+      } else if (chuCon) {
+        canhBao.push({ hang, chan: false, loi: `Hàng ${hang}: ${tenGocCua(goc)} không chia môn — app bỏ qua chữ "${chuCon}" ở cột Môn.` });
+      }
+      const lua = [];
+      let luaLoi = '';
+      for (const p of o(h, 'lua').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean)) {
+        const l = luaTheoChu(p);
+        if (!l) { luaLoi = p; break; }
+        for (const x of l) if (!lua.includes(x)) lua.push(x);
+      }
+      if (luaLoi) { chan(`lứa tuổi "${luaLoi}" app chưa hiểu — ghi Nhà trẻ, 3–4, 4–5 hoặc 5–6 (nhiều lứa cách nhau dấu phẩy).`); continue; }
+      if (GOC_CHI_MAU_GIAO.includes(goc) && lua.includes('0-3')) { chan('Cambridge chỉ dành cho lứa 3–6 tuổi, không ghi Nhà trẻ.'); continue; }
+      const moTa = o(h, 'moTa');
+      if (moTa.length > TOI_DA_MO_TA) { chan(`mô tả dài quá ${TOI_DA_MO_TA} ký tự.`); continue; }
+      const khoa = `${goc}|${con}|${boDau(ten)}`;
+      if (daGap.has(khoa)) {
+        canhBao.push({ hang, chan: false, loi: `Hàng ${hang}: bài "${ten}" trùng với hàng ${daGap.get(khoa)} trong tệp — app bỏ qua hàng này.` });
+        continue;
+      }
+      daGap.set(khoa, hang);
+      if (dong.length >= TOI_DA_DONG_NAP) return { loi: `Một lần nạp tối đa ${TOI_DA_DONG_NAP} bài — chia tệp ra nạp làm nhiều lần nhé.` };
+      dong.push({ hang, khoa, gocLinhVuc: goc, tenGoc: tenGocCua(goc), linhVucCon: con, tenCon: con ? tenConCua(con) : '',
+        lua, tenLua: lua.length ? lua.map(tenLuaCua).join(', ') : 'Theo mặc định của môn', ten, moTa });
+    }
+    return { dong, canhBao };
+  }
+
+  // Đối chiếu với kho đang dùng: hàng nào thêm, hàng nào đã có; bài nào sẽ ẩn
+  // nếu chọn "ẩn bài cũ". Mục con đã bỏ coi như chưa xếp mục (cùng luật kho).
+  function doiChieuKho(dong) {
+    const kho = danhMucBai();
+    const khoaCua = b => `${b.gocLinhVuc}|${b.linhVucCon}|${boDau(b.ten)}`;
+    const daCo = new Set(kho.map(khoaCua));
+    for (const d of dong) d.viec = daCo.has(d.khoa) ? 'trung' : 'them';
+    const mon = new Set(dong.map(d => `${d.gocLinhVuc}|${d.linhVucCon}`));
+    const giu = new Set(dong.map(d => d.khoa));
+    return kho.filter(b => mon.has(`${b.gocLinhVuc}|${b.linhVucCon}`) && !giu.has(khoaCua(b)))
+      .map(b => ({ id: b.id, ten: b.ten, tenGoc: tenGocCua(b.gocLinhVuc), tenCon: b.linhVucCon ? tenConCua(b.linhVucCon) : '' }));
+  }
+
+  app.get('/api/kehoachbe/bai-hoc/mau-excel', requireRole('teacher', 'admin'), (req, res) => {
+    if (chiVanPhong(req, res)) return;
+    const mon = GOC_LINH_VUC.map(([ma, ten]) => {
+      const con = LINH_VUC_CON.filter(([, , g]) => g === ma).map(x => x[1]);
+      return [`   • ${ten}${con.length ? ` — môn: ${con.join(', ')}` : ' — để trống cột Môn'}${GOC_CHI_MAU_GIAO.includes(ma) ? ' (chỉ lứa 3–6 tuổi)' : ''}`];
+    });
+    const huongDan = [
+      ['TỆP DANH SÁCH BÀI HỌC — Kho bài của Kế hoạch của bé'],
+      ['1. Mỗi hàng ở trang "Bài học" là một bài. Hàng trống thì app bỏ qua.'],
+      ['2. Cột "Lĩnh vực" ghi đúng một trong các lĩnh vực dưới đây; cột "Môn / lĩnh vực con" ghi môn của lĩnh vực đó (nếu có):'],
+      ...mon,
+      ['3. Cột "Lứa tuổi": Nhà trẻ, 3–4, 4–5 hoặc 5–6; nhiều lứa thì cách nhau dấu phẩy (ví dụ: 4–5, 5–6). Để trống = dùng cho mẫu giáo 3–6 tuổi.'],
+      [`4. "Tên bài" bắt buộc, tối đa ${TOI_DA_TEN_BAI} ký tự. "Mô tả / mục tiêu" không bắt buộc, tối đa ${TOI_DA_MO_TA} ký tự.`],
+      ['5. Bài cùng lĩnh vực, cùng môn, cùng tên với một bài đang có trong kho thì app GIỮ bài đang có, không thêm lần nữa.'],
+      ['6. Muốn thay hẳn danh sách của một môn: khi nạp, tích "Ẩn các bài cũ của những môn có trong tệp". Bài cũ được ẩn (không xoá) — kế hoạch đã lập vẫn hiện đúng tên bài.'],
+      [`7. Mỗi lần nạp tối đa ${TOI_DA_DONG_NAP} bài. Điền xong: lưu tệp (giữ dạng .xlsx), vào app → Kế hoạch của bé → Kho bài học → "Tải danh sách bài lên". App cho xem trước rồi mới lưu.`],
+      [''],
+      ['Ví dụ một hàng: Cambridge | Maths | 4–5, 5–6 | Counting to 20 | Đếm và nhận biết số đến 20'],
+    ];
+    const buf = xlsx.ghi([
+      { ten: 'Bài học', dongTieuDe: true, cot: [24, 30, 22, 44, 50], hang: [COT_TEP_BAI] },
+      { ten: 'Hướng dẫn', cot: [120], hang: huongDan },
+    ]);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="Danh-sach-bai-hoc.xlsx"');
+    res.send(buf);
+  });
+
+  app.post('/api/kehoachbe/bai-hoc/nap-excel', requireRole('teacher', 'admin'), (req, res) => {
+    if (chiVanPhong(req, res)) return;
+    const b = req.body || {};
+    const k = /^data:[^;,]*;base64,(.+)$/s.exec(String(b.tep || ''));
+    if (!k) return res.status(400).json({ error: 'Chưa nhận được tệp Excel' });
+    const buf = Buffer.from(k[1], 'base64');
+    if (buf.length > TOI_DA_TEP_BAI) return res.status(400).json({ error: 'Tệp quá lớn — danh sách bài học chỉ vài chục KB' });
+    let kq;
+    try { kq = docTepBai(buf); } catch (err) {
+      return res.status(400).json({ error: `Không đọc được tệp: ${err.message}. Mở bằng Excel rồi lưu lại dạng .xlsx thử nhé.` });
+    }
+    if (kq.loi) return res.status(400).json({ error: kq.loi });
+    const seAn = doiChieuKho(kq.dong);
+    const them = kq.dong.filter(d => d.viec === 'them');
+    const soTrung = kq.dong.length - them.length;
+    const hangLoi = kq.canhBao.filter(c => c.chan).map(c => c.hang);
+    if (!b.luu) {
+      return res.json({ dong: kq.dong.map(({ khoa: _k, ...d }) => d), canhBao: kq.canhBao,
+        soThem: them.length, soTrung, soLoi: hangLoi.length, seAn });
+    }
+    if (hangLoi.length) {
+      return res.status(400).json({ error: `Tệp còn ${hangLoi.length} hàng cần sửa (hàng ${hangLoi.join(', ')}) — sửa trong tệp rồi nạp lại nhé.` });
+    }
+    const anCu = b.anCu === true;
+    if (!them.length && !(anCu && seAn.length)) return res.status(400).json({ error: 'Tệp không có bài mới nào để thêm' });
+    const luc = new Date().toISOString();
+    db.tx(() => {
+      for (const d of them) {
+        const id = db.nextId('khbh');
+        const thuTu = db.count('SELECT COALESCE(MAX(thuTu) + 1, 0) AS n FROM kehoachbe_baihoc WHERE gocLinhVuc = ?', [d.gocLinhVuc]);
+        db.insert('kehoachbe_baihoc', { id, gocLinhVuc: d.gocLinhVuc, ten: d.ten, moTa: d.moTa, thuTu, active: 1, nguoiTao: req.user.id, taoLuc: luc });
+        if (d.linhVucCon) db.run('INSERT INTO kehoachbe_baihoc_con (baiHocId, linhVucCon, capNhatLuc) VALUES (?, ?, ?)', [id, d.linhVucCon, luc]);
+        for (const l of d.lua) db.run('INSERT OR IGNORE INTO kehoachbe_baihoc_lua (baiHocId, lua) VALUES (?, ?)', [id, l]);
+      }
+      if (anCu) for (const x of seAn) db.run('UPDATE kehoachbe_baihoc SET active = 0 WHERE id = ?', [x.id]);
+    });
+    const soAn = anCu ? seAn.length : 0;
+    db.audit(req.user.id, 'kehoachbe-nap-bai', null, { soThem: them.length, soTrung, soAn: soAn || undefined });
+    res.json({ ok: true, soThem: them.length, soTrung, soAn });
   });
 
   // ẨN chứ không xoá (active = 0): bài đã tích trong kế hoạch cũ vẫn phải
@@ -1311,6 +1608,7 @@ module.exports = (app, { db, modules }) => {
     const boQua = [];
     const xungDot = [];
     const tatNhom = tatCuaNhom(classId);
+    const khaiLua = luaNhom.khaiCua(db, classId);
     for (const x of ds) {
       const be = db.findStudent(chuoi((x || {}).studentId, 40));
       if (!be) return res.status(404).json({ error: 'Danh sách có bé không tồn tại' });
@@ -1372,12 +1670,15 @@ module.exports = (app, { db, modules }) => {
       // hoạch cho cả nhóm.
       if (db.beNgungHoSoHocTap(be.id)) { boQua.push(be.name); continue; }
 
-      const muc = docMuc(x, res, ct);
+      const ctBe = ctCuaLua(luaKhoCuaBe(be.dob, thang, khaiLua));
+      const hepCt = ctBe.length < MA_CT.length;
+      const muc = docMuc(x, res, ct, { ctBe: hepCt ? ctBe : null, mucCu: hepCt && cu ? mucCuaKe(cu.id) : [], tenBe: be.name });
       if (muc === undefined) return;
       // Bài tích chọn (đợt 2). `null` = màn hình không gửi trường này = không
       // đụng tới bài đã tích — bản app cũ trong điện thoại vẫn lưu ô chữ được.
       const baiHoc = docBaiHoc(x, res, ct, {
-        tat: tatNhom, daTich: tatNhom.size && cu ? new Set(baiCuaKe(cu.id).map(o => o.baiHocId)) : null,
+        tat: tatNhom, daTich: (tatNhom.size || hepCt) && cu ? new Set(baiCuaKe(cu.id).map(o => o.baiHocId)) : null,
+        ctBe: hepCt ? ctBe : null, tenBe: be.name,
       });
       if (baiHoc === undefined) return;
       sach.push({ be, cu, muc, baiHoc });
@@ -1505,11 +1806,20 @@ module.exports = (app, { db, modules }) => {
     let daDat = 0;
     let boQua = 0;
     const boQuaNgungHoSo = [];
+    // Bé nhà trẻ chỉ nhận phần của chương trình bé học (03/12) — không còn gì
+    // thì bỏ qua, kể tên riêng.
+    const boQuaNhaTre = [];
+    const khaiLua = luaNhom.khaiCua(db, classId);
+    const tinBai = thongTinBai(baiHoc.map(x => x.baiHocId));
     db.tx(() => {
       // Bé mà gia đình đã dừng phần hồ sơ học tập: bỏ qua, đếm riêng (Đ96).
       const ngung = db.dsBeNgungHoSoHocTap(beCuaNhom(classId).map(x => x.id));
       for (const be of beCuaNhom(classId)) {
         if (ngung.has(be.id)) { boQuaNgungHoSo.push(be.name); continue; }
+        const ctBe = ctCuaLua(luaKhoCuaBe(be.dob, thang, khaiLua));
+        const mucBe = muc.filter(m => ctBe.includes(chuongTrinhCuaGoc(m.gocLinhVuc)));
+        const baiBe = baiHoc.filter(x => ctBe.includes(chuongTrinhCuaGoc((tinBai.get(x.baiHocId) || {}).gocLinhVuc)));
+        if (!mucBe.length && !baiBe.length) { boQuaNhaTre.push(be.name); continue; }
         let k = db.first('kehoachbe_ke',
           'SELECT * FROM kehoachbe_ke WHERE studentId = ? AND thang = ?', [be.id, thang]);
         if (k && ct) {
@@ -1538,7 +1848,7 @@ module.exports = (app, { db, modules }) => {
         }
         if (ct) damBaoCt(k);
         const dangCo = mucCuaKe(k.id);
-        for (const m of muc) {
+        for (const m of mucBe) {
           if (dangCo.some(o => o.gocLinhVuc === m.gocLinhVuc)) continue;  // không đè phần cô đã nhập riêng
           db.insert('kehoachbe_muc', {
             id: db.nextId('khm'), keId: k.id,
@@ -1547,7 +1857,7 @@ module.exports = (app, { db, modules }) => {
           });
         }
         const baiDangCo = baiCuaKe(k.id);
-        for (const bh of baiHoc) {
+        for (const bh of baiBe) {
           if (baiDangCo.some(o => o.baiHocId === bh.baiHocId)) continue;  // bài cô đã tích riêng thì giữ nhãn cô chọn
           db.insert('kehoachbe_muc_bai', {
             id: db.nextId('khmb'), keId: k.id, baiHocId: bh.baiHocId, nhan: bh.nhan,
@@ -1564,7 +1874,7 @@ module.exports = (app, { db, modules }) => {
       }
     });
     db.audit(req.user.id, 'kehoachbe-dat-ca-nhom', classId, { thang, daDat, soMuc: muc.length, soBai: baiHoc.length });
-    res.json({ ok: true, daDat, boQua, boQuaNgungHoSo });
+    res.json({ ok: true, daDat, boQua, boQuaNgungHoSo, boQuaNhaTre });
   });
 
   // CHÉP THÁNG TRƯỚC — đường tắt số hai.
@@ -1601,6 +1911,7 @@ module.exports = (app, { db, modules }) => {
 
     // Môn cơ sở đang tắt thì không chép sang tháng mới (góp ý 18/11).
     const tatChep = tatCuaNhom(classId);
+    const khaiChep = luaNhom.khaiCua(db, classId);
     const luc = new Date().toISOString();
     let daChep = 0;
     let boQua = 0;
@@ -1624,7 +1935,10 @@ module.exports = (app, { db, modules }) => {
           if (tt.coNoiDung || (tt.trangThai !== 'nhap' && tt.trangThai !== 'tra-lai')) { boQua += 1; continue; }
         }
 
-        let muc = mucCuaKe(cu.id);
+        // Phần bé không học ở tháng đích (nhà trẻ với Cambridge, 03/12) thì
+        // không chép sang — bản tháng cũ vẫn nguyên.
+        const ctBe = ctCuaLua(luaKhoCuaBe(be.dob, thang, khaiChep));
+        let muc = mucCuaKe(cu.id).filter(m => ctBe.includes(chuongTrinhCuaGoc(m.gocLinhVuc)));
         if (ct) muc = muc.filter(m => chuongTrinhCuaGoc(m.gocLinhVuc) === ct);
         if (chiTiepTuc) muc = muc.filter(m => m.tiepTucThangSau);
         else muc = [...muc.filter(m => m.tiepTucThangSau), ...muc.filter(m => !m.tiepTucThangSau)];
@@ -1632,7 +1946,8 @@ module.exports = (app, { db, modules }) => {
         // trước và mang nhãn ÔN TẬP — tháng sau làm lại thì không còn là học
         // mới nữa. Bài đã thấy con làm được thì chép nguyên nhãn cô chọn.
         const laTiep = (m) => m.ketQua === 'tiep-tuc' || m.tiepTucThangSau;
-        let bai = baiCuaKe(cu.id).filter(m => m.gocLinhVuc && !tatChep.has(m.linhVucCon));   // bài đã gỡ khỏi danh mục thì thôi
+        let bai = baiCuaKe(cu.id).filter(m => m.gocLinhVuc && !tatChep.has(m.linhVucCon)   // bài đã gỡ khỏi danh mục thì thôi
+          && ctBe.includes(chuongTrinhCuaGoc(m.gocLinhVuc)));
         if (ct) bai = bai.filter(m => chuongTrinhCuaGoc(m.gocLinhVuc) === ct);
         if (chiTiepTuc) bai = bai.filter(laTiep);
         else bai = [...bai.filter(laTiep), ...bai.filter(m => !laTiep(m))];
@@ -2184,9 +2499,11 @@ module.exports = (app, { db, modules }) => {
     if (b.ban !== undefined && b.ban !== null) {
       if (!ctDx) return res.status(400).json({ error: 'Bản sửa cần ghi rõ phần chương trình nào' });
       const daTich = new Set(baiCuaKe(k.id).map(o => o.baiHocId));
-      const bai = docBaiHoc(b.ban, res, ctDx, { tat: tatCuaNhom(k.classId), daTich });
+      const beDx = db.findStudent(k.studentId) || {};
+      const ctBe = ctCuaLua(luaKhoCuaBe(beDx.dob, k.thang, luaNhom.khaiCua(db, k.classId)));
+      const bai = docBaiHoc(b.ban, res, ctDx, { tat: tatCuaNhom(k.classId), daTich, ctBe, tenBe: beDx.name || '' });
       if (bai === undefined) return;
-      const muc = docMuc(b.ban, res, ctDx);
+      const muc = docMuc(b.ban, res, ctDx, { ctBe, mucCu: mucCuaKe(k.id), tenBe: beDx.name || '' });
       if (muc === undefined) return;
       if (!(bai || []).length && !muc.length) {
         return res.status(400).json({ error: 'Bản sửa cần còn ít nhất một bài hoặc một việc' });
