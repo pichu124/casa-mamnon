@@ -2049,6 +2049,7 @@ module.exports = (app, { db, modules }) => {
     }
     napDanhMucNeuTrong();
     const daLan = new Map();
+    const maCuaLo = new Map();   // `lứa|mã` → { linhVucCon, ten } của tệp gặp đầu tiên trong lô
     const tep = b.tep.map((t, i) => {
       const ten = chuoi((t || {}).ten, 200) || `Tệp ${i + 1}`;
       const k = /^data:[^;,]*;base64,(.+)$/s.exec(String((t || {}).du || ''));
@@ -2065,7 +2066,17 @@ module.exports = (app, { db, modules }) => {
         return { ten, loi: `Tệp "${ten}" cùng lứa ${tenLuaDu(kq.lua)} và môn ${tenConCua(kq.linhVucCon)} với tệp "${daLan.get(khoa)}" — mỗi môn của mỗi lứa chỉ chọn một tệp.` };
       }
       daLan.set(khoa, ten);
-      return { ten, kq, dem: napMotTep(kq) };
+      // Mã đã thuộc môn khác trong CHÍNH lô này: xem riêng từng tệp thì cả hai
+      // đều "mới", lúc lưu tệp sau mới đụng — chặn ngay ở xem trước.
+      const trungLo = [];
+      for (const m of kq.mucTieu) {
+        const truoc = maCuaLo.get(`${kq.lua}|${m.ma}`);
+        if (!truoc) { maCuaLo.set(`${kq.lua}|${m.ma}`, { linhVucCon: kq.linhVucCon, ten }); continue; }
+        trungLo.push({ hang: null, chan: true, loi: `Mã ${m.ma} có ở cả tệp "${truoc.ten}" (môn ${tenConCua(truoc.linhVucCon)}) và tệp "${ten}" (môn ${tenConCua(kq.linhVucCon)}) của lứa ${tenLuaDu(kq.lua)} — mỗi mã chỉ thuộc một môn, sửa lại một trong hai tệp.` });
+      }
+      const dem = napMotTep(kq);
+      dem.canhBao.push(...trungLo);
+      return { ten, kq, dem };
     });
     const ket = tep.map(({ ten, kq, dem, loi }) => (loi ? { ten, loi } : {
       ten, lua: kq.lua, tenLua: tenLuaDu(kq.lua), linhVucCon: kq.linhVucCon, tenMon: tenConCua(kq.linhVucCon),
@@ -2090,16 +2101,25 @@ module.exports = (app, { db, modules }) => {
     const anCu = b.anCu === true && !daAnCamCu();
     const luc = new Date().toISOString();
     const tong = { soTuanMoi: 0, soMucTieuMoi: 0, soLienKetMoi: 0 };
-    db.tx(() => {
-      for (const t of tep) {
-        const d = napMotTep(t.kq, { ghi: true, userId: req.user.id, luc });
-        for (const k of Object.keys(tong)) tong[k] += d[k];
-      }
-      if (anCu) {
-        for (const x of seAn) db.run('UPDATE kehoachbe_baihoc SET active = 0 WHERE id = ?', [x.id]);
-        db.run('INSERT INTO kehoachbe_dot_nap (dot, luc) VALUES (?, ?)', [DOT_AN_CAM_CU, luc]);
-      }
-    });
+    // Lúc ghi, tệp sau thấy cả phần tệp trước vừa ghi: tệp nào lúc này mới
+    // vướng chỗ chặn thì huỷ cả giao dịch, không lưu nửa lô.
+    let vuong = null;
+    try {
+      db.tx(() => {
+        for (const t of tep) {
+          const d = napMotTep(t.kq, { ghi: true, userId: req.user.id, luc });
+          if (d.canhBao.some(c => c.chan)) { vuong = { ten: t.ten, loi: d.canhBao.find(c => c.chan).loi }; throw vuong; }
+          for (const k of Object.keys(tong)) tong[k] += d[k];
+        }
+        if (anCu) {
+          for (const x of seAn) db.run('UPDATE kehoachbe_baihoc SET active = 0 WHERE id = ?', [x.id]);
+          db.run('INSERT INTO kehoachbe_dot_nap (dot, luc) VALUES (?, ?)', [DOT_AN_CAM_CU, luc]);
+        }
+      });
+    } catch (err) {
+      if (err !== vuong) throw err;
+      return res.status(400).json({ error: `Tệp "${vuong.ten}" còn chỗ cần sửa: ${vuong.loi} Chưa lưu gì vào kho bài.` });
+    }
     const soAn = anCu ? seAn.length : 0;
     db.audit(req.user.id, 'kehoachbe-nap-lo-trinh', null,
       { lan: tep.map(t => `${t.kq.lua}|${t.kq.linhVucCon}`), ...tong, soAn: soAn || undefined });

@@ -14,7 +14,8 @@
 //   [C] "Bỏ hết cái hiện tại": bài Cambridge cũ bị ẨN đúng một lần, kế hoạch cũ
 //       vẫn ra tên cũ; nạp tệp kho bài kiểu Đ273 + ẩn cũ không đụng mục tiêu;
 //       sửa mục tiêu bằng đường sửa bài thường → 400.
-//   [D] Tệp sai → 400 tiếng Việt, không ghi gì; phân quyền.
+//   [D] Tệp sai → 400 tiếng Việt, không ghi gì; hai tệp khác môn chung một mã
+//       → xem trước chặn, lưu 400 cả lô; phân quyền.
 //   [E] Bổ sung sau khi nạp: chèn tuần ở mọi vị trí, sửa tên, đổi chỗ, ẩn tuần;
 //       thêm mục đã có / gõ mục mới, bỏ mục (nạp lại không bật lại); sửa / ẩn
 //       mục tiêu; nhật ký đúng mã; cô và phụ huynh bị chặn.
@@ -315,6 +316,25 @@ try {
     xemHai.status === 200 && !xemHai.data.tep[0].loi && /mỗi môn của mỗi lứa chỉ chọn một tệp/.test(xemHai.data.tep[1].loi || ''), xemHai.data?.tep);
   const luuHai = await nap({ tep: hai, luu: true });
   check('hai tệp cùng làn — lưu → 400, cả lô không lưu', luuHai.status === 400 && /Chưa lưu gì/.test(luuHai.data.error), luuHai.data);
+  // Hai tệp KHÁC môn nhưng chung một mã của cùng lứa: mỗi tệp xem riêng đều
+  // "mới", còn khi lưu thì tệp sau đụng mã tệp trước vừa ghi — trước đây lưu
+  // trả 200 và lặng lẽ bỏ mục của tệp sau.
+  const tepEslTrungMa = xlsx.ghi([
+    { ten: 'Đọc trước', hang: [['CAMBRIDGE EARLY YEARS 3 – ESL: Kế hoạch học theo tuần']] },
+    { ten: 'Kế hoạch theo tuần', dongTieuDe: true, hang: [COT_NHOM,
+      ['Block 1', 'Tuần 1', '1', 'Listening', 'Sounds', '3CL.ESLc.01', 'Listen to sounds (synthetic)', 'Focus'],
+      ['Block 1', 'Tuần 2', '2', 'Listening', 'Sounds', '3Mn.01', 'Count objects in group 1 (synthetic 3)', 'Focus']] },
+  ]);
+  const khacMon = [{ ten: 'EY3_Maths_Ke_hoach.xlsx', du: du(tepMaths({ ey: 3 })) }, { ten: 'EY3_ESL_Ke_hoach.xlsx', du: du(tepEslTrungMa) }];
+  const xemKhacMon = await nap({ tep: khacMon });
+  const chanKhacMon = (xemKhacMon.data?.tep?.[1]?.canhBao || []).filter(c => c.chan);
+  check('hai tệp khác môn chung mã 3Mn.01 — xem trước: tệp đầu lành, tệp sau bị chặn, lời báo nêu mã và cả hai tệp',
+    xemKhacMon.status === 200 && !(xemKhacMon.data.tep[0].canhBao || []).some(c => c.chan) && chanKhacMon.length === 1
+      && /3Mn\.01/.test(chanKhacMon[0].loi) && chanKhacMon[0].loi.includes('"EY3_Maths_Ke_hoach.xlsx"')
+      && chanKhacMon[0].loi.includes('"EY3_ESL_Ke_hoach.xlsx"'), xemKhacMon.data?.tep);
+  const luuKhacMon = await nap({ tep: khacMon, luu: true });
+  check('hai tệp khác môn chung mã — lưu → 400 tiếng Việt, cả lô không lưu',
+    luuKhacMon.status === 400 && /Chưa lưu gì/.test(luuKhacMon.data.error || ''), luuKhacMon);
   const dai = await nap({ tep: [{ ten: 'EY3_Maths.xlsx', du: du(tepMaths({ ey: 3, cauDai: true })) }] });
   const chanDai = (dai.data?.tep?.[0]?.canhBao || []).filter(c => c.chan);
   check('learning statement quá 600 ký tự — xem trước chặn đúng hàng', dai.status === 200 && chanDai.length === 2 && /600/.test(chanDai[0].loi), dai.data?.tep);
