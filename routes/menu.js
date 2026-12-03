@@ -773,9 +773,25 @@ function ghiChotChungDaSua(ds, lyDo, nguoiSua) {
   for (const x of ds) mau.ghiChotChung(x.campusId, x.date, x.sau);
   for (const [cs, ngayDoi] of theoCoSo(ds)) ghiLichSuDieuChinh(cs, ngayDoi, lyDo, nguoiSua);
 }
-function baoChotChungDaSua(ds, lyDo, nguoiSua) {
+// Báo gia đình cho một lượt lưu: bản chung (`doi`) và cơ sở giữ món chốt
+// (`chot`). MỖI NHÀ CỦA MỘT CƠ SỞ MỘT TIN (review vòng 3): cơ sở có trong `chot`
+// được tách nhóm khỏi các ngày `doi` (ngày ấy cơ sở ăn theo dòng bản chung, món
+// trước đúng là món họ đã thấy) và nhận một tin gồm cả hai loại ngày.
+function baoDieuChinhCaChot(campusId, doi, chot, lyDo, nguoiSua) {
+  let conLai = doi;
   let n = 0;
-  for (const [cs, ngayDoi] of theoCoSo(ds)) n += baoDieuChinh(cs, ngayDoi, lyDo, nguoiSua);
+  for (const [cs, ngayChot] of theoCoSo(chot)) {
+    const nhomCs = new Set(mau.nhomCuaPhamVi(cs));
+    const cua = [];
+    conLai = conLai.map(x => {
+      const tach = (x.nhom || []).filter(id => nhomCs.has(id));
+      if (!tach.length) return x;
+      cua.push({ ...x, nhom: tach });
+      return { ...x, nhom: x.nhom.filter(id => !nhomCs.has(id)) };
+    });
+    n += baoDieuChinh(cs, [...cua, ...ngayChot], lyDo, nguoiSua);
+  }
+  if (conLai.length) n += baoDieuChinh(campusId, conLai, lyDo, nguoiSua);
   return n;
 }
 // Kết quả "dieuChinh" của một lượt lưu: bản chung (`doi`) và cơ sở giữ món chốt (`chot`).
@@ -787,7 +803,7 @@ function ketQuaDieuChinh(campusId, doi, chot, lyDo, nguoiSua, them = {}) {
   });
   return {
     soNgay: new Set([...doi, ...chot].map(x => x.date)).size,
-    daGui: (doi.length ? baoDieuChinh(campusId, doi, lyDo, nguoiSua) : 0) + baoChotChungDaSua(chot, lyDo, nguoiSua),
+    daGui: baoDieuChinhCaChot(campusId, doi, chot, lyDo, nguoiSua),
   };
 }
 
@@ -904,7 +920,10 @@ function dieuChinhCuaNgay(campusId, menus) {
     [campusId || '', ...ds]);
   for (const m of menus) {
     const pv = campusId && m.rieng ? campusId : '';
-    const r = hang.find(x => x.date === m.date && ((x.campusId || '') === pv || (campusId && x.campusId === campusId)));
+    // Ngày ăn theo bản chung mà cơ sở có lịch sử của chính mình (món chốt): lịch
+    // sử của cơ sở trước — không dựa vào thứ tự `luc` khi hai dòng trùng giờ.
+    const r = (campusId && !m.rieng && hang.find(x => x.date === m.date && x.campusId === campusId))
+      || hang.find(x => x.date === m.date && (x.campusId || '') === pv);
     if (!r) continue;
     let truoc = null; let sau = null;
     try { truoc = JSON.parse(r.truoc || 'null'); sau = JSON.parse(r.sau || 'null'); } catch (_) { /* dòng hỏng: bỏ qua */ }
@@ -1701,7 +1720,8 @@ module.exports = (app) => {
     // Đường cũ, không còn nút (Đ268): ghi vào ngày gia đình đang xem của tuần đã
     // công bố thì phải qua thẻ Thực đơn tuần, có lý do và tin báo — không chép.
     if (chep.some(x => giaDinhDangXem(campusId, x.ngayDich) || chotChungSeDoi(campusId, [{ date: x.ngayDich, meals: x.meals }]).length)) {
-      return res.status(400).json({ error: 'Tuần này đã công bố cho phụ huynh — chép tuần không dùng được nữa. '
+      const coSo = !campusId && !mau.daCongBo('', dich);
+      return res.status(400).json({ error: `${coSo ? 'Có cơ sở đã công bố tuần này cho phụ huynh' : 'Tuần này đã công bố cho phụ huynh'} — chép tuần không dùng được nữa. `
         + 'Sửa từng ngày ở thẻ Thực đơn tuần, kèm lý do điều chỉnh nhé.' });
     }
     db.tx(() => {

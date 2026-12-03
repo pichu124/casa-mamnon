@@ -333,6 +333,32 @@ try {
     const tin2 = (await tinThucDon(PH)).filter(n => n.title.includes('thứ Ba 29/12')).map(n => n.body);
     check('bản chung đã công bố, sửa lại có lý do: cơ sở 1 theo, gia đình cơ sở 1 được báo',
       lan2.status === 200 && trua(sau2.get(N1).meals) === 'Thịt bò' && tin2.some(b => b.includes('Thịt bò')), [lan2.status, trua((sau2.get(N1) || {}).meals), tin2]);
+
+    // Review vòng 3: cùng một lượt sửa bản chung chạm ngày cơ sở 1 ăn theo DÒNG
+    // bản chung lẫn ngày cơ sở 1 giữ món chốt → mỗi nhóm của cơ sở 1 MỘT tin, đủ cả hai ngày.
+    const W4 = '2027-01-04';
+    const [M0, M1] = [W4, congNgay(W4, 1)];
+    const dongChung = await req('PUT', `/api/menu/${M1}`, { cookie: QT, body: { meals: bua5('chung có dòng', 1) } });
+    const cb4 = await req('POST', '/api/menu/cong-bo', { cookie: QT, body: { campusId: 'cs1', tuan: W4 } });
+    check('bối cảnh: thứ Ba 05/01 bản chung có dòng (chưa ai công bố), cơ sở 1 công bố tuần 04/01',
+      dongChung.status === 200 && cb4.status === 200, [dongChung.data, cb4.data]);
+    const lopCs1 = doc("SELECT classId FROM class_campus WHERE campusId = 'cs1'").map(r => r.classId);
+    const moc = doc('SELECT MAX(rowid) AS n FROM notifications')[0].n || 0;
+    const g4 = await xem(`tuan=${W4}`);
+    const luoi4 = g4.menus.map(m => ({ date: m.date,
+      meals: [M0, M1].includes(m.date) ? m.meals.map(b => (b.type === 'lunch' ? { ...b, items: [`Cá basa ${m.date.slice(8)}`] } : b)) : m.meals }));
+    const lan3 = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { ngay: luoi4, lyDo: 'Đổi nhà cung cấp cá' } });
+    const tinMoi = doc('SELECT audience, title, body FROM notifications WHERE rowid > ?', moc);
+    const theoLop = Object.fromEntries(lopCs1.map(id => [id, tinMoi.filter(n => n.audience === id)]));
+    check('một lượt sửa hai ngày (một ngày theo dòng bản chung, một ngày món chốt): mỗi nhóm cơ sở 1 nhận ĐÚNG 1 tin',
+      lan3.status === 200 && lopCs1.length > 0 && lopCs1.every(id => theoLop[id].length === 1),
+    [lan3.status, Object.fromEntries(Object.entries(theoLop).map(([k, v]) => [k, v.map(n => n.title)]))]);
+    check('…tin có đủ cả thứ Hai 04/01 và thứ Ba 05/01',
+      lopCs1.every(id => theoLop[id].length && /Cá basa 04/.test(theoLop[id][0].body) && /Cá basa 05/.test(theoLop[id][0].body)),
+    lopCs1.map(id => (theoLop[id][0] || {}).body));
+    const dc4 = (await xem(`tuan=${W4}&campusId=cs1`)).dieuChinh || {};
+    check('…dòng "Đã điều chỉnh" của cơ sở 1 thứ Hai (món chốt) nêu đúng món cơ sở 1 đã thấy → món mới',
+      !!dc4[M0] && dc4[M0].tomTat.some(t => t.includes('Cá basa 04')) && dc4[M0].lyDo === 'Đổi nhà cung cấp cá', dc4[M0]);
   }
 } finally {
   await sv.dungHan();
