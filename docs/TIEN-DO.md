@@ -68,7 +68,7 @@ thấy câu tiếng Anh. ESL của EY2/EY3 xếp vào môn Communication and Lan
   QUY TẮC 4 vì một dòng chú thích có chữ "điểm số" — đổi chữ, không nới bộ canh.
 - Hướng dẫn thử: thêm 6.28 (222 dòng). Bài mới: ke-hoach-lo-trinh-cambridge (160), ke-hoach-lo-trinh-giao-dien (120).
 
-**Cổng cuối (03/12):** đang chạy — ghi số ngay khi xong.
+**Cổng cuối (03/12):** `CHECK_FULL=1 ./scripts/check.sh` **226 tệp / 12.774 phép, 0 đỏ**; `npm run test:giao-dien` **88 tệp / 3.720 phép, 0 đỏ**.
 
 **Còn mở:** (1) "Chép tháng trước" chép cả bài đã ẩn (luật cũ cho mọi bài ẩn) — có đổi chỉ chép bài đang dùng không;
 (2) "Đặt cả nhóm" không đếm lại trần — một bé có thể vượt 120, lần lưu sau bị chặn tới khi bỏ bớt; (3) chưa có nút sửa
