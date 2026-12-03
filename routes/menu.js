@@ -791,6 +791,9 @@ function baoDieuChinhCaChot(campusId, doi, chot, lyDo, nguoiSua) {
     });
     n += baoDieuChinh(cs, [...cua, ...ngayChot], lyDo, nguoiSua);
   }
+  // Ngày mà mọi nhóm đang xem đã được tách sang tin của cơ sở thì không còn ai
+  // khác xem — không liệt kê nó trong tin gửi phần còn lại.
+  conLai = conLai.filter(x => (x.nhom || []).length);
   if (conLai.length) n += baoDieuChinh(campusId, conLai, lyDo, nguoiSua);
   return n;
 }
