@@ -116,6 +116,7 @@ Object.assign(App.views.admin, {
       'menu-cong-bo': 'Công bố thực đơn tuần cho phụ huynh',
       'menu-hen-cong-bo': 'Hẹn giờ công bố thực đơn tuần',
       'menu-dieu-chinh': 'Điều chỉnh thực đơn đã công bố',
+      'menu-lay-lai-mau': 'Lấy lại thực đơn theo mẫu',
       'menu-du-kien-thang': 'Xếp thực đơn dự kiến cả tháng',
       'menu-mau-excel': 'Tải tệp Excel mẫu thực đơn',
       'cong-anh-vao': 'Chụp ảnh chấm công — giờ vào',
