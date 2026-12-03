@@ -698,13 +698,15 @@ function tieuDeGuiLai(classIds, tieuDe) {
 // ĐÃ công bố mà món thật sự đổi thì bắt buộc lý do, ghi lịch sử và báo gia đình.
 const TOI_DA_LY_DO = 300;
 const LOI_THIEU_LY_DO = 'Thực đơn tuần này đã công bố cho phụ huynh — ghi lý do điều chỉnh giúp nhé';
+const LOI_THIEU_LY_DO_CO_SO = 'Có cơ sở đã công bố tuần này cho phụ huynh — ghi lý do điều chỉnh giúp nhé';
 
 // Gia đình nào đang xem món ngày `date` của bếp `campusId` ở dạng đã công bố.
 // null = chưa ai (tuần chưa công bố); mảng (có thể rỗng) = tuần đã công bố.
 // Bản dùng chung: nhóm chưa gắn cơ sở (khi bản chung đã công bố) và cơ sở đã
 // công bố mà ngày ấy không có món riêng — sửa bản chung là họ thấy đổi. Ngày cơ
-// sở đã chốt món mẫu dùng chung lúc công bố ('chot-chung') thì sửa bản chung
-// không tới cơ sở ấy nữa: không bắt lý do, không báo vì họ.
+// sở đã chốt món mẫu dùng chung lúc công bố ('chot-chung') thì không tính ở
+// đây: món họ đang xem có thể khác bản chung (mẫu đã sửa sau khi họ công bố),
+// nên đường ghi báo họ riêng với đúng món họ đã thấy — `chotChungSeDoi`.
 // Thứ Bảy, Chủ nhật không phải ngày học bù thì gia đình không thấy ngày ấy:
 // sửa không cần lý do, không báo ai (giữ luật Đ263).
 function giaDinhDangXem(campusId, date) {
@@ -725,13 +727,69 @@ function giaDinhDangXem(campusId, date) {
 }
 
 // Lý do điều chỉnh: lỗi (chuỗi) hoặc null khi hợp lệ / không cần.
-function loiLyDo(lyDo, canLyDo) {
+function loiLyDo(lyDo, canLyDo, loiThieu = LOI_THIEU_LY_DO) {
   if (!canLyDo) return null;
-  if (!lyDo) return LOI_THIEU_LY_DO;
+  if (!lyDo) return loiThieu;
   if (lyDo.length > TOI_DA_LY_DO) return `Lý do điều chỉnh dài tối đa ${TOI_DA_LY_DO} ký tự — viết gọn lại giúp nhé`;
   return null;
 }
 const docLyDo = (body) => String(((body || {}).lyDo) ?? '').trim();
+
+// Lời nhắc thiếu lý do cho đúng hoàn cảnh: bản dùng chung chưa công bố mà vẫn
+// cần lý do (có cơ sở đã công bố đang ăn theo nó) thì không nói "tuần này đã công bố".
+function loiThieuLyDo(campusId, dates) {
+  return !campusId && dates.length && dates.every(d => !mau.daCongBo('', mau.thuHaiCua(d)))
+    ? LOI_THIEU_LY_DO_CO_SO : LOI_THIEU_LY_DO;
+}
+
+// CƠ SỞ ĐANG GIỮ MÓN CHỐT TỪ MẪU DÙNG CHUNG (Đ272, review vòng 2). Cơ sở công
+// bố tuần lúc ngày ấy đang ăn theo mẫu dùng chung thì món được chốt cho riêng
+// cơ sở (`menu_chot_chung`) — sửa MẪU về sau không đổi món gia đình đã thấy.
+// Còn văn phòng CỐ Ý sửa bản dùng chung một ngày từ hôm nay thì cơ sở ấy nhận
+// đúng món mới như mọi cơ sở ăn theo bản chung: bắt lý do, ghi lịch sử của cơ
+// sở, báo gia đình cơ sở với món TRƯỚC là món họ đã thấy.
+// `ds`: [{ date, meals }] những ngày bản chung thật sự đổi. → [{ campusId, date, truoc, sau, nhom }].
+function chotChungSeDoi(campusId, ds) {
+  if (campusId) return [];
+  const ra = [];
+  for (const { date, meals } of ds) {
+    if (!meals) continue;
+    const sau = lamSachBuaAn(meals);
+    for (const x of mau.coSoChotChung(date)) {
+      if (!laNgayCoThucDon(x.campusId, date)) continue;
+      if (JSON.stringify(lamSachBuaAn(x.meals) || null) === JSON.stringify(sau || null)) continue;
+      ra.push({ campusId: x.campusId, date, truoc: x.meals, sau: meals, nhom: mau.nhomCuaPhamVi(x.campusId) });
+    }
+  }
+  return ra;
+}
+function theoCoSo(ds) {
+  const ra = new Map();
+  for (const x of ds) ra.set(x.campusId, [...(ra.get(x.campusId) || []), x]);
+  return ra;
+}
+// Gọi TRONG giao dịch của đường ghi bản chung.
+function ghiChotChungDaSua(ds, lyDo, nguoiSua) {
+  for (const x of ds) mau.ghiChotChung(x.campusId, x.date, x.sau);
+  for (const [cs, ngayDoi] of theoCoSo(ds)) ghiLichSuDieuChinh(cs, ngayDoi, lyDo, nguoiSua);
+}
+function baoChotChungDaSua(ds, lyDo, nguoiSua) {
+  let n = 0;
+  for (const [cs, ngayDoi] of theoCoSo(ds)) n += baoDieuChinh(cs, ngayDoi, lyDo, nguoiSua);
+  return n;
+}
+// Kết quả "dieuChinh" của một lượt lưu: bản chung (`doi`) và cơ sở giữ món chốt (`chot`).
+function ketQuaDieuChinh(campusId, doi, chot, lyDo, nguoiSua, them = {}) {
+  if (!doi.length && !chot.length) return undefined;
+  db.audit(nguoiSua, 'menu-dieu-chinh', campusId || null, {
+    campusId: campusId || null, ngay: [...new Set([...doi, ...chot].map(x => x.date))].sort(), lyDo,
+    ...(chot.length ? { coSoChotChung: [...new Set(chot.map(x => x.campusId))] } : {}), ...them,
+  });
+  return {
+    soNgay: new Set([...doi, ...chot].map(x => x.date)).size,
+    daGui: (doi.length ? baoDieuChinh(campusId, doi, lyDo, nguoiSua) : 0) + baoChotChungDaSua(chot, lyDo, nguoiSua),
+  };
+}
 
 // "Bữa trưa: Cá kho, Canh chua → Gà kho, Canh chua" cho từng bữa đổi món —
 // cả bữa, cho LỊCH SỬ ĐIỀU CHỈNH của văn phòng (đối chiếu đủ món trước / sau).
@@ -835,7 +893,8 @@ function baoDieuChinh(campusId, doi, lyDo, nguoiSua) {
 }
 
 // Dòng "Đã điều chỉnh" gia đình và cô thấy dưới mỗi ngày: lần gần nhất của
-// ngày đó. Ngày cơ sở ăn theo bản dùng chung thì lấy điều chỉnh của bản chung.
+// ngày đó. Ngày cơ sở ăn theo bản dùng chung thì lấy điều chỉnh của bản chung,
+// hay của chính cơ sở khi nó đang giữ món chốt từ mẫu dùng chung (`chotChungSeDoi`).
 function dieuChinhCuaNgay(campusId, menus) {
   const ra = {};
   if (!menus.length) return ra;
@@ -845,7 +904,7 @@ function dieuChinhCuaNgay(campusId, menus) {
     [campusId || '', ...ds]);
   for (const m of menus) {
     const pv = campusId && m.rieng ? campusId : '';
-    const r = hang.find(x => x.date === m.date && (x.campusId || '') === pv);
+    const r = hang.find(x => x.date === m.date && ((x.campusId || '') === pv || (campusId && x.campusId === campusId)));
     if (!r) continue;
     let truoc = null; let sau = null;
     try { truoc = JSON.parse(r.truoc || 'null'); sau = JSON.parse(r.sau || 'null'); } catch (_) { /* dòng hỏng: bỏ qua */ }
@@ -977,7 +1036,8 @@ module.exports = (app) => {
       // Có gia đình nào đang xem một ngày của tuần ở dạng đã công bố không — kể
       // cả bản dùng chung CHƯA công bố mà một cơ sở đã công bố đang ăn theo nó
       // (sửa ngày ấy máy chủ bắt lý do): màn soạn hiện ô lý do.
-      ra.canLyDo = [0, 1, 2, 3, 4, 5, 6].some(i => !!giaDinhDangXem(campusId, congNgay(from, i)));
+      ra.canLyDo = [0, 1, 2, 3, 4, 5, 6].some(i => !!giaDinhDangXem(campusId, congNgay(from, i))
+        || (!campusId && mau.coSoChotChung(congNgay(from, i)).length > 0));
     }
     res.json(ra);
   });
@@ -1026,20 +1086,18 @@ module.exports = (app) => {
     }
     const lyDo = docLyDo(b);
     const doi = viec.filter(x => x.nhom);
-    const loi = loiLyDo(lyDo, doi.length > 0);
+    const chot = chotChungSeDoi(campusId, viec);
+    const loi = loiLyDo(lyDo, doi.length > 0 || chot.length > 0, loiThieuLyDo(campusId, [...doi, ...chot].map(x => x.date)));
     if (loi) return res.status(400).json({ error: loi });
     db.tx(() => {
       for (const x of viec) mau.layLaiTheoMau(campusId, x.date, x.meals, req.user.id, !x.nhom);
       if (doi.length) ghiLichSuDieuChinh(campusId, doi.map(x => ({ ...x, sau: x.meals })), lyDo, req.user.id);
+      ghiChotChungDaSua(chot, lyDo, req.user.id);
     });
     db.audit(req.user.id, 'menu-lay-lai-mau', campusId || null, {
       campusId: campusId || null, ngay: viec.map(x => x.date), truoc: Object.fromEntries(viec.map(x => [x.date, x.truoc])),
     });
-    let dieuChinh;
-    if (doi.length) {
-      db.audit(req.user.id, 'menu-dieu-chinh', campusId || null, { campusId: campusId || null, ngay: doi.map(x => x.date), lyDo, layLaiMau: true });
-      dieuChinh = { soNgay: doi.length, daGui: baoDieuChinh(campusId, doi.map(x => ({ ...x, sau: x.meals })), lyDo, req.user.id) };
-    }
+    const dieuChinh = ketQuaDieuChinh(campusId, doi.map(x => ({ ...x, sau: x.meals })), chot, lyDo, req.user.id, { layLaiMau: true });
     res.json({ daLay: viec.length, ngay: viec.map(x => x.date), campusId: campusId || null, ...(dieuChinh ? { dieuChinh } : {}) });
   });
 
@@ -1376,17 +1434,20 @@ module.exports = (app) => {
       }), ...t.giu]);
       return { n, t, meals, nhom: meals ? giaDinhDangXem(campusId, n.date) : null };
     });
-    const canLyDo = keHoach.some(k => k.meals && k.nhom);
+    const chot = chotChungSeDoi(campusId, keHoach.map(k => ({ date: k.n.date, meals: k.meals })));
+    const ngayChot = new Set(chot.map(x => x.date));
+    const canLyDo = keHoach.some(k => k.meals && k.nhom) || chot.length > 0;
     const xemTruoc = keHoach.map(({ n, t, meals, nhom }) => ({
       ...n, daCo: !!t.truoc || t.buaCu.length > 0, khongDoi: t.khongDoi, giuBua: t.khongDoi ? [] : t.giu.map(x => x.label),
-      daCongBo: !!(meals && nhom),
+      daCongBo: !!(meals && (nhom || ngayChot.has(n.date))),
     }));
     if (!body.luu) {
       return res.json({ ngay: xemTruoc, canhBao: kq.canhBao, campusId: campusId || null, tuan: kq.tuan || null, canLyDo });
     }
     if (!kq.ngay.length) return res.status(400).json({ error: 'Tệp không có ngày nào có món để lưu' });
     const lyDo = docLyDo(body);
-    const loi = loiLyDo(lyDo, canLyDo);
+    const loi = loiLyDo(lyDo, canLyDo,
+      loiThieuLyDo(campusId, [...keHoach.filter(k => k.meals && k.nhom).map(k => k.n.date), ...ngayChot]));
     if (loi) return res.status(400).json({ error: loi });
     // "Lưu và công bố ngay" (Đ268); bản app cũ gửi `guiPhuHuynh` cho cùng ý.
     const yc = docYeuCauCongBo(body.congBo || (body.guiPhuHuynh === true ? { ngay: true } : null));
@@ -1406,13 +1467,10 @@ module.exports = (app) => {
         mau.boTheoMau(campusId, n.date);
       }
       if (doi.length) ghiLichSuDieuChinh(campusId, doi, lyDo, req.user.id);
+      ghiChotChungDaSua(chot, lyDo, req.user.id);
     });
     db.audit(req.user.id, 'menu-nap-excel', campusId || null, { soNgay: kq.ngay.length, daGhi: daGhi.length, campusId });
-    let dieuChinh;
-    if (doi.length) {
-      db.audit(req.user.id, 'menu-dieu-chinh', campusId || null, { campusId: campusId || null, ngay: doi.map(x => x.date), lyDo, tuExcel: true });
-      dieuChinh = { soNgay: doi.length, daGui: baoDieuChinh(campusId, doi, lyDo, req.user.id) };
-    }
+    const dieuChinh = ketQuaDieuChinh(campusId, doi, chot, lyDo, req.user.id, { tuExcel: true });
     // Công bố các tuần trong tệp chưa công bố (tuần đã qua thì thôi).
     let congBo;
     if (yc) {
@@ -1497,7 +1555,8 @@ module.exports = (app) => {
     // thật sự đổi thì phải có lý do — kiểm trước khi ghi dòng nào.
     const lyDo = docLyDo(req.body);
     const doi = sach.filter(x => x.nhom);
-    const loi = loiLyDo(lyDo, doi.length > 0);
+    const chot = chotChungSeDoi(campusId, sach);
+    const loi = loiLyDo(lyDo, doi.length > 0 || chot.length > 0, loiThieuLyDo(campusId, [...doi, ...chot].map(x => x.date)));
     if (loi) return res.status(400).json({ error: loi });
     const yc = docYeuCauCongBo((req.body || {}).congBo || ((req.body || {}).guiPhuHuynh === true ? { ngay: true } : null));
     if (yc && yc.loi) return res.status(400).json({ error: yc.loi });
@@ -1518,15 +1577,12 @@ module.exports = (app) => {
         mau.boTheoMau(campusId, date);
       }
       if (doi.length) ghiLichSuDieuChinh(campusId, doi.map(x => ({ ...x, sau: x.meals })), lyDo, req.user.id);
+      ghiChotChungDaSua(chot, lyDo, req.user.id);
     });
     db.audit(req.user.id, 'menu-update-tuan', campusId || null, { soNgay: sach.length, campusId });
     // LƯU KHÔNG TỰ BÁO GIA ĐÌNH (Đ264c). Tuần chưa công bố: lưu im lặng, gia đình
     // chưa thấy. Tuần đã công bố: một tin điều chỉnh có món cũ → mới và lý do.
-    let dieuChinh;
-    if (doi.length) {
-      db.audit(req.user.id, 'menu-dieu-chinh', campusId || null, { campusId: campusId || null, ngay: doi.map(x => x.date), lyDo });
-      dieuChinh = { soNgay: doi.length, daGui: baoDieuChinh(campusId, doi.map(x => ({ ...x, sau: x.meals })), lyDo, req.user.id) };
-    }
+    const dieuChinh = ketQuaDieuChinh(campusId, doi.map(x => ({ ...x, sau: x.meals })), chot, lyDo, req.user.id);
     // "Lưu và hẹn công bố…" / "Lưu và công bố ngay" (Đ268) cho tuần đang soạn.
     let congBo;
     if (yc) {
@@ -1566,15 +1622,16 @@ module.exports = (app) => {
     }
     // Sửa sau khi đã công bố (Đ268): món thật sự đổi thì bắt buộc lý do.
     const dangCo = (mau.giaiKhoang(campusId, date, date).get(date) || {}).meals || null;
-    const nhom = JSON.stringify(lamSachBuaAn(dangCo) || null) === JSON.stringify(meals) ? null : giaDinhDangXem(campusId, date);
+    const daDoi = JSON.stringify(lamSachBuaAn(dangCo) || null) !== JSON.stringify(meals);
+    const nhom = daDoi ? giaDinhDangXem(campusId, date) : null;
     const doi = nhom ? [{ date, truoc: dangCo, sau: meals, nhom }] : [];
+    const chot = daDoi ? chotChungSeDoi(campusId, [{ date, meals }]) : [];
     const lyDo = docLyDo(req.body);
-    const loi = loiLyDo(lyDo, doi.length > 0);
+    const loi = loiLyDo(lyDo, doi.length > 0 || chot.length > 0, loiThieuLyDo(campusId, [date]));
     if (loi) return res.status(400).json({ error: loi });
     const baoNeuCo = () => {
-      if (!doi.length) return {};
-      db.audit(req.user.id, 'menu-dieu-chinh', campusId || null, { campusId: campusId || null, ngay: [date], lyDo });
-      return { dieuChinh: { soNgay: 1, daGui: baoDieuChinh(campusId, doi, lyDo, req.user.id) } };
+      const dieuChinh = ketQuaDieuChinh(campusId, doi, chot, lyDo, req.user.id);
+      return dieuChinh ? { dieuChinh } : {};
     };
 
     if (campusId) {
@@ -1603,6 +1660,7 @@ module.exports = (app) => {
       }
       mau.boTheoMau('', date);
       if (doi.length) ghiLichSuDieuChinh('', doi, lyDo, req.user.id);
+      ghiChotChungDaSua(chot, lyDo, req.user.id);
     });
     db.audit(req.user.id, 'menu-update', date, { soBua: meals.length });
     res.json({ ...rec, campusId: null, rieng: false, ...baoNeuCo() });
@@ -1642,7 +1700,7 @@ module.exports = (app) => {
     }
     // Đường cũ, không còn nút (Đ268): ghi vào ngày gia đình đang xem của tuần đã
     // công bố thì phải qua thẻ Thực đơn tuần, có lý do và tin báo — không chép.
-    if (chep.some(x => giaDinhDangXem(campusId, x.ngayDich))) {
+    if (chep.some(x => giaDinhDangXem(campusId, x.ngayDich) || chotChungSeDoi(campusId, [{ date: x.ngayDich, meals: x.meals }]).length)) {
       return res.status(400).json({ error: 'Tuần này đã công bố cho phụ huynh — chép tuần không dùng được nữa. '
         + 'Sửa từng ngày ở thẻ Thực đơn tuần, kèm lý do điều chỉnh nhé.' });
     }

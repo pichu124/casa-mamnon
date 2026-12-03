@@ -14,6 +14,9 @@
 //       ngày của vùng gộp đều có sữa (mục 1, kịch bản f) — kho mẫu và tuần.
 //   [6] Bản dùng chung chưa công bố mà một cơ sở đã công bố đang ăn theo nó:
 //       GET báo `canLyDo` để màn soạn hiện ô lý do (máy chủ bắt lý do ngày ấy).
+//   [7] Cơ sở đã công bố đang giữ món chốt từ mẫu dùng chung: văn phòng CỐ Ý
+//       sửa bản chung (lưới tuần, nạp Excel, lấy lại theo mẫu) thì tới cơ sở ấy,
+//       có lý do và tin báo; sửa MẪU thì không (C6).
 //
 // Đồng hồ thử: thứ Tư 09/12/2026 10:00. Việc hẹn giờ tắt (HEN_GIO_PHUT=0), và
 // đã chuyển đổi công bố từ tuần 30/11 — tuần đang chạy CHƯA công bố cho tới khi
@@ -259,6 +262,77 @@ try {
     check('…bản dùng chung (chưa công bố) báo canLyDo — màn soạn hiện ô lý do', sau.canLyDo === true && !sau.congBo.daCongBo, [sau.canLyDo, sau.congBo]);
     const thieu = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { ngay: [{ date: T2, meals: bua5('chung sửa', 0) }] } });
     check('…đúng là máy chủ bắt lý do khi sửa ngày ấy', thieu.status === 400 && /lý do/.test(thieu.data.error || ''), thieu.data);
+  }
+
+  // =========================================================================
+  console.log('\n[7] Cơ sở 1 đã công bố (đang giữ món chốt từ mẫu dùng chung), văn phòng CỐ Ý sửa bản dùng chung');
+  // Review vòng 2 (Đ272): sửa bản chung có chủ ý phải tới cơ sở đã công bố đang
+  // ăn theo nó — có lý do, có tin — như trước Đ272; chỉ sửa MẪU là không tới (C6).
+  {
+    const W3 = '2026-12-28';
+    const [N0, N1, N2] = [W3, congNgay(W3, 1), congNgay(W3, 2)];
+    const tuanCs1 = async () => theoNgay(await xem(`tuan=${W3}&campusId=cs1`));
+    const doan = ((await req('GET', '/api/menu/lich-xoay?campusId=cs1', { cookie: QT })).data.doan || [])[0];
+    const rut = await req('PUT', `/api/menu/lich-xoay/${doan && doan.id}`, { cookie: QT, body: { denNgay: '2026-12-27' } });
+    const cb = await req('POST', '/api/menu/cong-bo', { cookie: QT, body: { campusId: 'cs1', tuan: W3 } });
+    const truoc = await tuanCs1();
+    check('bối cảnh: lịch cơ sở 1 dừng trước 28/12, cơ sở 1 công bố tuần 28/12 (ăn theo mẫu dùng chung)',
+      rut.status === 200 && cb.status === 200 && trua(truoc.get(N1).meals).startsWith('Trưa M'), [rut.data, cb.data, trua((truoc.get(N1) || {}).meals)]);
+
+    const DI_UNG = 'Gà kho (thay cá — dị ứng)';
+    const luoiVoi = async (d, items) => (await xem(`tuan=${W3}`)).menus.map(m => ({ date: m.date,
+      meals: m.date === d ? m.meals.map(b => (b.type === 'lunch' ? { ...b, items } : b)) : m.meals }));
+    const thieu = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { ngay: await luoiVoi(N1, [DI_UNG]) } });
+    check('bản chung CHƯA công bố, sửa thứ Ba 29/12 không lý do: bị đòi lý do (cơ sở 1 đang xem ngày ấy)',
+      thieu.status === 400 && /lý do/.test(thieu.data.error || ''), [thieu.status, thieu.data]);
+    check('…lời nhắc nói đúng: có cơ sở đã công bố (không nói "tuần này đã công bố")',
+      /Có cơ sở đã công bố/.test(thieu.data.error || '') && !/^Thực đơn tuần này đã công bố/.test(thieu.data.error || ''), thieu.data.error);
+    const soTin = doc("SELECT COUNT(*) AS n FROM notifications WHERE title LIKE 'Thực đơn%'")[0].n;
+    const ok = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { ngay: await luoiVoi(N1, [DI_UNG]), lyDo: 'Có bé dị ứng cá' } });
+    check('có lý do: lưu được, có điều chỉnh', ok.status === 200 && !!ok.data.dieuChinh, ok.data);
+    const sau = await tuanCs1();
+    check('…cơ sở 1 nhận đúng món văn phòng vừa sửa', trua(sau.get(N1).meals) === DI_UNG, trua((sau.get(N1) || {}).meals));
+    check('…bản chung và cơ sở 2 cũng vậy', trua(theoNgay(await xem(`tuan=${W3}`)).get(N1).meals) === DI_UNG
+      && trua(theoNgay(await xem(`tuan=${W3}&campusId=cs2`)).get(N1).meals) === DI_UNG);
+    check('…bốn ngày kia của cơ sở 1 không đổi', [N0, N2].every(d => J(sau.get(d).meals) === J(truoc.get(d).meals)));
+    const tin = (await tinThucDon(PH)).find(n => n.title.includes('thứ Ba 29/12'));
+    check('…gia đình cơ sở 1 nhận tin điều chỉnh kèm lý do', !!tin && tin.body.includes(DI_UNG) && tin.body.includes('Có bé dị ứng cá')
+      && doc("SELECT COUNT(*) AS n FROM notifications WHERE title LIKE 'Thực đơn%'")[0].n > soTin, tin);
+    const ls = ((await xem(`tuan=${W3}&campusId=cs1`)).lichSuDieuChinh || []).find(x => x.date === N1);
+    check('…lịch sử điều chỉnh của cơ sở 1 có lần sửa này', !!ls && ls.lyDo === 'Có bé dị ứng cá', ls);
+
+    const suaMau = await req('PUT', `/api/menu/mau/${M.id}`, { cookie: QT, body: { ngay: ngayMau('M9') } });
+    const sauMau = await tuanCs1();
+    check('sửa MẪU dùng chung sau đó: tuần cơ sở 1 đã công bố không đổi (C6)', suaMau.status === 200
+      && cacNgay(W3).every(d => J((sauMau.get(d) || {}).meals) === J((sau.get(d) || {}).meals)),
+    cacNgay(W3).map(d => trua((sauMau.get(d) || {}).meals)));
+
+    // Biến thể nạp Excel: tệp đổi bữa trưa cả tuần của bản dùng chung.
+    const hang = [['THỰC ĐƠN'], ['', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu'],
+      ['Bữa trưa', 'Excel T2', 'Excel T3', 'Excel T4', 'Excel T5', 'Excel T6']];
+    const tep = dataUrl(xlsx.ghi([{ ten: 'Thực đơn', hang }]));
+    const exThieu = await req('POST', '/api/menu/nap-excel', { cookie: QT, body: { tep, tuan: W3, luu: true } });
+    check('nạp Excel bản chung không lý do: bị đòi lý do (cơ sở 1 đang xem)', exThieu.status === 400 && /lý do/.test(exThieu.data.error || ''), [exThieu.status, exThieu.data]);
+    const exOk = await req('POST', '/api/menu/nap-excel', { cookie: QT, body: { tep, tuan: W3, luu: true, lyDo: 'Đổi nhà cung cấp' } });
+    const sauEx = await tuanCs1();
+    check('…có lý do: cơ sở 1 nhận món từ tệp (thứ Tư "Excel T4")', exOk.status === 200 && trua(sauEx.get(N2).meals) === 'Excel T4',
+      [exOk.status, exOk.data && exOk.data.error, trua((sauEx.get(N2) || {}).meals)]);
+
+    // Biến thể "Lấy lại theo mẫu" của bản chung: thứ Tư về món mẫu.
+    const llThieu = await req('POST', '/api/menu/lay-lai-mau', { cookie: QT, body: { ngay: [N2] } });
+    check('lấy lại theo mẫu (bản chung) không lý do: bị đòi lý do (cơ sở 1 đang xem)', llThieu.status === 400 && /lý do/.test(llThieu.data.error || ''), [llThieu.status, llThieu.data]);
+    const llOk = await req('POST', '/api/menu/lay-lai-mau', { cookie: QT, body: { ngay: [N2], lyDo: 'Về lại thực đơn mẫu' } });
+    const sauLl = await tuanCs1();
+    check('…có lý do: cơ sở 1 về đúng món mẫu', llOk.status === 200 && trua(sauLl.get(N2).meals).startsWith('Trưa M9 T4'),
+      [llOk.status, llOk.data, trua((sauLl.get(N2) || {}).meals)]);
+
+    // Bản chung công bố rồi, sửa lần nữa có lý do: tin tới cả cơ sở 1.
+    await req('POST', '/api/menu/cong-bo', { cookie: QT, body: { tuan: W3 } });
+    const lan2 = await req('PUT', '/api/menu/tuan', { cookie: QT, body: { ngay: await luoiVoi(N1, ['Thịt bò']), lyDo: 'Đổi nhà cung cấp lần 2' } });
+    const sau2 = await tuanCs1();
+    const tin2 = (await tinThucDon(PH)).filter(n => n.title.includes('thứ Ba 29/12')).map(n => n.body);
+    check('bản chung đã công bố, sửa lại có lý do: cơ sở 1 theo, gia đình cơ sở 1 được báo',
+      lan2.status === 200 && trua(sau2.get(N1).meals) === 'Thịt bò' && tin2.some(b => b.includes('Thịt bò')), [lan2.status, trua((sau2.get(N1) || {}).meals), tin2]);
   }
 } finally {
   await sv.dungHan();
