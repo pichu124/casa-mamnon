@@ -402,7 +402,7 @@ try {
     });
 
     // -----------------------------------------------------------------------
-    console.log('\n[9] Đ258-T1: phần đầu màu tím có nút quay lại');
+    console.log('\n[9] Đ258-T1: phần đầu màu navy có nút quay lại');
     await vao('giaovien', '123456');
     const soDong = await dem('[id^="att-dong-"]');
     check('đối chứng — nhóm Chồi 2 có 5 bé trên màn', soDong === 5, soDong);
@@ -412,9 +412,9 @@ try {
     check('tiêu đề là "Điểm danh"', await chu('#view .dd-dau h1') === 'Điểm danh', await chu('#view .dd-dau h1'));
     check('dòng phụ ghi tên nhóm và số bé', await chu('#view .dd-dau-phu') === `Nhóm Chồi 2 · ${soDong} bé`, await chu('#view .dd-dau-phu'));
     {
-      const nen = await kieu('#view .dd-dau', 'backgroundImage');
-      check('nền phần đầu là dải tím của bản vẽ (#4f46e5 → #7c3aed)',
-        /rgb\(79, 70, 229\)/.test(nen) && /rgb\(124, 58, 237\)/.test(nen), nen);
+      // Đ274 (chủ dự án duyệt 03/12): navy đặc của bộ nhận diện Casa thay dải tím.
+      const nen = await kieu('#view .dd-dau', 'backgroundColor');
+      check('nền phần đầu là navy của bộ nhận diện (#23265a)', nen === 'rgb(35, 38, 90)', nen);
     }
 
     // -----------------------------------------------------------------------

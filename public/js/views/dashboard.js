@@ -58,7 +58,7 @@ App.views.dashboard = {
     root.innerHTML = `
       <header class="hero">
         <div class="hero-top">
-          <span class="hero-logo">🏫</span>
+          <span class="hero-logo" aria-hidden="true"></span>
           <div class="hero-brand">
             <b>My Casa</b>
             <span>${UI.esc(school ? school.name : '')}</span>
