@@ -317,6 +317,21 @@ const TOI_DA_BE_MOT_LAN = 60;
 // Trần cho số bài tích một bé một tháng, và cho tên / mô tả / lý do — đều là
 // TRẦN chặn dữ liệu lỗi, không phải sàn nào về đứa trẻ.
 const TOI_DA_BAI_MOI_BE = 40;
+// Phần có trần riêng (chủ dự án 03/12): Cambridge theo lộ trình tuần — một
+// tháng 4 tuần là 58–80 mục tiêu khác nhau của ba môn — nên 120. Bài của phần
+// có trần riêng đếm riêng; các phần còn lại đếm chung trần 40 như cũ.
+const TOI_DA_BAI_THEO_CT = { 'nuoc-ngoai': 120 };
+const nhomTranBai = (ct) => (TOI_DA_BAI_THEO_CT[ct] ? ct : '');
+const tranBai = (nhom) => TOI_DA_BAI_THEO_CT[nhom] || TOI_DA_BAI_MOI_BE;
+// Giữ thứ tự, bỏ phần vượt trần của từng phần (chép tháng trước).
+function catTheoTran(bai) {
+  const dem = new Map();
+  return bai.filter(m => {
+    const nhom = nhomTranBai(chuongTrinhCuaGoc(m.gocLinhVuc));
+    dem.set(nhom, (dem.get(nhom) || 0) + 1);
+    return dem.get(nhom) <= tranBai(nhom);
+  });
+}
 const TOI_DA_TEN_BAI = 120;
 const TOI_DA_MO_TA = 300;
 const TOI_DA_LY_DO = 500;
@@ -1066,6 +1081,7 @@ module.exports = (app, { db, modules }) => {
     if (!x || !Array.isArray(x.baiHoc)) return null;
     const ra = [];
     const daCo = new Set();
+    const demTran = new Map();
     for (const b of x.baiHoc) {
       const id = chuoi((b || {}).baiHocId, 40);
       if (!id || daCo.has(id)) continue;
@@ -1088,9 +1104,14 @@ module.exports = (app, { db, modules }) => {
       if (!MA_NHAN.includes(nhan)) { res.status(400).json({ error: 'Nhãn bài học phải là học mới, ôn tập hoặc mở rộng' }); return undefined; }
       daCo.add(id);
       ra.push({ baiHocId: id, nhan });
+      const nhom = nhomTranBai(ctBai);
+      demTran.set(nhom, (demTran.get(nhom) || 0) + 1);
     }
-    if (ra.length > TOI_DA_BAI_MOI_BE) {
-      res.status(400).json({ error: `Mỗi bé tối đa ${TOI_DA_BAI_MOI_BE} bài một tháng` });
+    for (const [nhom, n] of demTran) {
+      if (n <= tranBai(nhom)) continue;
+      res.status(400).json({ error: nhom
+        ? `Mỗi bé tối đa ${tranBai(nhom)} bài ${nhomCo.CHUONG_TRINH[nhom] || nhom} một tháng`
+        : `Mỗi bé tối đa ${TOI_DA_BAI_MOI_BE} bài một tháng` });
       return undefined;
     }
     return ra;
@@ -1963,8 +1984,40 @@ module.exports = (app, { db, modules }) => {
     if (soTuanCu + soTuanMoi > TOI_DA_TUAN_LAN) {
       canhBao.push({ hang: null, chan: true, loi: `Lộ trình ${tenConCua(linhVucCon)} ${tenLuaDu(lua)} sẽ quá ${TOI_DA_TUAN_LAN} tuần.` });
     }
-    if (ghi && soTuanMoi) lan.forEach((x, i) => db.run('UPDATE kehoachbe_lotrinh_tuan SET thuTu = ? WHERE id = ?', [(i + 1) * 10, x.id]));
+    if (ghi && soTuanMoi) danhSoLaiLan(lua, linhVucCon, lan.map(x => x.id));
     return { soTuanMoi, soMucTieuMoi, soLienKetMoi, canhBao };
+  }
+
+  // Một tuần / một làn đúng hình dạng của GET /lo-trinh — các đường sửa trả
+  // lại đúng hình dạng này để màn vẽ lại không phải tải cả lộ trình.
+  function tuanLoTrinh(bo, t) {
+    return {
+      id: t.id, nhan: nhanTuan(t), ten: t.ten, soBlock: t.soBlock, soTuan: t.soTuan, tuanChung: t.tuanChung,
+      goc: t.tuanChung != null, active: t.active !== 0,
+      muc: (bo.lienKet.get(t.id) || []).map(l => ({ baiHocId: l.baiHocId, loai: l.loai, nguon: l.nguon, active: l.active !== 0 })),
+    };
+  }
+  // "Chưa xếp tuần" không lưu: mục tiêu của làn không có liên kết đang dùng
+  // nào tới một tuần đang dùng.
+  function lanLoTrinh(bo, lua, linhVucCon) {
+    const tuan = bo.tuan.filter(t => t.lua === lua && t.linhVucCon === linhVucCon);
+    const daXep = new Set();
+    for (const t of tuan) {
+      if (t.active === 0) continue;
+      for (const l of bo.lienKet.get(t.id) || []) if (l.active !== 0) daXep.add(l.baiHocId);
+    }
+    return {
+      lua, linhVucCon,
+      tuan: tuan.map(t => tuanLoTrinh(bo, t)),
+      chuaXep: bo.mucTieu.filter(m => m.lua === lua && m.linhVucCon === linhVucCon && !daXep.has(m.baiHocId)).map(m => m.baiHocId),
+    };
+  }
+
+  // Thứ tự tuần của một làn: đánh lại 10, 20, 30… theo `ids` (cả tuần đang ẩn).
+  // Bên gọi bọc giao dịch — đánh lại dở dang là hai tuần trùng chỗ.
+  function danhSoLaiLan(lua, linhVucCon, ids) {
+    ids.forEach((id, i) => db.run('UPDATE kehoachbe_lotrinh_tuan SET thuTu = ? WHERE id = ? AND lua = ? AND linhVucCon = ?',
+      [(i + 1) * 10, id, lua, linhVucCon]));
   }
 
   // Đọc: cô xem để lập kế hoạch, quản trị xem để sửa (`tatCa=1` kèm phần đã ẩn).
@@ -1975,25 +2028,12 @@ module.exports = (app, { db, modules }) => {
     for (const m of bo.mucTieu) {
       mucTieu[m.baiHocId] = { ma: m.ma, ten: m.ten, nhom: m.nhom, mang: m.mang, active: m.active !== 0, nguon: m.nguon };
     }
-    const daXep = new Set();
-    for (const t of bo.tuan) {
-      if (t.active === 0) continue;
-      for (const l of bo.lienKet.get(t.id) || []) if (l.active !== 0) daXep.add(l.baiHocId);
-    }
     res.json({
       loai: LOAI_MUC_TIEU.map(([ma, ten]) => ({ ma, ten })),
       lua: LUA_MAU_GIAO.map(ma => ({ ma, ten: tenLuaDu(ma) })),
       mon: MON_LO_TRINH.map(([ma, ten]) => ({ ma, ten })),
       daAnCu: daAnCamCu(),
-      lan: LAN_LO_TRINH.map(({ lua, linhVucCon }) => ({
-        lua, linhVucCon,
-        tuan: bo.tuan.filter(t => t.lua === lua && t.linhVucCon === linhVucCon).map(t => ({
-          id: t.id, nhan: nhanTuan(t), ten: t.ten, soBlock: t.soBlock, soTuan: t.soTuan, tuanChung: t.tuanChung,
-          goc: t.tuanChung != null, active: t.active !== 0,
-          muc: (bo.lienKet.get(t.id) || []).map(l => ({ baiHocId: l.baiHocId, loai: l.loai, nguon: l.nguon, active: l.active !== 0 })),
-        })),
-        chuaXep: bo.mucTieu.filter(m => m.lua === lua && m.linhVucCon === linhVucCon && !daXep.has(m.baiHocId)).map(m => m.baiHocId),
-      })),
+      lan: LAN_LO_TRINH.map(({ lua, linhVucCon }) => lanLoTrinh(bo, lua, linhVucCon)),
       mucTieu,
     });
   });
@@ -2064,6 +2104,243 @@ module.exports = (app, { db, modules }) => {
     db.audit(req.user.id, 'kehoachbe-nap-lo-trinh', null,
       { lan: tep.map(t => `${t.kq.lua}|${t.kq.linhVucCon}`), ...tong, soAn: soAn || undefined });
     res.json({ ok: true, ...tong, soAn });
+  });
+
+  // -------------------------------------------------------------------------
+  // BỔ SUNG SAU KHI NẠP (Đ275): "cambridge nó có 5 tuần thôi, bên họ chỉ học
+  // 9 tháng còn mình học 12 tháng lận nên vẫn phải chèn thêm các tuần ôn tập
+  // lại và kiểm tra". Chèn / sửa / đổi chỗ / ẩn tuần, thêm / bỏ mục tiêu.
+  //
+  // Thao tác gửi lên là TƯƠNG ĐỐI ("trước tuần X", "lên một") — không gửi cả
+  // danh sách, nên màn cũ không gây đụng độ. Không đường nào xoá: ẩn tuần và bỏ
+  // mục chỉ là active = 0, nạp lại cùng tệp không bật lại.
+  // -------------------------------------------------------------------------
+  const TOI_DA_TEN_TUAN = 80;
+  const LOI_TEN_TUAN_CHEN = 'Tuần chèn thêm cần có tên (ví dụ: Ôn tập, Kiểm tra)';
+  const tenLanLoTrinh = (lua, con) => `${tenConCua(con)} ${tenLuaDu(lua)}`;
+  const idTuanLan = (lua, con) => db.all('kehoachbe_lotrinh_tuan',
+    'SELECT id FROM kehoachbe_lotrinh_tuan WHERE lua = ? AND linhVucCon = ? ORDER BY thuTu, rowid', [lua, con]).map(t => t.id);
+  const timTuan = (id) => db.first('kehoachbe_lotrinh_tuan', 'SELECT * FROM kehoachbe_lotrinh_tuan WHERE id = ?', [chuoi(id, 40)]);
+  const SQL_MUC_TIEU = `SELECT m.*, b.ten AS ten, b.active AS active FROM kehoachbe_lotrinh_muctieu m
+    JOIN kehoachbe_baihoc b ON b.id = m.baiHocId`;
+  // Tuần / làn sau khi sửa, kèm phần đã ẩn — chỉ quản trị gọi các đường này.
+  const tuanSauSua = (id) => { const bo = boLoTrinh(true); return tuanLoTrinh(bo, bo.tuan.find(t => t.id === id)); };
+  const lanSauSua = (lua, con) => lanLoTrinh(boLoTrinh(true), lua, con);
+  function khongThayTuan(res) {
+    res.status(404).json({ error: 'Không tìm thấy tuần này trong lộ trình — tải lại trang rồi thử lại nhé.' });
+  }
+  // Tên tuần từ thân yêu cầu: trả chuỗi đã gọn, hoặc null khi đã trả 400.
+  function docTenTuan(v, res, { batBuoc }) {
+    if (typeof v !== 'string') { res.status(400).json({ error: batBuoc ? LOI_TEN_TUAN_CHEN : 'Tên tuần cần là chữ' }); return null; }
+    const ten = v.replace(/\s+/g, ' ').trim();
+    if (ten.length > TOI_DA_TEN_TUAN) { res.status(400).json({ error: `Tên tuần tối đa ${TOI_DA_TEN_TUAN} ký tự` }); return null; }
+    if (!ten && batBuoc) { res.status(400).json({ error: LOI_TEN_TUAN_CHEN }); return null; }
+    return ten;
+  }
+  // Câu mục tiêu từ thân yêu cầu: gộp khoảng trắng; null khi đã trả 400.
+  function docCauMucTieu(v, res) {
+    const ten = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    if (!ten) { res.status(400).json({ error: 'Mục tiêu cần có câu mô tả' }); return null; }
+    if (ten.length > TOI_DA_MUC_TIEU) { res.status(400).json({ error: `Mục tiêu tối đa ${TOI_DA_MUC_TIEU} ký tự` }); return null; }
+    return ten;
+  }
+
+  app.post('/api/kehoachbe/lo-trinh/tuan', requireRole('teacher', 'admin'), (req, res) => {
+    if (chiVanPhong(req, res)) return;
+    const b = req.body || {};
+    const lua = chuoi(b.lua, 10);
+    const con = chuoi(b.linhVucCon, 40);
+    if (!LUA_MAU_GIAO.includes(lua)) return res.status(400).json({ error: 'Lứa của lộ trình Cambridge chỉ có 3–4, 4–5 hoặc 5–6 tuổi' });
+    if (!MON_LO_TRINH.some(([m]) => m === con)) {
+      return res.status(400).json({ error: "Môn của lộ trình Cambridge chỉ có Communication and Language, Maths hoặc Let's Explore" });
+    }
+    const ten = docTenTuan(b.ten, res, { batBuoc: true });
+    if (ten === null) return;
+    const coTruoc = b.truoc != null && b.truoc !== '';
+    const coSau = b.sau != null && b.sau !== '';
+    if (coTruoc && coSau) return res.status(400).json({ error: 'Chỉ chọn chèn trước hoặc sau một tuần' });
+    const ids = idTuanLan(lua, con);
+    if (ids.length >= TOI_DA_TUAN_LAN) {
+      return res.status(400).json({ error: `Lộ trình ${tenLanLoTrinh(lua, con)} đã đủ ${TOI_DA_TUAN_LAN} tuần` });
+    }
+    let viTri = ids.length;
+    if (coTruoc || coSau) {
+      const neo = ids.indexOf(chuoi(coTruoc ? b.truoc : b.sau, 40));
+      if (neo < 0) return res.status(400).json({ error: `Tuần này không thuộc lộ trình ${tenLanLoTrinh(lua, con)}` });
+      viTri = coTruoc ? neo : neo + 1;
+    }
+    const id = db.nextId('khlt');
+    const luc = new Date().toISOString();
+    db.tx(() => {
+      db.insert('kehoachbe_lotrinh_tuan', { id, lua, linhVucCon: con, thuTu: 0, ten, soBlock: null, soTuan: null,
+        tuanChung: null, active: 1, nguoiTao: req.user.id, taoLuc: luc, capNhatLuc: luc });
+      ids.splice(viTri, 0, id);
+      danhSoLaiLan(lua, con, ids);
+    });
+    db.audit(req.user.id, 'kehoachbe-them-tuan', id, { lua, linhVucCon: con, ten, viTri: viTri + 1 });
+    res.json({ ok: true, tuan: tuanSauSua(id), lan: lanSauSua(lua, con) });
+  });
+
+  app.put('/api/kehoachbe/lo-trinh/tuan/:id', requireRole('teacher', 'admin'), (req, res) => {
+    if (chiVanPhong(req, res)) return;
+    const t = timTuan(req.params.id);
+    if (!t) return khongThayTuan(res);
+    const b = req.body || {};
+    const doi = {};
+    if (b.ten !== undefined) {
+      // Tuần gốc từ tệp để trống tên = về nhãn "Block b · Tuần t".
+      const ten = docTenTuan(b.ten, res, { batBuoc: t.tuanChung == null });
+      if (ten === null) return;
+      doi.ten = ten;
+    }
+    if (b.active !== undefined) {
+      if (typeof b.active !== 'boolean') return res.status(400).json({ error: 'Chưa rõ muốn ẩn hay hiện lại tuần này' });
+      doi.active = b.active ? 1 : 0;
+    }
+    if (!Object.keys(doi).length) return res.status(400).json({ error: 'Chưa có gì để sửa ở tuần này' });
+    db.update('kehoachbe_lotrinh_tuan', t.id, { ...doi, capNhatLuc: new Date().toISOString() });
+    db.audit(req.user.id, 'kehoachbe-sua-tuan', t.id,
+      { ten: doi.ten, active: doi.active === undefined ? undefined : doi.active === 1 });
+    res.json({ ok: true, tuan: tuanSauSua(t.id) });
+  });
+
+  // Đổi chỗ với tuần kề (kể cả tuần đang ẩn — quản trị thấy cả tuần ẩn). Ở
+  // đầu / cuối làn thì không có gì để đổi: trả lại làn như cũ, không ghi gì.
+  app.post('/api/kehoachbe/lo-trinh/tuan/:id/doi-cho', requireRole('teacher', 'admin'), (req, res) => {
+    if (chiVanPhong(req, res)) return;
+    const t = timTuan(req.params.id);
+    if (!t) return khongThayTuan(res);
+    const huong = (req.body || {}).huong;
+    if (huong !== -1 && huong !== 1) return res.status(400).json({ error: 'Chỉ đổi chỗ lên một tuần hoặc xuống một tuần' });
+    const ids = idTuanLan(t.lua, t.linhVucCon);
+    const i = ids.indexOf(t.id);
+    const j = i + huong;
+    if (j >= 0 && j < ids.length) {
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      db.tx(() => danhSoLaiLan(t.lua, t.linhVucCon, ids));
+      db.audit(req.user.id, 'kehoachbe-doi-cho-tuan', t.id, { huong, viTri: j + 1 });
+    }
+    res.json({ ok: true, lan: lanSauSua(t.lua, t.linhVucCon) });
+  });
+
+  // Thêm mục vào tuần: chọn mục tiêu đã có của ĐÚNG làn, hoặc gõ mục mới (mã đã
+  // có, hay câu trùng một mục đang dùng của làn, thì dùng lại mục đó). Mục đã
+  // có trong tuần thì chỉ đổi loại; đã bỏ khỏi tuần thì bật lại.
+  app.post('/api/kehoachbe/lo-trinh/tuan/:id/muc', requireRole('teacher', 'admin'), (req, res) => {
+    if (chiVanPhong(req, res)) return;
+    const t = timTuan(req.params.id);
+    if (!t) return khongThayTuan(res);
+    const b = req.body || {};
+    let loai;
+    if (b.loai !== undefined && b.loai !== null) {
+      loai = chuoi(b.loai, 20);
+      if (loai && !LOAI_MUC_TIEU.some(([m]) => m === loai)) {
+        return res.status(400).json({ error: 'Loại chỉ là Trọng tâm (Focus), Xuyên suốt (Ongoing), Một phần (Partial) hoặc để trống' });
+      }
+    }
+    const LOI_DANG_AN = 'Mục tiêu này đang ẩn — hiện lại mục tiêu trước rồi mới thêm vào tuần';
+    let baiHocId = null;
+    let moi = null;
+    if (b.baiHocId != null && b.baiHocId !== '') {
+      const m = db.first('kehoachbe_lotrinh_muctieu', `${SQL_MUC_TIEU} WHERE m.baiHocId = ?`, [chuoi(b.baiHocId, 40)]);
+      if (!m) return res.status(400).json({ error: 'Chỉ thêm được mục tiêu của lộ trình Cambridge — bài thường của kho không xếp vào tuần' });
+      if (m.lua !== t.lua || m.linhVucCon !== t.linhVucCon) {
+        return res.status(400).json({ error: 'Mục tiêu này thuộc môn / lứa khác — chọn mục của đúng môn này' });
+      }
+      if (m.active === 0) return res.status(400).json({ error: LOI_DANG_AN });
+      baiHocId = m.baiHocId;
+    } else {
+      if (b.ten == null || String(b.ten).trim() === '') return res.status(400).json({ error: 'Chọn một mục tiêu đã có hoặc gõ mục tiêu mới' });
+      const ten = docCauMucTieu(b.ten, res);
+      if (ten === null) return;
+      const ma = String(b.ma == null ? '' : b.ma).trim();
+      if (ma.length > TOI_DA_MA_MUC_TIEU) return res.status(400).json({ error: `Mã mục tiêu tối đa ${TOI_DA_MA_MUC_TIEU} ký tự` });
+      const trung = (ma && db.first('kehoachbe_lotrinh_muctieu', `${SQL_MUC_TIEU} WHERE m.lua = ? AND m.ma = ?`, [t.lua, ma]))
+        || db.all('kehoachbe_lotrinh_muctieu', `${SQL_MUC_TIEU} WHERE m.lua = ? AND m.linhVucCon = ? AND b.active = 1`,
+          [t.lua, t.linhVucCon]).find(m => m.ten.toLowerCase() === ten.toLowerCase());
+      if (trung) {
+        if (trung.linhVucCon !== t.linhVucCon) {
+          return res.status(400).json({ error: `Mã ${ma} đã có ở môn ${tenConCua(trung.linhVucCon)} — chọn mã khác` });
+        }
+        if (trung.active === 0) return res.status(400).json({ error: LOI_DANG_AN });
+        baiHocId = trung.baiHocId;
+      } else {
+        moi = { ten, ma };
+      }
+    }
+    const lk = baiHocId ? db.first('kehoachbe_lotrinh_tuan_muc',
+      'SELECT * FROM kehoachbe_lotrinh_tuan_muc WHERE tuanId = ? AND baiHocId = ?', [t.id, baiHocId]) : null;
+    if (!(lk && lk.active !== 0) && db.count(
+      'SELECT COUNT(*) AS n FROM kehoachbe_lotrinh_tuan_muc WHERE tuanId = ? AND active = 1', [t.id]) >= TOI_DA_MUC_TUAN) {
+      return res.status(400).json({ error: `Một tuần tối đa ${TOI_DA_MUC_TUAN} mục tiêu` });
+    }
+    const luc = new Date().toISOString();
+    db.tx(() => {
+      if (moi) {
+        baiHocId = db.nextId('khbh');
+        const thuTu = db.count("SELECT COALESCE(MAX(thuTu) + 1, 0) AS n FROM kehoachbe_baihoc WHERE gocLinhVuc = 'cambridge'");
+        db.insert('kehoachbe_baihoc', { id: baiHocId, gocLinhVuc: 'cambridge', ten: moi.ten, moTa: '', thuTu, active: 1,
+          nguoiTao: req.user.id, taoLuc: luc });
+        db.run('INSERT INTO kehoachbe_baihoc_con (baiHocId, linhVucCon, capNhatLuc) VALUES (?, ?, ?)', [baiHocId, t.linhVucCon, luc]);
+        db.run('INSERT INTO kehoachbe_baihoc_lua (baiHocId, lua) VALUES (?, ?)', [baiHocId, t.lua]);
+        db.run(`INSERT INTO kehoachbe_lotrinh_muctieu (baiHocId, lua, linhVucCon, ma, nhom, mang, nguon, taoLuc)
+                VALUES (?, ?, ?, ?, '', '', 'tu-go', ?)`, [baiHocId, t.lua, t.linhVucCon, moi.ma, luc]);
+      }
+      if (lk) {
+        db.run('UPDATE kehoachbe_lotrinh_tuan_muc SET active = 1, loai = ?, capNhatLuc = ? WHERE tuanId = ? AND baiHocId = ?',
+          [loai === undefined ? lk.loai : loai, luc, t.id, baiHocId]);
+      } else {
+        const thuTu = db.count('SELECT COALESCE(MAX(thuTu) + 1, 0) AS n FROM kehoachbe_lotrinh_tuan_muc WHERE tuanId = ?', [t.id]);
+        db.run(`INSERT INTO kehoachbe_lotrinh_tuan_muc (tuanId, baiHocId, loai, thuTu, active, nguon, capNhatLuc)
+                VALUES (?, ?, ?, ?, 1, 'them', ?)`, [t.id, baiHocId, loai || '', thuTu, luc]);
+      }
+    });
+    db.audit(req.user.id, 'kehoachbe-them-muc-tuan', t.id, { baiHocId, moi: moi ? true : undefined, loai });
+    res.json({ ok: true, tuan: tuanSauSua(t.id) });
+  });
+
+  // Bỏ mục khỏi tuần: active = 0 (bia mộ) — nạp lại cùng tệp không bật lại.
+  app.post('/api/kehoachbe/lo-trinh/tuan/:id/bo-muc', requireRole('teacher', 'admin'), (req, res) => {
+    if (chiVanPhong(req, res)) return;
+    const t = timTuan(req.params.id);
+    if (!t) return khongThayTuan(res);
+    const baiHocId = chuoi((req.body || {}).baiHocId, 40);
+    const lk = db.first('kehoachbe_lotrinh_tuan_muc',
+      'SELECT * FROM kehoachbe_lotrinh_tuan_muc WHERE tuanId = ? AND baiHocId = ?', [t.id, baiHocId]);
+    if (!lk) return res.status(400).json({ error: 'Mục tiêu này không có trong tuần' });
+    if (lk.active !== 0) {
+      db.run('UPDATE kehoachbe_lotrinh_tuan_muc SET active = 0, capNhatLuc = ? WHERE tuanId = ? AND baiHocId = ?',
+        [new Date().toISOString(), t.id, baiHocId]);
+      db.audit(req.user.id, 'kehoachbe-bo-muc-tuan', t.id, { baiHocId });
+    }
+    res.json({ ok: true, tuan: tuanSauSua(t.id) });
+  });
+
+  // Sửa câu / ẩn một mục tiêu. Câu nằm ở dòng kho bài như mọi bài (trần 600 của
+  // mục tiêu, không phải 120 của bài thường); mã, lứa, môn không đổi ở đây.
+  app.put('/api/kehoachbe/lo-trinh/muc-tieu/:baiHocId', requireRole('teacher', 'admin'), (req, res) => {
+    if (chiVanPhong(req, res)) return;
+    const id = chuoi(req.params.baiHocId, 40);
+    const mucTieu = () => db.first('kehoachbe_lotrinh_muctieu', `${SQL_MUC_TIEU} WHERE m.baiHocId = ?`, [id]);
+    if (!mucTieu()) return res.status(404).json({ error: 'Không tìm thấy mục tiêu này trong lộ trình Cambridge' });
+    const b = req.body || {};
+    const doi = {};
+    if (b.ten !== undefined) {
+      const ten = docCauMucTieu(b.ten, res);
+      if (ten === null) return;
+      doi.ten = ten;
+    }
+    if (b.active !== undefined) {
+      if (typeof b.active !== 'boolean') return res.status(400).json({ error: 'Chưa rõ muốn ẩn hay hiện lại mục tiêu này' });
+      doi.active = b.active ? 1 : 0;
+    }
+    if (!Object.keys(doi).length) return res.status(400).json({ error: 'Chưa có gì để sửa ở mục tiêu này' });
+    db.update('kehoachbe_baihoc', id, doi);
+    db.audit(req.user.id, 'kehoachbe-sua-muc-tieu', id,
+      { ten: doi.ten, active: doi.active === undefined ? undefined : doi.active === 1 });
+    const m = mucTieu();
+    res.json({ ok: true, mucTieu: { baiHocId: m.baiHocId, ma: m.ma, ten: m.ten, nhom: m.nhom, mang: m.mang,
+      active: m.active !== 0, nguon: m.nguon } });
   });
 
   // GỢI Ý cho một bé một tháng: bài "Tiếp tục cùng con" của tháng gần nhất.
@@ -2485,7 +2762,7 @@ module.exports = (app, { db, modules }) => {
             ketQua: '', nhanXet: '', tiepTucThangSau: 0, capNhatLuc: luc,
           });
         }
-        for (const m of bai.slice(0, TOI_DA_BAI_MOI_BE)) {
+        for (const m of catTheoTran(bai)) {
           db.insert('kehoachbe_muc_bai', {
             id: db.nextId('khmb'), keId: id, baiHocId: m.baiHocId,
             nhan: laTiep(m) ? nhanTiepTuc(m) : m.nhan,
