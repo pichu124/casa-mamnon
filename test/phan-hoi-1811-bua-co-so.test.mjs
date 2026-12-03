@@ -213,7 +213,10 @@ try {
   // =========================================================================
   console.log('\n[6] Thực đơn ngày đó có món cho bữa đã tắt thì bữa ấy vẫn hiện');
   {
-    const td = await req('PUT', `/api/menu/${NGAY_KHAC}`, { cookie: C1, body: { campusId: 'cs1', meals: [
+    // NGAY_KHAC là 3 ngày trước theo giờ thật: từ thứ Năm tới Chủ nhật nó rơi vào tuần
+    // đang chạy, tuần ấy đã công bố (Đ268) nên sửa phải kèm lý do. Gửi lý do luôn —
+    // tuần chưa công bố thì máy chủ bỏ qua nó.
+    const td = await req('PUT', `/api/menu/${NGAY_KHAC}`, { cookie: C1, body: { campusId: 'cs1', lyDo: 'bài thử bữa theo cơ sở', meals: [
       { type: 'lunch', label: 'Bữa trưa', time: '10:45', items: ['Cơm', 'Cá kho'] },
       { type: 'milk', label: 'Sữa chiều', time: '15:30', items: ['Sữa tươi 180ml'] },
     ] } });
