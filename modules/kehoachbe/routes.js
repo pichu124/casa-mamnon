@@ -3899,10 +3899,10 @@ module.exports = (app, { db, modules }) => {
     });
   }
 
-  const keBlockCua = (studentId, namHoc, lua, soBlock) => db.first('kehoachbe_block_ke',
-    'SELECT * FROM kehoachbe_block_ke WHERE studentId = ? AND namHoc = ? AND lua = ? AND soBlock = ?',
+  const keBlockCua = (studentId, namHoc, lua, soBlock) => db.first('kehoachbe_block_kh',
+    'SELECT * FROM kehoachbe_block_kh WHERE studentId = ? AND namHoc = ? AND lua = ? AND soBlock = ?',
     [studentId, namHoc, lua, soBlock]) || null;
-  const timKeBlock = (id) => db.first('kehoachbe_block_ke', 'SELECT * FROM kehoachbe_block_ke WHERE id = ?', [chuoi(id, 40)]) || null;
+  const timKeBlock = (id) => db.first('kehoachbe_block_kh', 'SELECT * FROM kehoachbe_block_kh WHERE id = ?', [chuoi(id, 40)]) || null;
   const nhinLaiCua = (keId) => db.all('kehoachbe_block_nhin_lai',
     'SELECT * FROM kehoachbe_block_nhin_lai WHERE keBlockId = ? ORDER BY rowid', [keId]);
   const coNhinLai = (r) => !!(r.mucDo || r.tiepTuc || r.nhanXet);
@@ -3986,8 +3986,8 @@ module.exports = (app, { db, modules }) => {
   // sửa lộ trình sau nối lại đủ.
   function noiBanSauSuaLoTrinh(lua) {
     try {
-      const ds = chiNamNay(db.all('kehoachbe_block_ke',
-        `SELECT id, studentId, namHoc, lua, soBlock, classId FROM kehoachbe_block_ke
+      const ds = chiNamNay(db.all('kehoachbe_block_kh',
+        `SELECT id, studentId, namHoc, lua, soBlock, classId FROM kehoachbe_block_kh
           WHERE lua = ? AND trangThai = 'da-duyet' AND (denNgay = '' OR denNgay >= ?)`, [lua, ngay.homNay()]));
       if (!ds.length) return;
       const song = boTapSong(boLoTrinh());
@@ -4004,12 +4004,12 @@ module.exports = (app, { db, modules }) => {
     const homNay = ngay.homNay();
     for (const be of dsBe) {
       const info = blockCuaBe(be, bo, homNay);
-      for (const k of db.all('kehoachbe_block_ke',
-        "SELECT id, soBlock, tuNgay, denNgay FROM kehoachbe_block_ke WHERE studentId = ? AND namHoc = ? AND (denNgay = '' OR denNgay >= ?)",
+      for (const k of db.all('kehoachbe_block_kh',
+        "SELECT id, soBlock, tuNgay, denNgay FROM kehoachbe_block_kh WHERE studentId = ? AND namHoc = ? AND (denNgay = '' OR denNgay >= ?)",
         [be.id, info.namHoc, homNay])) {
         const x = info.cacBlock.find(c => c.soBlock === k.soBlock);
         if (x && (x.tuNgay !== k.tuNgay || x.denNgay !== k.denNgay)) {
-          db.run('UPDATE kehoachbe_block_ke SET tuNgay = ?, denNgay = ? WHERE id = ?', [x.tuNgay, x.denNgay, k.id]);
+          db.run('UPDATE kehoachbe_block_kh SET tuNgay = ?, denNgay = ? WHERE id = ?', [x.tuNgay, x.denNgay, k.id]);
         }
       }
     }
@@ -4153,7 +4153,7 @@ module.exports = (app, { db, modules }) => {
       for (const id of dsKe) {
         const k = timKeBlock(id);
         if (!k || k.trangThai !== 'da-duyet' || (k.denNgay && k.denNgay < homNay)) continue;
-        if (!db.run('UPDATE kehoachbe_block_ke SET baoGiaDinhLuc = ? WHERE id = ? AND baoGiaDinhLuc IS NULL', [luc, k.id]).changes) continue;
+        if (!db.run('UPDATE kehoachbe_block_kh SET baoGiaDinhLuc = ? WHERE id = ? AND baoGiaDinhLuc IS NULL', [luc, k.id]).changes) continue;
         const be = db.findStudent(k.studentId);
         if (!be) continue;
         tbb.gui({
@@ -4287,8 +4287,8 @@ module.exports = (app, { db, modules }) => {
     }
     // `cacKe`: mọi kế hoạch đã lập (cả năm học trước — lịch sử); kế hoạch của
     // từng block là của năm học này.
-    const cacKe = db.all('kehoachbe_block_ke',
-      'SELECT * FROM kehoachbe_block_ke WHERE studentId = ? ORDER BY namHoc, lua, soBlock', [be.id]);
+    const cacKe = db.all('kehoachbe_block_kh',
+      'SELECT * FROM kehoachbe_block_kh WHERE studentId = ? ORDER BY namHoc, lua, soBlock', [be.id]);
     const keCuaLan = new Map(cacKe.filter(k => k.namHoc === info.namHoc && k.lua === info.lua).map(k => [k.soBlock, k]));
     const ke = info.lua ? keCuaLan.get(soBlock) || null : null;
     const ngungHoSo = db.beNgungHoSoHocTap(be.id);
@@ -4369,9 +4369,9 @@ module.exports = (app, { db, modules }) => {
     const luc = new Date().toISOString();
     const id = cu ? cu.id : db.nextId('khbk');
     if (cu) {
-      db.update('kehoachbe_block_ke', cu.id, { ghiChu, classId: be.classId, tuNgay, denNgay, capNhatLuc: luc });
+      db.update('kehoachbe_block_kh', cu.id, { ghiChu, classId: be.classId, tuNgay, denNgay, capNhatLuc: luc });
     } else {
-      db.insert('kehoachbe_block_ke', {
+      db.insert('kehoachbe_block_kh', {
         id, studentId: be.id, classId: be.classId, namHoc: info.namHoc, lua: info.lua, soBlock, tuNgay, denNgay, trangThai: 'nhap',
         ghiChu, coLap: req.user.id, lapLuc: luc, capNhatLuc: luc,
       });
@@ -4395,9 +4395,9 @@ module.exports = (app, { db, modules }) => {
       const { tuNgay, denNgay } = khoangCua(info, soBlock, cu);
       // Người gửi là người đứng tên bản chờ duyệt (như kế hoạch tháng, Đ264a).
       const vao = { trangThai: 'cho-duyet', guiLuc: luc, coLap: req.user.id, classId: be.classId, tuNgay, denNgay, capNhatLuc: luc };
-      if (cu) db.update('kehoachbe_block_ke', cu.id, vao);
+      if (cu) db.update('kehoachbe_block_kh', cu.id, vao);
       else {
-        db.insert('kehoachbe_block_ke', { id: db.nextId('khbk'), studentId: be.id, namHoc: info.namHoc, lua: info.lua, soBlock,
+        db.insert('kehoachbe_block_kh', { id: db.nextId('khbk'), studentId: be.id, namHoc: info.namHoc, lua: info.lua, soBlock,
           lapLuc: luc, ...vao });
       }
       return true;
@@ -4461,7 +4461,7 @@ module.exports = (app, { db, modules }) => {
     const be = db.findStudent(k.studentId);
     if (chanNeuKhongPhanCua(res, req.user, (be && be.classId) || k.classId, 'nuoc-ngoai')) return;
     if (k.trangThai !== 'cho-duyet') return res.status(400).json({ error: 'Chỉ rút lại được kế hoạch đang chờ duyệt' });
-    db.update('kehoachbe_block_ke', k.id, { trangThai: 'nhap', guiLuc: null, capNhatLuc: new Date().toISOString() });
+    db.update('kehoachbe_block_kh', k.id, { trangThai: 'nhap', guiLuc: null, capNhatLuc: new Date().toISOString() });
     db.audit(req.user.id, 'kehoachbe-rut-lai-block', k.studentId, { id: k.id, soBlock: k.soBlock });
     res.json({ ok: true, ke: keChoManHinh(timKeBlock(k.id)) });
   });
@@ -4471,8 +4471,8 @@ module.exports = (app, { db, modules }) => {
   app.get('/api/kehoachbe/block/cho-duyet', requireRole('teacher', 'admin'), (req, res) => {
     if (req.user.role !== 'admin') return res.status(403).json({ error: 'Màn duyệt là của quản lý' });
     damBaoCungCo();
-    const ds = chiNamNay(db.all('kehoachbe_block_ke',
-      "SELECT * FROM kehoachbe_block_ke WHERE trangThai = 'cho-duyet' ORDER BY guiLuc LIMIT 1000"));
+    const ds = chiNamNay(db.all('kehoachbe_block_kh',
+      "SELECT * FROM kehoachbe_block_kh WHERE trangThai = 'cho-duyet' ORDER BY guiLuc LIMIT 1000"));
     // Quyền hỏi MỘT LƯỢT cho cả danh sách, cùng luật `canAccessStudent`.
     const duocXem = db.beDuocXemTrong(req.user, ds.map(k => k.studentId));
     const song = boTapSong(boLoTrinh());
@@ -4546,7 +4546,7 @@ module.exports = (app, { db, modules }) => {
           if (be) Object.assign(vao, khoangCua(blockCuaBe(be, bo), k.soBlock, k));
           chupBan(k, song(k.lua, k.soBlock, k.classId), luc);
         }
-        db.update('kehoachbe_block_ke', k.id, vao);
+        db.update('kehoachbe_block_kh', k.id, vao);
       }
     });
     db.audit(req.user.id, 'kehoachbe-duyet-block', null, { quyetDinh: quyet, so: sach.length });
@@ -4592,7 +4592,7 @@ module.exports = (app, { db, modules }) => {
     if (k.trangThai !== 'da-duyet') return res.status(400).json({ error: 'Chỉ mở lại được kế hoạch đã duyệt' });
     const lyDo = chuoi(b.lyDo, TOI_DA_LY_DO);
     if (!lyDo) return res.status(400).json({ error: 'Mở lại thì ghi giúp cô một dòng vì sao nhé' });
-    db.update('kehoachbe_block_ke', k.id, { trangThai: 'nhap', guiLuc: null, yKienDuyet: lyDo, capNhatLuc: new Date().toISOString() });
+    db.update('kehoachbe_block_kh', k.id, { trangThai: 'nhap', guiLuc: null, yKienDuyet: lyDo, capNhatLuc: new Date().toISOString() });
     db.audit(req.user.id, 'kehoachbe-mo-lai-block', k.studentId, { id: k.id, soBlock: k.soBlock, lyDo });
     res.json({ ok: true, ke: keChoManHinh(timKeBlock(k.id)) });
   });
@@ -4653,7 +4653,7 @@ module.exports = (app, { db, modules }) => {
                   nhanXet = excluded.nhanXet, nguoiGhi = excluded.nguoiGhi, capNhatLuc = excluded.capNhatLuc`,
         [k.id, s.baiHocId, s.mucDo, s.tiepTuc, s.nhanXet, req.user.id, luc]);
       }
-      db.update('kehoachbe_block_ke', k.id, { oLop, oNha, nhinLaiLuc: luc });
+      db.update('kehoachbe_block_kh', k.id, { oLop, oNha, nhinLaiLuc: luc });
     });
     db.audit(req.user.id, 'kehoachbe-nhin-lai-block', k.studentId, { id: k.id, soMuc: sach.size });
     const nhinLai = {};
@@ -4688,8 +4688,8 @@ module.exports = (app, { db, modules }) => {
           `SELECT studentId FROM kehoachbe_ke WHERE trangThai = 'tra-lai' AND coLap = ?
               AND id NOT IN (SELECT keId FROM kehoachbe_ke_ct) LIMIT 500`, [user.id]);
         // Kế hoạch Cambridge theo block bị gửi lại cho chính cô (Đ276).
-        const block = chiNamNay(db.all('kehoachbe_block_ke',
-          "SELECT studentId, namHoc FROM kehoachbe_block_ke WHERE trangThai = 'tra-lai' AND coLap = ? LIMIT 500", [user.id]));
+        const block = chiNamNay(db.all('kehoachbe_block_kh',
+          "SELECT studentId, namHoc FROM kehoachbe_block_kh WHERE trangThai = 'tra-lai' AND coLap = ? LIMIT 500", [user.id]));
         return demDuocXem(user, [...tach, ...cu, ...block]);
       } catch (_) { return 0; }
     }
@@ -4705,8 +4705,8 @@ module.exports = (app, { db, modules }) => {
          JOIN kehoachbe_ke k ON k.id = d.keId
         WHERE d.trangThai = 'cho-duyet' ORDER BY d.taoLuc DESC LIMIT 500`));
     // Kế hoạch Cambridge theo block chờ duyệt (Đ276) — mỗi bé một block một bản.
-    const blk = demDuocXem(user, chiNamNay(db.all('kehoachbe_block_ke',
-      "SELECT studentId, namHoc FROM kehoachbe_block_ke WHERE trangThai = 'cho-duyet' ORDER BY guiLuc DESC LIMIT 500")));
+    const blk = demDuocXem(user, chiNamNay(db.all('kehoachbe_block_kh',
+      "SELECT studentId, namHoc FROM kehoachbe_block_kh WHERE trangThai = 'cho-duyet' ORDER BY guiLuc DESC LIMIT 500")));
     return ke + dx + blk;
   });
 };

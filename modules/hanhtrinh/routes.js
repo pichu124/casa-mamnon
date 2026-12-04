@@ -483,8 +483,8 @@ module.exports = (app, { db, modules }) => {
   function dongBlockCambridge(be) {
     if (!modules || typeof modules.dangBat !== 'function' || !modules.dangBat('kehoachbe')) return null;
     try {
-      const ds = db.all('kehoachbe_block_ke',
-        `SELECT id, soBlock, tuNgay, denNgay, ghiChu FROM kehoachbe_block_ke
+      const ds = db.all('kehoachbe_block_kh',
+        `SELECT id, soBlock, tuNgay, denNgay, ghiChu FROM kehoachbe_block_kh
           WHERE studentId = ? AND trangThai = 'da-duyet'`, [be.id]);
       if (!ds.length) return null;
       const hom = homNay();

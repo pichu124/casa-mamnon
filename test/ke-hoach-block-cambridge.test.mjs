@@ -399,7 +399,7 @@ try {
     .flatMap(l => l.tuan.filter(t => t.soBlockHieuLuc === soBlock).flatMap(t => t.muc.map(m => m.baiHocId))));
   const huyHieu = async (cookie) => ((await req('GET', '/api/dashboard/badges', { cookie })).data || {}).kehoachbe || 0;
   const tinGiaDinh = (sid) => dem("SELECT COUNT(*) AS n FROM thongbao_be WHERE studentId = ? AND loai = 'ke-hoach'", sid);
-  const keDb = (id) => csdl(DIR, c => c.prepare('SELECT * FROM kehoachbe_block_ke WHERE id = ?').get(id));
+  const keDb = (id) => csdl(DIR, c => c.prepare('SELECT * FROM kehoachbe_block_kh WHERE id = ?').get(id));
   const banDb = (id, active = 1) => new Set(csdl(DIR, c => c.prepare(
     'SELECT DISTINCT baiHocId FROM kehoachbe_block_ban WHERE keBlockId = ? AND active = ?').all(id, active).map(r => r.baiHocId)));
   const G = {};   // số đo cho [G]
@@ -680,7 +680,7 @@ try {
   console.log('\n[F] Kế hoạch tháng phần Cambridge (app cũ) vẫn chạy như trước');
   const thang = homNay.slice(0, 7);
   const idMn = Object.keys(mt45).find(id => mt45[id].ma === '2Mn.01');
-  const soBlockKe = dem('SELECT COUNT(*) AS n FROM kehoachbe_block_ke');
+  const soBlockKe = dem('SELECT COUNT(*) AS n FROM kehoachbe_block_kh');
   const luuThang = await req('PUT', '/api/kehoachbe', { cookie: GVNN, body: { classId: 'c1', thang, chuongTrinh: 'nuoc-ngoai',
     danhSach: [{ studentId: 's1', baiHoc: [{ baiHocId: idMn, nhan: 'hoc-moi' }] }] } });
   const docThang = (((await req('GET', `/api/kehoachbe?classId=c1&thang=${thang}`, { cookie: GVNN })).data || {}).danhSach || [])
@@ -690,7 +690,7 @@ try {
       && docThang.ke.chuongTrinh['nuoc-ngoai'].trangThai === 'nhap', [luuThang.data, docThang?.ke?.baiHoc]);
   const guiThang = await req('POST', '/api/kehoachbe/gui-duyet', { cookie: GVNN, body: { classId: 'c1', thang, chuongTrinh: 'nuoc-ngoai', studentId: 's1' } });
   check('gửi duyệt tháng phần Cambridge vẫn chạy; kế hoạch block không bị đụng',
-    guiThang.status === 200 && guiThang.data.daGui === 1 && dem('SELECT COUNT(*) AS n FROM kehoachbe_block_ke') === soBlockKe
+    guiThang.status === 200 && guiThang.data.daGui === 1 && dem('SELECT COUNT(*) AS n FROM kehoachbe_block_kh') === soBlockKe
       && keDb(KE1).trangThai === 'da-duyet', guiThang.data);
 
   // =========================================================================
@@ -873,8 +873,8 @@ try {
   check('sửa ngày bắt đầu Block 1 trong cùng năm học → vẫn đúng kế hoạch đó',
     sauSua.data?.ke?.id === KE_MOI && sauSua.data.namHoc === namHocCua(D0), sauSua.data?.ke);
   check('chỉ mục duy nhất theo năm học; tên chỉ mục cũ không còn được tạo',
-    dem("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND name = 'kehoachbe_block_ke_mot'") === 0
-      && dem("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND name = 'kehoachbe_block_ke_nam' AND sql LIKE '%namHoc%'") === 1);
+    dem("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND name = 'kehoachbe_block_kh_mot'") === 0
+      && dem("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND name = 'kehoachbe_block_kh_nam' AND sql LIKE '%namHoc%'") === 1);
   await chuyenNhom('s5', 'c1');
 } finally {
   sv.dung();

@@ -361,7 +361,10 @@ CREATE TABLE IF NOT EXISTS kehoachbe_block_lich_be (
 -- thuộc block (cô không bỏ được); lúc duyệt chụp vào
 -- `kehoachbe_block_ban`. `ghiChu` gia đình đọc khi đã duyệt; `oLop` / `oNha`
 -- là việc làm tiếp của phần nhìn lại cuối block (QUY TẮC 5).
-CREATE TABLE IF NOT EXISTS kehoachbe_block_ke (
+-- Tên `_kh` (không phải `_ke`): bản thử 04/12 từng tạo `kehoachbe_block_ke` thiếu
+-- cột namHoc trên máy chạy nhánh; dùng tên mới để máy đó không vấp chỉ mục mới
+-- (không được ALTER/DROP). Bảng cũ nếu có thì để yên, không ai đọc.
+CREATE TABLE IF NOT EXISTS kehoachbe_block_kh (
   id            TEXT PRIMARY KEY,
   studentId     TEXT NOT NULL,
   classId       TEXT NOT NULL,
@@ -384,9 +387,9 @@ CREATE TABLE IF NOT EXISTS kehoachbe_block_ke (
   baoGiaDinhLuc TEXT,
   capNhatLuc    TEXT
 );
-CREATE UNIQUE INDEX IF NOT EXISTS kehoachbe_block_ke_nam ON kehoachbe_block_ke(studentId, namHoc, lua, soBlock);
-CREATE INDEX IF NOT EXISTS kehoachbe_block_ke_nhom ON kehoachbe_block_ke(classId, soBlock);
-CREATE INDEX IF NOT EXISTS kehoachbe_block_ke_trang_thai ON kehoachbe_block_ke(trangThai, guiLuc);
+CREATE UNIQUE INDEX IF NOT EXISTS kehoachbe_block_kh_nam ON kehoachbe_block_kh(studentId, namHoc, lua, soBlock);
+CREATE INDEX IF NOT EXISTS kehoachbe_block_kh_nhom ON kehoachbe_block_kh(classId, soBlock);
+CREATE INDEX IF NOT EXISTS kehoachbe_block_kh_trang_thai ON kehoachbe_block_kh(trangThai, guiLuc);
 
 -- BẢN ĐÃ DUYỆT: liên kết tuần – mục tiêu của block chụp lúc duyệt. Sau khi
 -- duyệt chỉ THÊM (văn phòng xếp thêm mục vào tuần của block chưa qua); lộ trình
