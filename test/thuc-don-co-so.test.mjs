@@ -28,6 +28,11 @@ import path from 'path';
 
 const { check, tongKet } = taoBoDem();
 
+// ĐỒNG HỒ CỐ ĐỊNH — thứ Tư giữa tuần: bài soạn thực đơn TUẦN SAU không kèm lý
+// do; từ giờ tự công bố của thứ Sáu tới hết Chủ nhật, tuần sau đã công bố cho
+// gia đình (Đ268) và bài đỏ theo lịch chứ không theo mã. Như thuc-don-mau.
+const GIO_THU = '2026-12-09T10:00';
+process.env.CASA_GIO_THU = GIO_THU;
 const DIR = thuMucTam('thuc-don-co-so');
 sinhDuLieu(DIR);
 const mkCap1 = taoQuanTri(DIR, 'Ban Giám Hiệu', 'td_cap1');
@@ -35,7 +40,7 @@ const mkCs2 = taoQuanTri(DIR, 'Quản lý Cơ sở 2', 'td_cs2');
 daDoiMatKhau(DIR, 'td_cap1', 'td_cs2');
 khoaVaoCoSo(DIR, 'td_cs2', 'cs2');
 
-const { BASE, dung } = await dungMayChu({ port: 4603, dir: DIR });
+const { BASE, dung } = await dungMayChu({ port: 4603, dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
 const req = taoReq(BASE);
 const login = taoLogin(req);
 
