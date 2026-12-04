@@ -197,13 +197,16 @@ try {
   const lanK = (lt.lan || []).find(l => l.lua === '3-4' && l.linhVucCon === 'cam-kham-pha') || {};
   check('GET /lo-trinh: đủ 9 làn (3 lứa × 3 môn), làn chưa nạp có danh sách tuần rỗng',
     (lt.lan || []).length === 9 && (lt.lan || []).filter(l => l.tuan.length).length === 2, (lt.lan || []).map(l => `${l.lua}|${l.linhVucCon}:${l.tuan.length}`));
-  check('nhãn loại tiếng Việt kèm chữ Anh, lứa và môn của lộ trình',
-    (lt.loai || []).map(x => x.ten).join('|') === 'Trọng tâm (Focus)|Xuyên suốt (Ongoing)|Một phần (Partial)'
+  check('nhãn loại như tệp gốc (Focus / Ongoing / Partial — Đ276), lứa và môn của lộ trình',
+    (lt.loai || []).map(x => x.ten).join('|') === 'Focus|Ongoing|Partial'
       && (lt.lua || []).map(x => x.ma).join(',') === '3-4,4-5,5-6' && (lt.mon || []).length === 3 && lt.daAnCu === true, lt.loai);
-  check('Maths 4–5: 30 tuần theo đúng thứ tự tuần chung, tuần đầu "Block 1 · Tuần 1", tuần 6 "Block 2 · Tuần 1"',
-    (lanM.tuan || []).length === 30 && lanM.tuan.map(t => t.tuanChung).join(',') === Array.from({ length: 30 }, (_, i) => i + 1).join(',')
-      && lanM.tuan[0].nhan === 'Block 1 · Tuần 1' && lanM.tuan[5].nhan === 'Block 2 · Tuần 1'
-      && lanM.tuan.every(t => t.goc && t.active && t.ten === ''), (lanM.tuan || []).slice(0, 6).map(t => t.nhan));
+  // Đ276: mỗi block thêm 2 tuần củng cố ở cuối → 30 + 12 = 42 tuần.
+  check('Maths 4–5: 42 tuần (30 tuần tệp theo đúng thứ tự tuần chung + 2 tuần củng cố cuối mỗi block), tuần đầu "Block 1 · Tuần 1", tuần 8 "Block 2 · Tuần 1"',
+    (lanM.tuan || []).length === 42 && lanM.tuan.map(t => t.tuanChung).join(',')
+      === Array.from({ length: 6 }, (_, b) => [1, 2, 3, 4, 5].map(t => b * 5 + t).concat(['', ''])).flat().join(',')
+      && lanM.tuan[0].nhan === 'Block 1 · Tuần 1' && lanM.tuan[7].nhan === 'Block 2 · Tuần 1'
+      && lanM.tuan.every(t => (t.goc ? t.ten === '' && !t.laCungCo : t.laCungCo && /^Củng cố [12]$/.test(t.ten)) && t.active),
+    (lanM.tuan || []).slice(0, 8).map(t => t.nhan));
   const tuan1 = (lanM.tuan || [])[0] || {};
   const ma = (id) => (lt.mucTieu || {})[id]?.ma;
   check('tuần 1 có 2 mục tiêu đúng mã và loại của tệp (2Mn.02 partial, 2Mn.03 focus)',
@@ -232,8 +235,8 @@ try {
     be45 && be34 && mtM.every(b => b.luaApDung.includes(be45.lua)) && mtM.every(b => !b.luaApDung.includes(be34.lua)),
     (d.danhSach || []).map(x => x.lua));
   const ltKe = (d.loTrinh || []).find(l => l.lua === '4-5' && l.linhVucCon === 'cam-toan') || {};
-  check('khoá loTrinh của màn lập: làn Maths 4–5 có 30 tuần, mỗi tuần nhãn + mã bài',
-    (ltKe.tuan || []).length === 30 && ltKe.tuan[0].nhan === 'Block 1 · Tuần 1' && ltKe.tuan[0].ids.length === 2
+  check('khoá loTrinh của màn lập: làn Maths 4–5 có 42 tuần, mỗi tuần nhãn + mã bài',
+    (ltKe.tuan || []).length === 42 && ltKe.tuan[0].nhan === 'Block 1 · Tuần 1' && ltKe.tuan[0].ids.length === 2
       && ltKe.tuan[0].ids.every(id => mtM.some(b => b.id === id)), ltKe);
   const camMoi = mtM.slice(0, 2).map(b => ({ baiHocId: b.id, nhan: 'hoc-moi' }));
   const ke45 = await req('PUT', '/api/kehoachbe', { cookie: QL, body: { classId: 'c1', thang: THANG, chuongTrinh: 'nuoc-ngoai',
@@ -377,20 +380,20 @@ try {
   let lanE = await lanToan();
   const tuanGoc = lanE.tuan.slice();
   const onTap = await themTuan({ ...MATH, ten: 'Ôn tập', sau: tuanGoc[4].id });
-  check('chèn "Ôn tập" sau Block 1 · Tuần 5 → 200, tuần chèn không có Block / tuần chung',
+  check('chèn "Ôn tập" sau Block 1 · Tuần 5 → 200, tuần chèn không có tuần chung',
     onTap.status === 200 && onTap.data.ok && onTap.data.tuan?.nhan === 'Ôn tập' && onTap.data.tuan.goc === false
       && onTap.data.tuan.tuanChung === null && onTap.data.tuan.active === true && (onTap.data.tuan.muc || []).length === 0, onTap.data);
   const idOnTap = onTap.data?.tuan?.id;
-  check('trả kèm cả làn: 31 tuần, "Ôn tập" ở vị trí 6',
-    onTap.data?.lan?.lua === '4-5' && onTap.data.lan.linhVucCon === 'cam-toan' && onTap.data.lan.tuan.length === 31
+  check('trả kèm cả làn: 43 tuần, "Ôn tập" ở vị trí 6',
+    onTap.data?.lan?.lua === '4-5' && onTap.data.lan.linhVucCon === 'cam-toan' && onTap.data.lan.tuan.length === 43
       && onTap.data.lan.tuan[5].id === idOnTap && Array.isArray(onTap.data.lan.chuaXep), nhanLan(onTap.data?.lan || {}).slice(0, 8));
   lanE = await lanToan();
-  check('GET /lo-trinh: vị trí 6 là "Ôn tập", Block 2 · Tuần 1 dời xuống vị trí 7, Block 1 · Tuần 5 giữ vị trí 5',
-    lanE.tuan.length === 31 && lanE.tuan[5].id === idOnTap && lanE.tuan[4].nhan === 'Block 1 · Tuần 5'
-      && lanE.tuan[6].nhan === 'Block 2 · Tuần 1', nhanLan(lanE).slice(0, 8));
+  check('GET /lo-trinh: vị trí 6 là "Ôn tập", Block 2 · Tuần 1 dời xuống vị trí 9 (sau 2 tuần củng cố), Block 1 · Tuần 5 giữ vị trí 5',
+    lanE.tuan.length === 43 && lanE.tuan[5].id === idOnTap && lanE.tuan[4].nhan === 'Block 1 · Tuần 5'
+      && lanE.tuan[8].nhan === 'Block 2 · Tuần 1', nhanLan(lanE).slice(0, 10));
   check('thứ tự trong bảng đánh lại 10, 20, 30… cả làn',
     csdl(DIR, c => c.prepare("SELECT thuTu FROM kehoachbe_lotrinh_tuan WHERE lua = '4-5' AND linhVucCon = 'cam-toan' ORDER BY thuTu").all())
-      .map(r => r.thuTu).join(',') === Array.from({ length: 31 }, (_, i) => (i + 1) * 10).join(','));
+      .map(r => r.thuTu).join(',') === Array.from({ length: 43 }, (_, i) => (i + 1) * 10).join(','));
   const kiemTra = await themTuan({ ...MATH, ten: 'Kiểm tra đầu năm', truoc: tuanGoc[0].id });
   const idKiemTra = kiemTra.data?.tuan?.id;
   lanE = await lanToan();
@@ -399,7 +402,7 @@ try {
     nhanLan(lanE).slice(0, 8));
   const cuoi = await themTuan({ ...MATH, ten: 'Kiểm tra cuối năm' });
   lanE = await lanToan();
-  check('không neo → cuối làn', cuoi.status === 200 && lanE.tuan.length === 33 && lanE.tuan[32].id === cuoi.data?.tuan?.id, nhanLan(lanE).slice(-3));
+  check('không neo → cuối làn', cuoi.status === 200 && lanE.tuan.length === 45 && lanE.tuan[44].id === cuoi.data?.tuan?.id, nhanLan(lanE).slice(-3));
   const lanKham = await lanCua('3-4', 'cam-kham-pha');
   const loiTuan = [
     ['tên rỗng', await themTuan({ ...MATH, ten: '  ' }), /cần có tên/],
@@ -411,7 +414,7 @@ try {
     ['vừa trước vừa sau', await themTuan({ ...MATH, ten: 'Ôn tập', truoc: tuanGoc[0].id, sau: tuanGoc[1].id }), /trước hoặc sau/],
   ];
   for (const [ten, r, chu] of loiTuan) check(`chèn tuần: ${ten} → 400 tiếng Việt`, r.status === 400 && chu.test(r.data?.error || ''), r.data);
-  check('sau các lần chèn lỗi: làn vẫn 33 tuần', (await lanToan()).tuan.length === 33);
+  check('sau các lần chèn lỗi: làn vẫn 45 tuần', (await lanToan()).tuan.length === 45);
 
   const doiTen = await suaTuan(tuanGoc[0].id, { ten: 'Tuần làm quen' });
   check('đổi tên tuần gốc → nhãn theo tên mới', doiTen.status === 200 && doiTen.data.tuan?.nhan === 'Tuần làm quen' && doiTen.data.tuan.goc === true, doiTen.data);
@@ -482,7 +485,7 @@ try {
   const loiMuc = [
     ['mục tiêu của làn khác (Let\'s Explore 3–4)', await themMuc(idKiemTra, { baiHocId: lanKham.tuan[0].muc[0].baiHocId }), 400, /môn \/ lứa khác/],
     ['bài thường của kho (không phải mục tiêu)', await themMuc(idKiemTra, { baiHocId: thuong.id }), 400, /./],
-    ['loại lạ', await themMuc(idKiemTra, { baiHocId: m01, loai: 'bonus' }), 400, /Trọng tâm/],
+    ['loại lạ', await themMuc(idKiemTra, { baiHocId: m01, loai: 'bonus' }), 400, /Focus, Ongoing, Partial/],
     ['không chọn, không gõ', await themMuc(idKiemTra, {}), 400, /./],
     ['câu quá 600 ký tự', await themMuc(idKiemTra, { ten: 'z'.repeat(601) }), 400, /600/],
     ['mã quá 40 ký tự', await themMuc(idKiemTra, { ten: 'Câu hợp lệ', ma: 'm'.repeat(41) }), 400, /40/],
@@ -502,7 +505,7 @@ try {
   const keAn = await nhom();
   const ltKeAn = (keAn.loTrinh || []).find(l => l.lua === '4-5' && l.linhVucCon === 'cam-toan') || { tuan: [] };
   check('GET /api/kehoachbe: tuần ẩn vắng khỏi loTrinh, mục chỉ ở tuần đó không có vị trí lộ trình',
-    !ltKeAn.tuan.some(t => t.id === idOnTap) && ltKeAn.tuan.length === 32 && ltKeAn.tuan[0].nhan === 'Kiểm tra đầu năm'
+    !ltKeAn.tuan.some(t => t.id === idOnTap) && ltKeAn.tuan.length === 44 && ltKeAn.tuan[0].nhan === 'Kiểm tra đầu năm'
       && (keAn.baiHoc || []).find(b => b.id === idCoMa)?.thuTuLoTrinh === null, ltKeAn.tuan.map(t => t.nhan).slice(0, 8));
   const hien = await suaTuan(idOnTap, { active: true });
   check('hiện lại tuần → về đúng chỗ cũ', hien.status === 200 && (await lanToan()).tuan[6]?.id === idOnTap);

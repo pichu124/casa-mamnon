@@ -13,11 +13,13 @@
 //       Lưu. Khối Cambridge cũ giữ tiêu đề, không liệt kê mục tiêu, ↑ vẫn xếp
 //       được (máy chủ nhận đủ danh sách).
 //   [2] 4–5 tuổi › Maths (thân môn chỉ dựng khi mở): "1. Block 1 · Tuần 1",
-//       mã, câu, nhãn loại "Trọng tâm (Focus)"; 3–4 tuổi › Let's Explore có
+//       mã, câu, nhãn loại "Focus" (Đ276: như tệp gốc); 3–4 tuổi › Let's Explore có
 //       "Chưa xếp tuần". Không chữ / nền đỏ-cam, không "%", không tràn ngang.
 //   [3] Kế hoạch tháng của bé 4–5 tuổi: chip Maths theo thứ tự tuần, có mã;
 //       "Chọn nhanh cả tuần…" → đúng N chip thành "Dạy mới", chip đã có nhãn
 //       giữ nguyên; Lưu nháp → máy chủ đọc lại đúng các mục.
+//   Đ276: mỗi block có thêm 2 tuần củng cố ở cuối → làn 30 tuần tệp thành 42
+//       tuần, "Block 2 · Tuần 1" là tuần số 8.
 //   [4] Sửa sau khi nạp (các đường /lo-trinh/tuan… của đơn vị 2): chèn tuần
 //       "Ôn tập" sau tuần 5 → tải lại thấy "6. Ôn tập"; thêm một mục vào tuần
 //       đó, bỏ một mục khỏi tuần 1 → tải lại vẫn đúng.
@@ -175,7 +177,7 @@ async function chayKho(nhan, viewport, mobile, cong) {
     await page.click('#kb-lt-luu');
     await page.waitForTimeout(1500);
     const d1 = await lt(QL);
-    check('Lưu xong: máy chủ có lộ trình Maths 4–5 tuổi 30 tuần', lanMaths(d1).tuan.length === 30, lanMaths(d1).tuan.length);
+    check('Lưu xong: máy chủ có lộ trình Maths 4–5 tuổi 42 tuần (kể cả tuần củng cố)', lanMaths(d1).tuan.length === 42, lanMaths(d1).tuan.length);
     const khoSau = await khoApi();
     check('bài Cambridge cũ bị ẩn, không xoá', mathsCu.every(b => khoSau.some(x => x.id === b.id && x.active === false)));
 
@@ -201,24 +203,24 @@ async function chayKho(nhan, viewport, mobile, cong) {
       === '3–4 tuổi|4–5 tuổi|5–6 tuổi');
     await mo('details.kb-lt-lua[data-nho="lt|4-5"]');
     const monMaths = page.locator('details.kb-lt-mon[data-nho="lt|4-5|cam-toan"]');
-    check('môn Maths ghi "Maths · 30 tuần · 6 mục tiêu"',
-      (await monMaths.locator(':scope > summary').innerText()).replace(/\s+/g, ' ').trim() === 'Maths · 30 tuần · 6 mục tiêu',
+    check('môn Maths ghi "Maths · 42 tuần · 6 mục tiêu"',
+      (await monMaths.locator(':scope > summary').innerText()).replace(/\s+/g, ' ').trim() === 'Maths · 42 tuần · 6 mục tiêu',
       await monMaths.locator(':scope > summary').innerText());
     check('môn chưa mở thì chưa dựng tuần nào (vẽ lười)', await monMaths.locator('details.kb-lt-tuan').count() === 0);
     check('môn chưa nạp ghi "chưa nạp"',
       /chưa nạp/.test(await page.locator('details.kb-lt-mon[data-nho="lt|4-5|cam-giao-tiep"] > summary').innerText()));
     await moMaths();
-    check('mở môn: dựng đủ 30 tuần', await monMaths.locator('details.kb-lt-tuan').count() === 30);
+    check('mở môn: dựng đủ 42 tuần', await monMaths.locator('details.kb-lt-tuan').count() === 42);
     const td = (await monMaths.locator('details.kb-lt-tuan > summary').allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim());
-    check('tuần đầu "1. Block 1 · Tuần 1", tuần 6 "6. Block 2 · Tuần 1"',
-      td[0].startsWith('1. Block 1 · Tuần 1') && td[5].startsWith('6. Block 2 · Tuần 1'), td.slice(0, 6));
+    check('tuần đầu "1. Block 1 · Tuần 1", tuần 8 "8. Block 2 · Tuần 1"',
+      td[0].startsWith('1. Block 1 · Tuần 1') && td[7].startsWith('8. Block 2 · Tuần 1'), td.slice(0, 8));
     const tuan1 = monMaths.locator('details.kb-lt-tuan').first();
     await tuan1.locator(':scope > summary').click();
     await page.waitForTimeout(250);
     const dong = (await tuan1.locator('.kb-lt-dong').allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim());
-    check('tuần 1: "2Mn.02 · Count objects in group 2 (synthetic) · Một phần (Partial)"',
-      dong[0] && dong[0].startsWith('2Mn.02 · Count objects in group 2 (synthetic) · Một phần (Partial)'), dong);
-    check('tuần 1: "2Mn.03 · … · Trọng tâm (Focus)"', dong[1] && /^2Mn\.03 · .* · Trọng tâm \(Focus\)/.test(dong[1]), dong);
+    check('tuần 1: "2Mn.02 · Count objects in group 2 (synthetic) · Partial"',
+      dong[0] && dong[0].startsWith('2Mn.02 · Count objects in group 2 (synthetic) · Partial'), dong);
+    check('tuần 1: "2Mn.03 · … · Focus"', dong[1] && /^2Mn\.03 · .* · Focus/.test(dong[1]), dong);
     check('mã in đậm riêng', (await tuan1.locator('b.kb-lt-ma').allInnerTexts()).join(',') === '2Mn.02,2Mn.03');
     check('mỗi mục có nút "Bỏ khỏi tuần"; tuần có đủ nút sửa',
       await tuan1.locator('[data-lt="bo-muc"]').count() === 2
@@ -290,8 +292,8 @@ async function chayKho(nhan, viewport, mobile, cong) {
     await page.waitForTimeout(250);
     const chon = khoi.locator('select.kb-chon-tuan');
     const opt = await chon.locator('option').allTextContents();
-    check('ô "Chọn nhanh cả tuần…" liệt kê 30 tuần theo thứ tự',
-      opt.length === 31 && opt[0] === 'Chọn nhanh cả tuần…' && opt[1] === '1. Block 1 · Tuần 1' && opt[6] === '6. Block 2 · Tuần 1', opt.slice(0, 7));
+    check('ô "Chọn nhanh cả tuần…" liệt kê 42 tuần theo thứ tự',
+      opt.length === 43 && opt[0] === 'Chọn nhanh cả tuần…' && opt[1] === '1. Block 1 · Tuần 1' && opt[8] === '8. Block 2 · Tuần 1', opt.slice(0, 9));
     const nhanChip = () => khoi.locator('.kb-bai').evaluateAll(els => Object.fromEntries(els.map(e => [e.dataset.bai, e.dataset.nhan || ''])));
     await chon.selectOption(t1.id);
     await page.waitForTimeout(300);
@@ -350,9 +352,9 @@ async function chayKho(nhan, viewport, mobile, cong) {
     mon = await moMaths();
     const td2 = (await mon.locator('details.kb-lt-tuan > summary').allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim());
     check('[4] bấm đúp "Lưu tuần mới" chỉ chèn MỘT tuần "Ôn tập"',
-      td2.filter(x => /^\d+\. Ôn tập/.test(x)).length === 1 && td2.length === 31, td2.filter(x => /Ôn tập/.test(x)));
-    check('[4] tải lại: "6. Ôn tập" ngay sau tuần 5, Block 2 · Tuần 1 thành số 7',
-      (td2[5] || '').startsWith('6. Ôn tập') && (td2[6] || '').startsWith('7. Block 2 · Tuần 1') && td2.length === 31, td2.slice(3, 8));
+      td2.filter(x => /^\d+\. Ôn tập/.test(x)).length === 1 && td2.length === 43, td2.filter(x => /Ôn tập/.test(x)));
+    check('[4] tải lại: "6. Ôn tập" ngay sau tuần 5, Block 2 · Tuần 1 thành số 9',
+      (td2[5] || '').startsWith('6. Ôn tập') && (td2[8] || '').startsWith('9. Block 2 · Tuần 1') && td2.length === 43, td2.slice(3, 10));
 
     const onTap = tuanTheoTen(mon, /^6\. Ôn tập/);
     await onTap.locator(':scope > summary').click();
@@ -374,8 +376,8 @@ async function chayKho(nhan, viewport, mobile, cong) {
     const onTap2 = tuanTheoTen(mon, /^6\. Ôn tập/);
     await onTap2.locator(':scope > summary').click();
     const chuOnTap = (await onTap2.innerText()).replace(/\s+/g, ' ');
-    check('[4] tải lại: tuần "Ôn tập" có 2Mn.01 với nhãn "Xuyên suốt (Ongoing)"',
-      /2Mn\.01 · Count objects in group 1 \(synthetic\) · Xuyên suốt \(Ongoing\)/.test(chuOnTap), chuOnTap);
+    check('[4] tải lại: tuần "Ôn tập" có 2Mn.01 với nhãn "Ongoing"',
+      /2Mn\.01 · Count objects in group 1 \(synthetic\) · Ongoing/.test(chuOnTap), chuOnTap);
     const t1Sau = tuanTheoTen(mon, /^1\. Block 1 · Tuần 1/);
     await t1Sau.locator(':scope > summary').click();
     const maT1 = await t1Sau.locator('b.kb-lt-ma').allInnerTexts();

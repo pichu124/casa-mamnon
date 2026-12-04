@@ -496,7 +496,8 @@ function napDanhMuc(db) {
 // { loi }. Không ghi gì. Đặt ngoài phần đăng ký đường dẫn để chạy tay được
 // trên tệp thật và để bài test gọi thẳng.
 const LUA_THEO_EY = { 1: '3-4', 2: '4-5', 3: '5-6' };
-const LOAI_MUC_TIEU = [['focus', 'Trọng tâm (Focus)'], ['ongoing', 'Xuyên suốt (Ongoing)'], ['partial', 'Một phần (Partial)']];
+// Nhãn loại như tệp gốc của Cambridge (chủ dự án 04/12) — mã không đổi.
+const LOAI_MUC_TIEU = [['focus', 'Focus'], ['ongoing', 'Ongoing'], ['partial', 'Partial']];
 const TOI_DA_MUC_TIEU = 600;
 const TOI_DA_MA_MUC_TIEU = 40;
 const TOI_DA_TUAN_LAN = 80;
@@ -667,6 +668,72 @@ function docTepLoTrinh(buf, tenTep = '') {
   };
 }
 
+// ===========================================================================
+// BLOCK VÀ TUẦN CỦNG CỐ CỦA LỘ TRÌNH (Đ276)
+// ===========================================================================
+//
+// Tuần thuộc block nào = cột `soBlock` (tuần từ tệp, tuần củng cố, tuần chèn
+// từ Đ276). Tuần chèn đời Đ275 không có `soBlock`: lấy block của tuần đứng
+// TRƯỚC gần nhất có block, không có thì của tuần đứng SAU gần nhất, làn rỗng
+// thì Block 1. Chỉ tính khi đọc — không UPDATE dòng cũ nào.
+// `tuan`: các tuần của MỘT làn theo thứ tự (kể cả tuần đang ẩn).
+function blockHieuLuc(tuan) {
+  const kq = new Map();
+  let truoc = null;
+  const cho = [];
+  for (const t of tuan) {
+    if (t.soBlock != null) {
+      for (const id of cho) kq.set(id, truoc != null ? truoc : t.soBlock);
+      cho.length = 0;
+      truoc = t.soBlock;
+      kq.set(t.id, t.soBlock);
+    } else if (truoc != null) {
+      kq.set(t.id, truoc);
+    } else {
+      cho.push(t.id);
+    }
+  }
+  for (const id of cho) kq.set(id, 1);
+  return kq;
+}
+
+// Thứ tự tuần của một làn: đánh lại 10, 20, 30… theo `ids` (cả tuần đang ẩn).
+// Bên gọi bọc giao dịch — đánh lại dở dang là hai tuần trùng chỗ.
+function danhSoLaiTuan(db, lua, linhVucCon, ids) {
+  ids.forEach((id, i) => db.run('UPDATE kehoachbe_lotrinh_tuan SET thuTu = ? WHERE id = ? AND lua = ? AND linhVucCon = ?',
+    [(i + 1) * 10, id, lua, linhVucCon]));
+}
+
+// Hai tuần củng cố cuối mỗi block của một làn. Với mỗi block có trong các tuần
+// TỪ TỆP của làn, mỗi tuần "Củng cố 1", "Củng cố 2": giữ chỗ trong bảng khoá
+// trước; chỉ khi giữ được (chưa từng có) mới chèn tuần ngay sau tuần cuối của
+// block. Bên gọi bọc giao dịch. Trả số tuần đã chèn.
+function napCungCo(db, lua, linhVucCon, luc) {
+  const lan = db.all('kehoachbe_lotrinh_tuan',
+    'SELECT id, soBlock, tuanChung FROM kehoachbe_lotrinh_tuan WHERE lua = ? AND linhVucCon = ? ORDER BY thuTu, rowid',
+    [lua, linhVucCon]);
+  const cacBlock = [...new Set(lan.filter(t => t.tuanChung != null && t.soBlock != null).map(t => t.soBlock))]
+    .sort((a, b) => a - b);
+  let soMoi = 0;
+  for (const b of cacBlock) {
+    for (const thu of [1, 2]) {
+      const tuanId = db.nextId('khlt');
+      const giu = db.run(`INSERT OR IGNORE INTO kehoachbe_lotrinh_cung_co (lua, linhVucCon, soBlock, thu, tuanId, taoLuc)
+                          VALUES (?, ?, ?, ?, ?, ?)`, [lua, linhVucCon, b, thu, tuanId, luc]);
+      if (giu.changes !== 1) continue;
+      db.insert('kehoachbe_lotrinh_tuan', { id: tuanId, lua, linhVucCon, thuTu: 0, ten: `Củng cố ${thu}`, soBlock: b, soTuan: null,
+        tuanChung: null, active: 1, nguoiTao: null, taoLuc: luc, capNhatLuc: luc });
+      const block = blockHieuLuc(lan);
+      let cuoi = -1;
+      lan.forEach((t, i) => { if (block.get(t.id) === b) cuoi = i; });
+      lan.splice(cuoi + 1, 0, { id: tuanId, soBlock: b, tuanChung: null });
+      soMoi++;
+    }
+  }
+  if (soMoi) danhSoLaiTuan(db, lua, linhVucCon, lan.map(t => t.id));
+  return soMoi;
+}
+
 module.exports = (app, { db, modules }) => {
   function nhomCuaToi(user) {
     return db.classIdsOf(user).map(id => db.findClass(id))
@@ -769,7 +836,22 @@ module.exports = (app, { db, modules }) => {
       if (!lienKet.has(l.tuanId)) lienKet.set(l.tuanId, []);
       lienKet.get(l.tuanId).push(l);
     }
-    return { tuan, mucTieu, lienKet };
+    // Block hiệu lực (Đ276) tính trên CẢ làn, kể cả tuần ẩn — tuần chèn đời
+    // Đ275 đứng sau một tuần ẩn vẫn nhận đúng block; tuần củng cố từ bảng khoá.
+    const block = new Map();
+    let lan = [];
+    const theoLan = () => { for (const [k, v] of blockHieuLuc(lan)) block.set(k, v); };
+    for (const t of db.all('kehoachbe_lotrinh_tuan',
+      'SELECT id, lua, linhVucCon, soBlock FROM kehoachbe_lotrinh_tuan ORDER BY lua, linhVucCon, thuTu, rowid')) {
+      if (lan.length && (lan[0].lua !== t.lua || lan[0].linhVucCon !== t.linhVucCon)) { theoLan(); lan = []; }
+      lan.push(t);
+    }
+    theoLan();
+    let cungCo = new Set();
+    try {
+      cungCo = new Set(db.all('kehoachbe_lotrinh_cung_co', 'SELECT tuanId FROM kehoachbe_lotrinh_cung_co').map(r => r.tuanId));
+    } catch (_) { /* chưa có bảng khoá: không tuần nào là tuần củng cố */ }
+    return { tuan, mucTieu, lienKet, block, cungCo };
   }
   // Nhãn tuần: tên trường đặt, không có thì "Block b · Tuần t" của Cambridge.
   function nhanTuan(t) {
@@ -802,7 +884,8 @@ module.exports = (app, { db, modules }) => {
         if (tat && tat.has(t.linhVucCon)) continue;
         let l = lan.find(x => x.lua === t.lua && x.linhVucCon === t.linhVucCon);
         if (!l) lan.push(l = { lua: t.lua, linhVucCon: t.linhVucCon, tuan: [] });
-        l.tuan.push({ id: t.id, nhan: nhanTuan(t), ids: (bo.lienKet.get(t.id) || []).map(x => x.baiHocId) });
+        l.tuan.push({ id: t.id, nhan: nhanTuan(t), ids: (bo.lienKet.get(t.id) || []).map(x => x.baiHocId),
+          soBlockHieuLuc: bo.block.get(t.id), laCungCo: bo.cungCo.has(t.id) });
       }
       return lan;
     } catch (_) { return []; }
@@ -1426,6 +1509,7 @@ module.exports = (app, { db, modules }) => {
     const thang = THANG_RE.test(String(req.query.thang || '')) ? req.query.thang : thangNay();
     const khaiLua = luaNhom.khaiCua(db, classId);
     const tat = tatCuaNhom(classId);
+    damBaoCungCo();
 
     const be = beCuaNhom(classId);
     const lichSu = lichSuCuaNhom(be.map(b => b.id), thang);
@@ -1950,9 +2034,15 @@ module.exports = (app, { db, modules }) => {
     }
 
     const lan = db.all('kehoachbe_lotrinh_tuan',
-      'SELECT id, tuanChung FROM kehoachbe_lotrinh_tuan WHERE lua = ? AND linhVucCon = ? ORDER BY thuTu, rowid', [lua, linhVucCon]);
+      'SELECT id, soBlock, tuanChung FROM kehoachbe_lotrinh_tuan WHERE lua = ? AND linhVucCon = ? ORDER BY thuTu, rowid', [lua, linhVucCon]);
     const soTuanCu = lan.length;
     const tuanCu = new Map(lan.filter(t => t.tuanChung != null).map(t => [t.tuanChung, t.id]));
+    // Hai tuần củng cố mỗi block (Đ276) cũng tính vào trần số tuần của làn.
+    const cacBlock = new Set([...lan.filter(t => t.tuanChung != null), ...kq.tuan].map(t => t.soBlock).filter(b => b != null));
+    const daGiu = db.all('kehoachbe_lotrinh_cung_co',
+      'SELECT soBlock FROM kehoachbe_lotrinh_cung_co WHERE lua = ? AND linhVucCon = ?', [lua, linhVucCon])
+      .filter(r => cacBlock.has(r.soBlock)).length;
+    const soCungCoMoi = cacBlock.size * 2 - daGiu;
     for (const t of kq.tuan) {
       let tuanId = tuanCu.get(t.tuanChung) || null;
       if (!tuanId) {
@@ -1966,7 +2056,11 @@ module.exports = (app, { db, modules }) => {
           lan.forEach((x, i) => {
             if (x.tuanChung != null && x.tuanChung < t.tuanChung && (sau < 0 || x.tuanChung > lan[sau].tuanChung)) sau = i;
           });
-          lan.splice(sau + 1, 0, { id: tuanId, tuanChung: t.tuanChung });
+          // Tuần củng cố / tuần chèn của block TRƯỚC đứng sau tuần đó thì tuần
+          // mới của block sau đứng sau chúng, không chen vào giữa block cũ.
+          while (sau >= 0 && sau + 1 < lan.length && lan[sau + 1].tuanChung == null
+            && lan[sau + 1].soBlock != null && lan[sau + 1].soBlock < t.soBlock) sau++;
+          lan.splice(sau + 1, 0, { id: tuanId, soBlock: t.soBlock, tuanChung: t.tuanChung });
         }
       }
       t.muc.forEach((mu, i) => {
@@ -1981,10 +2075,11 @@ module.exports = (app, { db, modules }) => {
         }
       });
     }
-    if (soTuanCu + soTuanMoi > TOI_DA_TUAN_LAN) {
+    if (soTuanCu + soTuanMoi + soCungCoMoi > TOI_DA_TUAN_LAN) {
       canhBao.push({ hang: null, chan: true, loi: `Lộ trình ${tenConCua(linhVucCon)} ${tenLuaDu(lua)} sẽ quá ${TOI_DA_TUAN_LAN} tuần.` });
     }
     if (ghi && soTuanMoi) danhSoLaiLan(lua, linhVucCon, lan.map(x => x.id));
+    if (ghi) napCungCo(db, lua, linhVucCon, luc);
     return { soTuanMoi, soMucTieuMoi, soLienKetMoi, canhBao };
   }
 
@@ -1994,6 +2089,7 @@ module.exports = (app, { db, modules }) => {
     return {
       id: t.id, nhan: nhanTuan(t), ten: t.ten, soBlock: t.soBlock, soTuan: t.soTuan, tuanChung: t.tuanChung,
       goc: t.tuanChung != null, active: t.active !== 0,
+      soBlockHieuLuc: bo.block.get(t.id), laCungCo: bo.cungCo.has(t.id),
       muc: (bo.lienKet.get(t.id) || []).map(l => ({ baiHocId: l.baiHocId, loai: l.loai, nguon: l.nguon, active: l.active !== 0 })),
     };
   }
@@ -2013,16 +2109,49 @@ module.exports = (app, { db, modules }) => {
     };
   }
 
-  // Thứ tự tuần của một làn: đánh lại 10, 20, 30… theo `ids` (cả tuần đang ẩn).
-  // Bên gọi bọc giao dịch — đánh lại dở dang là hai tuần trùng chỗ.
-  function danhSoLaiLan(lua, linhVucCon, ids) {
-    ids.forEach((id, i) => db.run('UPDATE kehoachbe_lotrinh_tuan SET thuTu = ? WHERE id = ? AND lua = ? AND linhVucCon = ?',
-      [(i + 1) * 10, id, lua, linhVucCon]));
+  const danhSoLaiLan = (lua, linhVucCon, ids) => danhSoLaiTuan(db, lua, linhVucCon, ids);
+
+  // Tuần củng cố cho các làn ĐÃ nạp trước Đ276, đúng MỘT lần (dấu
+  // `cam-cung-co-0412`). Lần nạp sau đó tự có tuần củng cố trong `napMotTep`.
+  // Hỏng thì lộ trình đọc như cũ, lần gọi sau thử lại.
+  const DOT_CUNG_CO = 'cam-cung-co-0412';
+  let daCungCo = false;
+  function damBaoCungCo() {
+    if (daCungCo) return;
+    try {
+      db.tx(() => {
+        if (db.count('SELECT COUNT(*) AS n FROM kehoachbe_dot_nap WHERE dot = ?', [DOT_CUNG_CO])) return;
+        const luc = new Date().toISOString();
+        for (const { lua, linhVucCon } of LAN_LO_TRINH) napCungCo(db, lua, linhVucCon, luc);
+        db.run('INSERT INTO kehoachbe_dot_nap (dot, luc) VALUES (?, ?)', [DOT_CUNG_CO, luc]);
+      });
+      daCungCo = true;
+    } catch (_) { /* đọc lộ trình như đang có */ }
+  }
+
+  // Trần 120 mục tiêu cho MỘT block (chủ dự án 04/12): số mục tiêu KHÁC NHAU
+  // của cả ba môn trong các tuần đang dùng thuộc block đó. `them`: tuần sẽ
+  // vào block (hiện lại / bước qua ranh).
+  const TOI_DA_MUC_BLOCK = TOI_DA_BAI_THEO_CT['nuoc-ngoai'];
+  function mucCuaBlock(lua, soBlock, them = null) {
+    const b = boLoTrinh();
+    const ids = new Set();
+    const lay = (tuanId) => { for (const l of b.lienKet.get(tuanId) || []) ids.add(l.baiHocId); };
+    for (const t of b.tuan) if (t.lua === lua && b.block.get(t.id) === soBlock) lay(t.id);
+    if (them) lay(them);
+    return ids;
+  }
+  // Trả true (đã trả 400) khi thay đổi làm block vượt trần.
+  function chanNeuQuaTranBlock(res, lua, soBlock, sau, truoc) {
+    if (sau.size <= TOI_DA_MUC_BLOCK || sau.size <= truoc.size) return false;
+    res.status(400).json({ error: `Block ${soBlock} của lứa ${tenLuaDu(lua)} đã đủ ${TOI_DA_MUC_BLOCK} mục tiêu — bỏ bớt ở tuần khác trước` });
+    return true;
   }
 
   // Đọc: cô xem để lập kế hoạch, quản trị xem để sửa (`tatCa=1` kèm phần đã ẩn).
   app.get('/api/kehoachbe/lo-trinh', requireRole('teacher', 'admin'), (req, res) => {
     const tatCa = req.user.role === 'admin' && String(req.query.tatCa || '') === '1';
+    damBaoCungCo();
     const bo = boLoTrinh(tatCa);
     const mucTieu = {};
     for (const m of bo.mucTieu) {
@@ -2140,6 +2269,8 @@ module.exports = (app, { db, modules }) => {
   const tenLanLoTrinh = (lua, con) => `${tenConCua(con)} ${tenLuaDu(lua)}`;
   const idTuanLan = (lua, con) => db.all('kehoachbe_lotrinh_tuan',
     'SELECT id FROM kehoachbe_lotrinh_tuan WHERE lua = ? AND linhVucCon = ? ORDER BY thuTu, rowid', [lua, con]).map(t => t.id);
+  const blockCuaLan = (lua, con) => blockHieuLuc(db.all('kehoachbe_lotrinh_tuan',
+    'SELECT id, soBlock FROM kehoachbe_lotrinh_tuan WHERE lua = ? AND linhVucCon = ? ORDER BY thuTu, rowid', [lua, con]));
   const timTuan = (id) => db.first('kehoachbe_lotrinh_tuan', 'SELECT * FROM kehoachbe_lotrinh_tuan WHERE id = ?', [chuoi(id, 40)]);
   const SQL_MUC_TIEU = `SELECT m.*, b.ten AS ten, b.active AS active FROM kehoachbe_lotrinh_muctieu m
     JOIN kehoachbe_baihoc b ON b.id = m.baiHocId`;
@@ -2184,15 +2315,21 @@ module.exports = (app, { db, modules }) => {
       return res.status(400).json({ error: `Lộ trình ${tenLanLoTrinh(lua, con)} đã đủ ${TOI_DA_TUAN_LAN} tuần` });
     }
     let viTri = ids.length;
+    // Tuần chèn thuộc block của tuần neo (Đ276): "chèn trước Block 2 · Tuần 1"
+    // là Block 2, "chèn sau Block 1 · Củng cố 2" là Block 1. Không neo = block
+    // của tuần cuối làn; làn rỗng = Block 1.
+    let neoId = ids[ids.length - 1];
     if (coTruoc || coSau) {
       const neo = ids.indexOf(chuoi(coTruoc ? b.truoc : b.sau, 40));
       if (neo < 0) return res.status(400).json({ error: `Tuần này không thuộc lộ trình ${tenLanLoTrinh(lua, con)}` });
       viTri = coTruoc ? neo : neo + 1;
+      neoId = ids[neo];
     }
+    const soBlock = neoId ? blockCuaLan(lua, con).get(neoId) : 1;
     const id = db.nextId('khlt');
     const luc = new Date().toISOString();
     db.tx(() => {
-      db.insert('kehoachbe_lotrinh_tuan', { id, lua, linhVucCon: con, thuTu: 0, ten, soBlock: null, soTuan: null,
+      db.insert('kehoachbe_lotrinh_tuan', { id, lua, linhVucCon: con, thuTu: 0, ten, soBlock, soTuan: null,
         tuanChung: null, active: 1, nguoiTao: req.user.id, taoLuc: luc, capNhatLuc: luc });
       ids.splice(viTri, 0, id);
       danhSoLaiLan(lua, con, ids);
@@ -2218,6 +2355,10 @@ module.exports = (app, { db, modules }) => {
       doi.active = b.active ? 1 : 0;
     }
     if (!Object.keys(doi).length) return res.status(400).json({ error: 'Chưa có gì để sửa ở tuần này' });
+    if (doi.active === 1 && t.active === 0) {
+      const blk = blockCuaLan(t.lua, t.linhVucCon).get(t.id);
+      if (chanNeuQuaTranBlock(res, t.lua, blk, mucCuaBlock(t.lua, blk, t.id), mucCuaBlock(t.lua, blk))) return;
+    }
     db.update('kehoachbe_lotrinh_tuan', t.id, { ...doi, capNhatLuc: new Date().toISOString() });
     db.audit(req.user.id, 'kehoachbe-sua-tuan', t.id,
       { ten: doi.ten, active: doi.active === undefined ? undefined : doi.active === 1 });
@@ -2236,9 +2377,22 @@ module.exports = (app, { db, modules }) => {
     const i = ids.indexOf(t.id);
     const j = i + huong;
     if (j >= 0 && j < ids.length) {
+      // Tuần chèn / tuần củng cố đổi chỗ với tuần kề KHÁC block thì bước qua
+      // ranh, nhận block của tuần kề (Đ276). Tuần từ tệp giữ block của nó —
+      // đó là "Block b · Tuần t" của Cambridge.
+      let soBlock;
+      if (t.tuanChung == null) {
+        const block = blockCuaLan(t.lua, t.linhVucCon);
+        if (block.get(ids[j]) !== block.get(t.id)) soBlock = block.get(ids[j]);
+        if (soBlock !== undefined && t.active !== 0
+          && chanNeuQuaTranBlock(res, t.lua, soBlock, mucCuaBlock(t.lua, soBlock, t.id), mucCuaBlock(t.lua, soBlock))) return;
+      }
       [ids[i], ids[j]] = [ids[j], ids[i]];
-      db.tx(() => danhSoLaiLan(t.lua, t.linhVucCon, ids));
-      db.audit(req.user.id, 'kehoachbe-doi-cho-tuan', t.id, { huong, viTri: j + 1 });
+      db.tx(() => {
+        danhSoLaiLan(t.lua, t.linhVucCon, ids);
+        if (soBlock !== undefined) db.update('kehoachbe_lotrinh_tuan', t.id, { soBlock, capNhatLuc: new Date().toISOString() });
+      });
+      db.audit(req.user.id, 'kehoachbe-doi-cho-tuan', t.id, { huong, viTri: j + 1, soBlock });
     }
     res.json({ ok: true, lan: lanSauSua(t.lua, t.linhVucCon) });
   });
@@ -2255,7 +2409,7 @@ module.exports = (app, { db, modules }) => {
     if (b.loai !== undefined && b.loai !== null) {
       loai = chuoi(b.loai, 20);
       if (loai && !LOAI_MUC_TIEU.some(([m]) => m === loai)) {
-        return res.status(400).json({ error: 'Loại chỉ là Trọng tâm (Focus), Xuyên suốt (Ongoing), Một phần (Partial) hoặc để trống' });
+        return res.status(400).json({ error: 'Loại chỉ là Focus, Ongoing, Partial hoặc để trống' });
       }
     }
     const LOI_DANG_AN = 'Mục tiêu này đang ẩn — hiện lại mục tiêu trước rồi mới thêm vào tuần';
@@ -2293,6 +2447,11 @@ module.exports = (app, { db, modules }) => {
     if (!(lk && lk.active !== 0) && db.count(
       'SELECT COUNT(*) AS n FROM kehoachbe_lotrinh_tuan_muc WHERE tuanId = ? AND active = 1', [t.id]) >= TOI_DA_MUC_TUAN) {
       return res.status(400).json({ error: `Một tuần tối đa ${TOI_DA_MUC_TUAN} mục tiêu` });
+    }
+    if (t.active !== 0) {
+      const blk = blockCuaLan(t.lua, t.linhVucCon).get(t.id);
+      const truoc = mucCuaBlock(t.lua, blk);
+      if (chanNeuQuaTranBlock(res, t.lua, blk, new Set([...truoc, baiHocId || '(mục mới)']), truoc)) return;
     }
     const luc = new Date().toISOString();
     db.tx(() => {

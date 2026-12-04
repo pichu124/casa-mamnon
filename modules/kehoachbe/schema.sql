@@ -303,3 +303,19 @@ CREATE TABLE IF NOT EXISTS kehoachbe_lotrinh_tuan_muc (
   PRIMARY KEY (tuanId, baiHocId)
 );
 CREATE INDEX IF NOT EXISTS kehoachbe_lotrinh_tuan_muc_bai ON kehoachbe_lotrinh_tuan_muc(baiHocId);
+
+-- TUẦN CỦNG CỐ (Đ276): chủ dự án 04/12 — "mỗi block có thêm 2 tuần để cô giúp
+-- các bạn hoàn thiện, củng cố kỹ năng". Mỗi block của mỗi làn có hai tuần
+-- "Củng cố 1", "Củng cố 2" ở cuối block (dòng thường của
+-- `kehoachbe_lotrinh_tuan`, `tuanChung` NULL, `soBlock` = block). Bảng này là
+-- KHOÁ chạy-một-lần: đã có dòng thì không chèn lại, nên tuần củng cố đã ẩn /
+-- đổi tên / dời chỗ không sống lại và nạp lại không nhân đôi.
+CREATE TABLE IF NOT EXISTS kehoachbe_lotrinh_cung_co (
+  lua        TEXT NOT NULL,
+  linhVucCon TEXT NOT NULL,
+  soBlock    INTEGER NOT NULL,
+  thu        INTEGER NOT NULL,
+  tuanId     TEXT NOT NULL,
+  taoLuc     TEXT,
+  PRIMARY KEY (lua, linhVucCon, soBlock, thu)
+);
