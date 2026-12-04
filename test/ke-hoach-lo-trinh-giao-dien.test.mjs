@@ -15,7 +15,8 @@
 //   [2] 4–5 tuổi › Maths (thân môn chỉ dựng khi mở): "1. Block 1 · Tuần 1",
 //       mã, câu, nhãn loại "Focus" (Đ276: như tệp gốc); 3–4 tuổi › Let's Explore có
 //       "Chưa xếp tuần". Không chữ / nền đỏ-cam, không "%", không tràn ngang.
-//   [3] Kế hoạch tháng của bé 4–5 tuổi: chip Maths theo thứ tự tuần, có mã;
+//   [3] Kế hoạch tháng của bé 4–5 tuổi (Đ276: lối tháng cũ cho bản đã lập,
+//       mở bằng nút "Xem kế hoạch tháng Cambridge đã lập"): chip Maths theo thứ tự tuần, có mã;
 //       "Chọn nhanh cả tuần…" → đúng N chip thành "Dạy mới", chip đã có nhãn
 //       giữ nguyên; Lưu nháp → máy chủ đọc lại đúng các mục.
 //   Đ276: mỗi block có thêm 2 tuần củng cố ở cuối → làn 30 tuần tệp thành 42
@@ -273,11 +274,19 @@ async function chayKho(nhan, viewport, mobile, cong) {
     const [t1, t2] = lanKe.tuan;
     check('đối chứng — khoá loTrinh: tuần 1 có 2 mục, tuần 2 chung 1 mục với tuần 1',
       t1 && t2 && t1.ids.length === 2 && t2.ids.filter(x => t1.ids.includes(x)).length === 1, lanKe.tuan.slice(0, 2));
+    // Đ276: có lộ trình thì tab Cambridge lập theo block; lối tháng cũ còn cho
+    // bản đang dở. Dựng một bản nháp Cambridge tháng (chỉ dòng "Việc khác",
+    // không tích bài nào) rồi bấm "Xem kế hoạch tháng Cambridge đã lập".
+    const nhapThang = await req('PUT', '/api/kehoachbe', { cookie: GV, body: { classId: 'c1', thang: THANG, chuongTrinh: 'nuoc-ngoai',
+      danhSach: [{ studentId: be.studentId, capNhatLucGoc: null, muc: [{ gocLinhVuc: 'cambridge', noiDung: 'Hát bài chào buổi sáng (thử)' }], baiHoc: [] }] } });
+    check('(dựng cảnh) bản nháp Cambridge tháng của bé, chưa tích bài nào → 200', nhapThang.status === 200, nhapThang.data);
     await dangNhap('giaovien', '123456');
     await page.goto(`${sv.BASE}/#/kehoachbe`, { waitUntil: 'networkidle' });
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForTimeout(800);
     await page.click('#kb-ct [data-ct="nuoc-ngoai"]');
+    await page.waitForTimeout(400);
+    await page.click('#kb-cam-thang-cu');
     await page.waitForTimeout(400);
     await page.selectOption('#kb-be', be.studentId);
     await page.waitForTimeout(600);
