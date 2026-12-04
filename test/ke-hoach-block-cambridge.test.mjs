@@ -840,6 +840,33 @@ try {
   await lichBe(GVNN, { studentId: 's1', boRieng: true });
 
   // =========================================================================
+  console.log('\n[N] Block đã qua mở lại, đang soạn: màn cô và tập nhìn lại đọc bản chụp, không đọc lộ trình hôm nay');
+  const ID_X = idMa('2EL.3');
+  const boX = await req('POST', `${LT}/tuan/${elB1T3.id}/bo-muc`, { cookie: QL, body: { baiHocId: ID_X } });
+  // Bỏ thêm 2EL.4 để lộ trình hôm nay của Block 1 ít hơn bản chụp một mục.
+  const elB1T4 = elLan.tuan.find(t => t.nhan === 'Block 1 · Tuần 4');
+  const boY = await req('POST', `${LT}/tuan/${elB1T4.id}/bo-muc`, { cookie: QL, body: { baiHocId: idMa('2EL.4') } });
+  const moN = await req('POST', `${BL}/mo-lai`, { cookie: QL, body: { id: KE1B1, lyDo: 'Sửa lời nhắn lần hai (thử)' } });
+  const banN = banDb(KE1B1);
+  check('chuẩn bị: kế hoạch Block 1 đã qua về nháp; bản chụp có 2EL.2, 2EL.3 (lộ trình đã bỏ cả hai, chưa có nhìn lại), không có mục mới',
+    boX.status === 200 && boY.status === 200 && moN.status === 200 && keDb(KE1B1).trangThai === 'nhap' && banN.has(ID_M) && banN.has(ID_X) && !banN.has(ID_N)
+      && dem('SELECT COUNT(*) AS n FROM kehoachbe_block_nhin_lai WHERE keBlockId = ? AND baiHocId IN (?, ?)', KE1B1, ID_M, ID_X) === 0,
+    [boX.data, moN.data, keDb(KE1B1)?.trangThai]);
+  const kN = await xemBlock('s1', GVNN, '&soBlock=1');
+  check('màn cô (nháp sau mở lại): mục tiêu đúng bằng bản chụp — 2EL.2 còn, mục mới của lộ trình không lẫn vào',
+    kN.status === 200 && kN.data.ke?.trangThai === 'nhap' && bang(idsCua(kN.data.block), banN), [idsCua(kN.data.block).size, banN.size]);
+  const nlX = await nhinLai(GVNN, { id: KE1B1, muc: [{ baiHocId: ID_X, mucDo: 'chua-quan-sat-thay' }] });
+  const nlN = await nhinLai(GVNN, { id: KE1B1, muc: [{ baiHocId: ID_N, mucDo: 'chua-quan-sat-thay' }] });
+  check('nhìn lại khi đang nháp: mục của bản chụp ghi được (200); mục chỉ có trong lộ trình hôm nay → 400',
+    nlX.status === 200 && nlN.status === 400, [nlX.data, nlN.data]);
+  const guiN = await guiDuyet(GVNN, { studentId: 's1', soBlock: 1 });
+  const cdN = ((await req('GET', `${BL}/cho-duyet`, { cookie: QL })).data?.nhom || []).flatMap(n => n.ds).find(d => d.id === KE1B1);
+  check('gửi lại → màn duyệt đếm mục tiêu theo bản chụp (lộ trình hôm nay của Block 1 ít hơn một mục)',
+    guiN.status === 200 && cdN?.soMucTieu === banN.size && (await kyVong('4-5', 1)).size !== banN.size, [cdN?.soMucTieu, banN.size]);
+  const dN = await duyet(QL, [KE1B1]);
+  check('duyệt lại → bản chụp đứng yên', dN.status === 200 && keDb(KE1B1).trangThai === 'da-duyet' && bang(banDb(KE1B1), banN), dN.data);
+
+  // =========================================================================
   console.log('\n[K] Năm học: kế hoạch block năm trước không chặn năm nay');
   const namHocCua = (d) => { const y = Number(d.slice(0, 4)); return Number(d.slice(5, 7)) >= 8 ? `${y}-${y + 1}` : `${y - 1}-${y}`; };
   const NAM_CU = cong(D0, -371);   // 53 tuần trước — chắc chắn năm học trước

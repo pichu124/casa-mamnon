@@ -4065,7 +4065,7 @@ module.exports = (app, { db, modules }) => {
   // dòng nhìn lại.
   function tapNhinLai(k, bo, daCo) {
     const ids = new Set(daCo);
-    if (k.trangThai === 'da-duyet') for (const r of banCuaKe(k.id)) ids.add(r.baiHocId);
+    if (docBan(k)) for (const r of banCuaKe(k.id)) ids.add(r.baiHocId);
     else for (const id of mucTieuBlock(bo, k.lua, k.soBlock, tatCuaNhom(k.classId)).ids) ids.add(id);
     return ids;
   }
@@ -4075,6 +4075,13 @@ module.exports = (app, { db, modules }) => {
   function laLichSu(k) {
     return !!k && !!k.denNgay && k.denNgay < ngay.homNay()
       && !!db.count('SELECT COUNT(*) AS n FROM kehoachbe_block_ban WHERE keBlockId = ?', [k.id]);
+  }
+  // Kế hoạch đọc từ bản chụp: đã duyệt, hoặc là lịch sử ở bất kỳ trạng thái
+  // nào (mở lại rồi đang soạn / chờ duyệt) — lần duyệt sau cũng không chụp lại,
+  // nên đọc lộ trình hôm nay là cô thấy và nhìn lại những mục không thuộc kế
+  // hoạch.
+  function docBan(k) {
+    return !!k && (k.trangThai === 'da-duyet' || laLichSu(k));
   }
   function khoangCua(info, soBlock, k) {
     if (laLichSu(k)) return { tuNgay: k.tuNgay, denNgay: k.denNgay };
@@ -4316,9 +4323,9 @@ module.exports = (app, { db, modules }) => {
     if (info.lua) {
       const song = mucTieuBlock(bo, info.lua, soBlock, tatCuaNhom(be.classId));
       const { tuNgay, denNgay } = khoangCua(info, soBlock, ke);
-      const daDuyet = !!ke && ke.trangThai === 'da-duyet';
-      const ban = daDuyet ? banCuaKe(ke.id) : [];
-      block = blockChoManHinh(daDuyet ? monTuBan(ban, song, bo) : song.mon, soBlock, tuNgay, denNgay);
+      const coBan = docBan(ke);
+      const ban = coBan ? banCuaKe(ke.id) : [];
+      block = blockChoManHinh(coBan ? monTuBan(ban, song, bo) : song.mon, soBlock, tuNgay, denNgay);
       // Mục của bản đã duyệt mà lộ trình chung đã bỏ — vẫn giữ trong kế hoạch.
       for (const r of ban) {
         if (song.ids.has(r.baiHocId) || roiLoTrinh.some(x => x.baiHocId === r.baiHocId)) continue;
@@ -4506,7 +4513,8 @@ module.exports = (app, { db, modules }) => {
       nhom.get(cid).ds.push({
         id: k.id, studentId: k.studentId, hoTen: be ? be.name : '', namHoc: k.namHoc, tenLua: tenLuaDu(k.lua), soBlock: k.soBlock,
         tuNgay: k.tuNgay, denNgay: k.denNgay, guiLuc: k.guiLuc, coLapTen: tenNguoi(k.coLap),
-        laCuaToi: k.coLap === req.user.id, ghiChu: k.ghiChu, soMucTieu: song(k.lua, k.soBlock, k.classId).ids.size,
+        laCuaToi: k.coLap === req.user.id, ghiChu: k.ghiChu,
+        soMucTieu: laLichSu(k) ? new Set(banCuaKe(k.id).map(r => r.baiHocId)).size : song(k.lua, k.soBlock, k.classId).ids.size,
       });
       tong += 1;
     }
