@@ -1579,7 +1579,7 @@ App.views.hanhtrinh = {
   // một danh sách như trước.
   veTabGiaDinh(d) {
     const tab = d.nhomCoTab || [];
-    if (!tab.length) return this.veBaiThangNay(d) + this.veCauChuyen(d.quanSat || [], '', d.gocKeHoach);
+    if (!tab.length) return this.veBlockCambridge(d.keHoachBlock) + this.veBaiThangNay(d) + this.veCauChuyen(d.quanSat || [], '', d.gocKeHoach);
     if (this._tabGd !== 'kehoach' && !tab.some(t => t.ma === this._tabGd)) this._tabGd = 'kehoach';
     const loc = (d.quanSat || []).filter(q => q.nhomCo === this._tabGd);
     return `
@@ -1588,8 +1588,58 @@ App.views.hanhtrinh = {
           <button class="${this._tabGd === ma ? 'active' : ''}" data-tab="${UI.esc(ma)}">${this.chamCt(ma)}${UI.esc(ten)}</button>`).join('')}
       </div>
       ${this._tabGd === 'kehoach'
-        ? (this.veBaiThangNay(d) || UI.emptyState('🧭', 'Kế hoạch tháng này của con sẽ hiện ở đây khi nhà trường đã duyệt.'))
+        ? ((this.veBlockCambridge(d.keHoachBlock) + this.veBaiThangNay(d))
+          || UI.emptyState('🧭', 'Kế hoạch tháng này của con sẽ hiện ở đây khi nhà trường đã duyệt.'))
         : this.veCauChuyen(loc, this.TEN_CT[this._tabGd], d.gocKeHoach)}`;
+  },
+
+  // KẾ HOẠCH CAMBRIDGE THEO BLOCK ĐÃ DUYỆT (Đ276). Máy chủ chỉ gửi tên block,
+  // khoảng ngày, lời nhắn của cô và câu tiếng Anh theo môn — không mã, không
+  // loại, không nhìn lại. Mỗi môn một ô gập sẵn để màn điện thoại không dài
+  // hàng chục dòng; block đang học ở trên, các block khác gập bên dưới.
+  // Máy chủ đời cũ không gửi khoá này thì không vẽ gì.
+  veBlockCambridge(kb) {
+    if (!kb || !kb.tenBlock) return '';
+    // Ghi năm khi khoảng ngày vắt qua năm khác hoặc không thuộc năm nay —
+    // block của năm học trước không lẫn với block cùng số năm nay.
+    const nam = String(new Date().getFullYear());
+    const NGAY = /^\d{4}-\d{2}-\d{2}$/;
+    const khoang = (b) => {
+      if (!NGAY.test(b.tuNgay || '') || !NGAY.test(b.denNgay || '')) return '';
+      const coNam = b.tuNgay.slice(0, 4) !== nam || b.denNgay.slice(0, 4) !== nam;
+      const ngay = s => `${s.slice(8, 10)}/${s.slice(5, 7)}${coNam ? `/${s.slice(0, 4)}` : ''}`;
+      return ` · ${ngay(b.tuNgay)} – ${ngay(b.denNgay)}`;
+    };
+    const than = (b) => `
+      ${b.ghiChu ? `
+        <div class="ht-blk-nhan" style="margin-top:8px">
+          <div class="small" style="font-weight:700">Lời nhắn của cô</div>
+          <div class="small" style="line-height:1.6;white-space:pre-line;overflow-wrap:anywhere">${UI.esc(b.ghiChu)}</div>
+        </div>` : ''}
+      ${(b.mon || []).map(m => `
+        <details class="ht-blk-mon" style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px">
+          <summary class="small" style="cursor:pointer;font-weight:700;padding:4px 0">${UI.esc(m.ten)} · ${(m.muc || []).length} mục tiêu</summary>
+          <ul lang="en" class="small" style="margin:4px 0 0;padding-left:18px;line-height:1.6;overflow-wrap:anywhere">
+            ${(m.muc || []).map(c => `<li>${UI.esc(c)}</li>`).join('')}
+          </ul>
+        </details>`).join('')}`;
+    const khac = kb.khac || [];
+    return `
+      <div class="section-label">Cambridge theo block</div>
+      <div class="card" id="ht-blk">
+        <div class="muted small" style="line-height:1.6">
+          Những mục tiêu Cambridge cô cùng con hướng tới trong block này (khoảng 7 tuần).
+          Đây là <b>việc cô làm cùng con ở lớp</b>, không phải bài tập giao về nhà.
+        </div>
+        ${this.khoiCt('nuoc-ngoai', `Cambridge · ${kb.tenBlock}${khoang(kb)}`, than(kb))}
+        ${khac.length ? `
+          <div class="small muted" style="margin-top:12px">Các block khác</div>
+          ${khac.map(b => `
+            <details class="ht-blk-khac" style="margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:6px 10px">
+              <summary class="small" style="cursor:pointer;font-weight:700">${UI.esc(b.tenBlock + khoang(b))}</summary>
+              ${than(b)}
+            </details>`).join('')}` : ''}
+      </div>`;
   },
 
   // Bài tháng này, chia theo chương trình. CHỈ TÊN BÀI VÀ NHÃN — không có mức
