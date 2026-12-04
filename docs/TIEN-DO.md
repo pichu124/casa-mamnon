@@ -112,15 +112,19 @@ mỗi block có thêm 2 tuần để cô giúp các bạn hoàn thiện, củng 
   01/08. Cộng các điểm nhỏ: tuần mới của block sau chen trước tuần chèn đời Đ275 khi nạp dần, trần 120 ở nạp tệp, màn
   cô và màn duyệt của block đã qua đọc bản chụp ở mọi trạng thái, năm của khoảng ngày theo giờ Việt Nam.
 - **Kiểm chứng trên app thật với 9 tệp thật: ĐẠT 6/6.**
-- Ba bài cũ đỏ theo thứ trong tuần (không do Đ276, tái hiện cả trên 95fab91) được cố định đồng hồ thứ Tư bằng
-  `CASA_GIO_THU`, không đổi phép kiểm: `thuc-don`, `thuc-don-co-so`, `phan-hoi-2010-thong-bao-lien-ket`. Hai bộ canh bắt
-  lỗi trong lúc làm: `mot-hom-nay` (năm lấy từ đồng hồ máy → `UI.todayStr()`), `goi-ten` (nhãn "đang học" trên mốc
-  thời gian → "đang diễn ra").
+- Tám bài cũ đỏ theo ngày chạy (không do Đ276; `thuc-don` tái hiện cả trên 95fab91) được cố định đồng hồ bằng
+  `CASA_GIO_THU`, không đổi phép kiểm: `thuc-don`, `thuc-don-co-so`, `phan-hoi-2010-thong-bao-lien-ket`,
+  `phan-hoi-1811-bua-co-so` (thứ Tư 09/12), `dong-ho-thu` (ví dụ ngày sai dạng đổi sang năm 1999),
+  `ngay-hoc-lien-thong` (giờ tạo đơn ghi theo đồng hồ thật → đặt lại trong bài), và hai bài giao diện
+  `phan-hoi-2010-diem-danh-bam-ten-giao-dien`, `phan-hoi-2010-ngay-nghi-trang-chu-giao-dien` (thứ Bảy không có ngày
+  học → thêm cả đồng hồ trình duyệt). Hai bộ canh bắt lỗi trong lúc làm: `mot-hom-nay` (năm lấy từ đồng hồ máy →
+  `UI.todayStr()`), `goi-ten` (nhãn "đang học" trên mốc thời gian → "đang diễn ra").
 - Bài mới: `ke-hoach-block-cambridge`, `hanh-trinh-block-cambridge` (bộ đầy đủ), `ke-hoach-block-giao-dien`,
   `hanh-trinh-block-cambridge-giao-dien` (bộ giao diện). Hướng dẫn thử (bản 04/12): sửa 6.28, thêm 6.29 (223 dòng);
   bản ngắn sửa A13, C14 (vẫn 80 việc).
 
-**Cổng cuối (04/12):** GATE_FULL; GATE_GD.
+**Cổng cuối (04/12):** `CHECK_FULL=1 ./scripts/check.sh` 228 tệp / 12.959 phép, 0 đỏ; `npm run test:giao-dien`
+90 tệp / 3.965 phép, 0 đỏ (chạy từng tệp vì bộ dừng ở bài đỏ đầu tiên).
 
 **Còn mở:** (1) quản lý "Mở lại" kế hoạch đã duyệt thì gia đình **không thấy** kế hoạch block đó cho tới khi duyệt lại
 — cần chủ dự án xác nhận đúng ý; (2) app cũ còn trong điện thoại vẫn lập được kế hoạch Cambridge theo **tháng** (máy chủ
