@@ -12,9 +12,15 @@ import {
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
+// ĐỒNG HỒ CỐ ĐỊNH — thứ Tư giữa tuần. Từ giờ tự công bố của thứ Sáu tới hết
+// Chủ nhật, app tự công bố thực đơn tuần sau (Đ268) và gửi tin "Thực đơn tuần …
+// đã có" — tin ấy CÓ lienKet tới thực đơn (Đ260b), làm phép "mọi thông báo
+// không phải khảo sát đều không có lienKet" đỏ theo lịch chứ không theo mã.
+const GIO_THU = '2026-12-09T10:00';
+process.env.CASA_GIO_THU = GIO_THU;
 const DIR = thuMucTam('phan-hoi-2010-thong-bao-lien-ket');
 sinhDuLieu(DIR);
-const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 7161), dir: DIR });
+const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 7161), dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
 const req = taoReq(sv.BASE);
 const login = taoLogin(req);
 
