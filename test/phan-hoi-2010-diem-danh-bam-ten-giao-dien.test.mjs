@@ -19,14 +19,19 @@ import Database from 'better-sqlite3';
 import { chromium } from 'playwright';
 import {
   dungMayChu, thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri,
-  taoBoDem, CHROMIUM, tatBannerMoiCai, HOM_NAY,
+  taoBoDem, CHROMIUM, tatBannerMoiCai,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('phan-hoi-2010-diem-danh-bam-ten');
+// Cố định đồng hồ vào một thứ Tư (máy chủ, dữ liệu mẫu và trình duyệt): chạy
+// bài vào thứ Bảy / Chủ nhật thì không có ngày học, trang chủ không nhắc gọi
+// gia đình và bài đỏ vì NGÀY CHẠY chứ không vì mã sai.
+const GIO_THU = '2026-12-09T10:00';
+process.env.CASA_GIO_THU = GIO_THU;
 sinhDuLieu(DIR);
 const mkTam = taoQuanTri(DIR, 'Hieu Truong', 'htruong');
-const HOM = HOM_NAY();
+const HOM = GIO_THU.slice(0, 10);
 
 // Bắt đầu từ một nhóm CHƯA điểm danh hôm nay: dữ liệu mẫu chấm sẵn ngày học.
 {
@@ -38,7 +43,7 @@ const HOM = HOM_NAY();
   c.close();
 }
 
-const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 7121), dir: DIR });
+const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 7121), dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
 const goiApi = async (duong, body, cookie) => {
   const r = await fetch(sv.BASE + duong, {
     method: body ? 'POST' : 'GET',
@@ -73,6 +78,7 @@ const browser = await chromium.launch({ executablePath: CHROMIUM });
 const ctx = await tatBannerMoiCai(await browser.newContext({
   viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
 }));
+await ctx.clock.setSystemTime(new Date(`${GIO_THU}:00+07:00`));
 const page = await ctx.newPage();
 const loiJs = [];
 page.on('pageerror', e => loiJs.push(e.message));
@@ -330,6 +336,7 @@ try {
       viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
       serviceWorkers: 'block',
     }));
+    await ctx2.clock.setSystemTime(new Date(`${GIO_THU}:00+07:00`));
     const p = await ctx2.newPage();
     p.on('pageerror', e => loiJs.push(e.message));
     await p.route('**/api/attendance/ra-soat**', async (route) => {
