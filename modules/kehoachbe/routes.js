@@ -4246,15 +4246,24 @@ module.exports = (app, { db, modules }) => {
     if (lua && !LUA_MAU_GIAO.includes(lua)) return res.status(400).json({ error: 'Lứa Cambridge chỉ có 3–4, 4–5 hoặc 5–6 tuổi' });
     const ngayBatDau = b.ngayBatDau === undefined ? goc.ngayBatDau : chuoi(b.ngayBatDau, 10);
     if (ngayBatDau && !ngayHopLe(ngayBatDau)) return res.status(400).json({ error: 'Ngày bắt đầu cần dạng ngày, ví dụ 2026-09-07' });
-    const toiDa = soBlockToiDaCua(bo, lua || blockCuaBe(be, bo).lua);
-    const blockBatDau = b.blockBatDau === undefined ? goc.blockBatDau : Number(b.blockBatDau);
-    if (!Number.isInteger(blockBatDau) || blockBatDau < 1 || blockBatDau > toiDa) {
-      return res.status(400).json({ error: `Block chỉ từ 1 đến ${toiDa}` });
-    }
-    // "Bé đang học Block n" mà không có "từ ngày …" thì lịch riêng không áp —
-    // lưu vào là cô tưởng đã sửa mà màn hình không đổi gì.
-    if (coTruong(b, 'blockBatDau') && !ngayBatDau) return res.status(400).json({ error: 'Chọn ngày bé bắt đầu block này' });
     const lyDo = b.lyDo === undefined ? goc.lyDo : chuoi(b.lyDo, TOI_DA_LY_DO);
+    let blockBatDau;
+    if (ngayBatDau) {
+      const toiDa = soBlockToiDaCua(bo, lua || blockCuaBe(be, bo).lua);
+      blockBatDau = b.blockBatDau === undefined ? goc.blockBatDau : Number(b.blockBatDau);
+      if (!Number.isInteger(blockBatDau) || blockBatDau < 1 || blockBatDau > toiDa) {
+        return res.status(400).json({ error: `Block chỉ từ 1 đến ${toiDa}` });
+      }
+    } else {
+      // Không có "từ ngày …" thì bé theo khoảng ngày và block của nhóm — ô
+      // "Bé đang học" không có nghĩa gì. Chỉ báo khi lượt lưu không đổi được gì
+      // khác (lứa, lý do, bỏ ngày): lưu vào là cô tưởng đã sửa mà màn hình
+      // không đổi. Màn cũ trong điện thoại luôn gửi kèm ô này, nên chọn lứa
+      // với ngày trống vẫn phải lưu được.
+      const coDoi = lua !== goc.lua || lyDo !== goc.lyDo || ngayBatDau !== goc.ngayBatDau;
+      if (coTruong(b, 'blockBatDau') && !coDoi) return res.status(400).json({ error: 'Chọn ngày bé bắt đầu block này' });
+      blockBatDau = 1;
+    }
     db.tx(() => {
       db.run(`INSERT INTO kehoachbe_block_lich_be
                 (studentId, classId, blockBatDau, ngayBatDau, lua, lyDo, active, nguoiDat, datLuc, capNhatLuc)

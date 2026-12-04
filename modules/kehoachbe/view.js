@@ -1724,10 +1724,14 @@ App.views.kehoachbe = {
 
   // Lịch riêng của một bé: "đang học Block n từ ngày …"; lứa chỉ văn phòng /
   // quản lý chọn. "Về lịch của nhóm" bỏ lịch riêng (máy chủ giữ vết).
+  // Ô ngày chỉ điền sẵn khi bé đã có lịch riêng có ngày — điền sẵn hôm nay là
+  // một lần bấm Lưu đưa bé về "Block 1 từ hôm nay" trong khi nhóm đang ở block
+  // khác. Ngày trống: ô block khoá, không gửi — bé theo block của nhóm.
   moLichRieng(be, l) {
     if (!be) return;
     const r = be.rieng || {};
-    const so = r.blockBatDau || (be.blockHienTai || {}).soBlock || 1;
+    const ngayCu = r.ngayBatDau || '';
+    const so = (ngayCu && r.blockBatDau) || (be.blockHienTai || {}).soBlock || 1;
     const tenLua = { '3-4': '3–4 tuổi', '4-5': '4–5 tuổi', '5-6': '5–6 tuổi' };
     const ov = UI.modal(`
       <div class="muted small" style="line-height:1.6;margin-bottom:10px">
@@ -1735,12 +1739,12 @@ App.views.kehoachbe = {
         mỗi block ${UI.esc(String((l.lich || {}).soTuanBlock || 7))} tuần như nhóm.
       </div>
       <div class="field"><label for="kb-blk-rieng-block">Bé đang học</label>
-        <select id="kb-blk-rieng-block">
+        <select id="kb-blk-rieng-block" ${ngayCu ? '' : 'disabled'}>
           ${Array.from({ length: l.soBlockToiDa || 6 }, (_, i) => `<option value="${i + 1}" ${i + 1 === so ? 'selected' : ''}>Block ${i + 1}</option>`).join('')}
         </select></div>
       <div class="field"><label for="kb-blk-rieng-ngay">Từ ngày</label>
-        <input type="date" id="kb-blk-rieng-ngay" value="${UI.esc(be.rieng ? r.ngayBatDau : UI.todayStr())}">
-        ${l.duocDatLua ? '<div class="hint">Để trống ngày thì bé theo khoảng ngày của nhóm — dùng khi chỉ cần chọn lứa.</div>' : ''}</div>
+        <input type="date" id="kb-blk-rieng-ngay" value="${UI.esc(ngayCu)}">
+        <div class="hint">Để trống ngày thì bé theo khoảng ngày và block của nhóm${l.duocDatLua ? ' — dùng khi chỉ cần chọn lứa' : ''}. Chọn ngày rồi mới chọn được block.</div></div>
       ${l.duocDatLua ? `
         <div class="field"><label for="kb-blk-rieng-lua">Lứa Cambridge</label>
           <select id="kb-blk-rieng-lua">
@@ -1754,6 +1758,9 @@ App.views.kehoachbe = {
       ${be.rieng ? '<button class="btn outline block mt-8" id="kb-blk-bo-rieng">Về lịch của nhóm</button>' : ''}
     `, `Lịch riêng · ${be.hoTen}`);
     if (!ov) return;
+    const oNgay = ov.querySelector('#kb-blk-rieng-ngay');
+    const oBlock = ov.querySelector('#kb-blk-rieng-block');
+    oNgay.oninput = oNgay.onchange = () => { oBlock.disabled = !oNgay.value; };
     const gui = (than, bao) => this.blkGoi(async () => {
       try { await API.put('/api/kehoachbe/block/lich-be', than); } catch (err) { UI.toast(err.message, 'error'); return; }
       UI.closeModal();
@@ -1764,8 +1771,8 @@ App.views.kehoachbe = {
       const oLua = ov.querySelector('#kb-blk-rieng-lua');
       gui({
         studentId: be.studentId,
-        blockBatDau: Number(ov.querySelector('#kb-blk-rieng-block').value),
-        ngayBatDau: ov.querySelector('#kb-blk-rieng-ngay').value,
+        ...(oNgay.value ? { blockBatDau: Number(oBlock.value) } : {}),
+        ngayBatDau: oNgay.value,
         lyDo: ov.querySelector('#kb-blk-rieng-ly-do').value.trim(),
         ...(oLua ? { lua: oLua.value } : {}),
       }, `Đã lưu lịch riêng của bé ${be.hoTen}`);

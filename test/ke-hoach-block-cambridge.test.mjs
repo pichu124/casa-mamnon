@@ -782,6 +782,30 @@ try {
   check('"Về lịch của nhóm" khi chưa có lịch riêng → 200 (không đòi ngày)', boKhongCo.status === 200, boKhongCo.data);
 
   // =========================================================================
+  console.log('\n[L] Lịch riêng chỉ chọn lứa (bé thiếu ngày sinh): để trống ngày thì bé theo lịch của nhóm');
+  const blockNhomC1 = (await req('GET', `${BL}/lich?classId=c1`, { cookie: QL })).data?.cacBlock?.find(c => c.hienTai)?.soBlock;
+  // Màn cũ trong điện thoại luôn gửi kèm ô "Bé đang học" dù ô ngày để trống.
+  const chiLua = await lichBe(QL, { studentId: 's6', blockBatDau: 1, ngayBatDau: '', lua: '4-5', lyDo: '' });
+  const s6l = await xemBlock('s6', QL);
+  check('ngày trống, chọn lứa 4–5 (kèm "Block 1" của màn cũ) → 200; bé theo lịch nhóm, block đang học đúng block của nhóm',
+    chiLua.status === 200 && chiLua.data.be?.lua === '4-5' && chiLua.data.be.rieng?.ngayBatDau === ''
+      && s6l.data.lich?.nguon === 'nhom' && !!blockNhomC1 && s6l.data.block?.soBlock === blockNhomC1
+      && chiLua.data.be.blockHienTai?.soBlock === blockNhomC1, [chiLua.data, s6l.data?.lich, blockNhomC1]);
+  const LY_DO_S6 = 'Chờ gia đình bổ sung giấy khai sinh (thử)';
+  const chiLyDo = await lichBe(QL, { studentId: 's6', blockBatDau: 1, ngayBatDau: '', lua: '4-5', lyDo: LY_DO_S6 });
+  check('chỉ đổi lý do của lịch riêng chỉ có lứa → 200, lý do lưu, bé vẫn theo block của nhóm',
+    chiLyDo.status === 200 && chiLyDo.data.be?.rieng?.lyDo === LY_DO_S6 && chiLyDo.data.be.blockHienTai?.soBlock === blockNhomC1, chiLyDo.data);
+  const doiLuaS6 = await lichBe(QL, { studentId: 's6', blockBatDau: 1, ngayBatDau: '', lua: '3-4', lyDo: LY_DO_S6 });
+  const s6l2 = await xemBlock('s6', QL);
+  check('chỉ đổi lứa → 200, lứa 3–4, vẫn theo lịch nhóm',
+    doiLuaS6.status === 200 && doiLuaS6.data.be?.lua === '3-4' && s6l2.data.lua === '3-4' && s6l2.data.lich?.nguon === 'nhom', [doiLuaS6.data, s6l2.data?.lich]);
+  const khongGiMoi = await lichBe(QL, { studentId: 's6', blockBatDau: 3, ngayBatDau: '' });
+  check('chỉ có "Block 3", ngày trống, không đổi gì khác → vẫn 400 "Chọn ngày bé bắt đầu block này", lịch riêng giữ nguyên',
+    khongGiMoi.status === 400 && /^Chọn ngày bé bắt đầu block này/.test(khongGiMoi.data?.error || '')
+      && csdl(DIR, c => c.prepare("SELECT lua FROM kehoachbe_block_lich_be WHERE studentId = 's6' AND active = 1").get())?.lua === '3-4', khongGiMoi.data);
+  await lichBe(QL, { studentId: 's6', boRieng: true });
+
+  // =========================================================================
   console.log('\n[J] Block đã qua: mở lại + duyệt lại không chụp lại, không đổi khoảng ngày');
   const banB1Truoc = banDb(KE1B1);
   const banB1TatTruoc = banDb(KE1B1, 0);

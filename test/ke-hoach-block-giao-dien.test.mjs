@@ -24,6 +24,9 @@
 //   [5] Cô thấy "Đã duyệt"; nhìn lại cuối block toàn màn hình: mỗi mục có nút
 //       "Chưa quan sát thấy"; chọn "Đã vững" mà chưa ghi việc làm tiếp → báo
 //       lỗi (QUY TẮC 5); ghi "ở nhà" → lưu được.
+//   [5c] Bé thiếu ngày sinh: hộp "Lịch riêng" để trống ô ngày, khoá ô block;
+//       chỉ chọn lứa → lưu được, bé theo block đang học của nhóm; mở lại chỉ
+//       đổi lý do → vẫn lưu được.
 //   [6] Phụ huynh không mở được màn này, không thấy mã mục tiêu.
 //   [7] Bé có kế hoạch tháng Cambridge cũ → nút "#kb-cam-thang-cu" mở lối
 //       tháng chỉ cho bé đó; bé không có thì không có nút.
@@ -33,6 +36,7 @@
 //
 // Phần máy chủ có `test/ke-hoach-block-cambridge.test.mjs`.
 import { chromium } from 'playwright';
+import Database from 'better-sqlite3';
 import { createRequire } from 'module';
 import path from 'path';
 import {
@@ -425,6 +429,55 @@ async function chay(nhan, viewport, mobile, cong0) {
     check('cô mở lại kế hoạch: sửa được lời nhắn, có Lưu nháp / Gửi, không có nút "Mở lại"',
       await page.locator('#kb-blk-ghi-chu').count() === 1 && await page.inputValue('#kb-blk-ghi-chu') === LOI_NHAN
         && await page.locator('#kb-blk-luu, #kb-blk-gui').count() === 2 && await page.locator('#kb-blk-mo-lai').count() === 0);
+
+    // =======================================================================
+    console.log('\n[5c] Lịch riêng của bé thiếu ngày sinh: ô ngày trống, chỉ chọn lứa → bé theo block của nhóm');
+    { const c = new Database(path.join(DIR, 'school.db')); try { c.prepare("UPDATE students SET dob = '' WHERE id = 's6'").run(); } finally { c.close(); } }
+    const blockNhom = ((await req('GET', '/api/kehoachbe/block/lich?classId=c1', { cookie: QL })).data?.cacBlock || []).find(c => c.hienTai)?.soBlock;
+    const hangS6 = async () => ((await req('GET', '/api/kehoachbe/block/lich?classId=c1', { cookie: QL })).data?.be || []).find(b => b.studentId === 's6') || {};
+    const moRiengS6 = async () => {
+      await page.click('[data-blk-rieng="s6"]');
+      await page.waitForSelector('#kb-blk-rieng-ngay', { timeout: 5000 });
+    };
+    await dangNhap('hieutruong', 'quantri2026');
+    await moKeHoach();
+    if (await page.locator('#kb-nhom').count() && await page.inputValue('#kb-nhom') !== 'c1') {
+      await page.selectOption('#kb-nhom', 'c1');
+      await page.waitForTimeout(800);
+    }
+    await page.click('#kb-ct [data-ct="nuoc-ngoai"]');
+    await page.waitForSelector('[data-blk-rieng="s6"]', { timeout: 10000 });
+    check('(dựng cảnh) bé s6 thiếu ngày sinh: hàng mời chọn lứa ở "Lịch riêng"', /Chưa rõ lứa Cambridge/.test(await chuCua('.kb-blk-be[data-be="s6"]')));
+    await moRiengS6();
+    check('hộp lịch riêng: ô ngày trống (không tự điền hôm nay), ô "Bé đang học" khoá khi chưa có ngày',
+      await page.inputValue('#kb-blk-rieng-ngay') === '' && await page.locator('#kb-blk-rieng-block').isDisabled(), await page.inputValue('#kb-blk-rieng-ngay'));
+    check('hộp lịch riêng nói rõ: để trống ngày thì bé theo block của nhóm', /Để trống ngày thì bé theo/.test(await chuCua('#modal-overlay')));
+    await soiMan('#modal-overlay', 'hộp lịch riêng');
+    await page.selectOption('#kb-blk-rieng-lua', '4-5');
+    await page.click('#kb-blk-luu-rieng');
+    await page.waitForTimeout(1200);
+    const s6a = await blockApi('s6');
+    check('chỉ chọn lứa 4–5 → lưu được: máy chủ ghi lứa 4–5, bé theo lịch nhóm, block đang học = block của nhóm',
+      !!blockNhom && s6a.lua === '4-5' && s6a.lich?.nguon === 'nhom' && s6a.block?.soBlock === blockNhom
+        && (await hangS6()).blockHienTai?.soBlock === blockNhom && await page.locator('#kb-blk-luu-rieng').count() === 0,
+      [s6a.lua, s6a.lich, blockNhom, await toastCuoi()]);
+    check(`hàng bé s6 vẽ lại: "4–5 tuổi", "${BLOCK2}"`,
+      (await chuCua('.kb-blk-be[data-be="s6"]')).includes('4–5 tuổi') && (await chuCua('.kb-blk-be[data-be="s6"]')).includes(BLOCK2),
+      await chuCua('.kb-blk-be[data-be="s6"]'));
+    await moRiengS6();
+    check('mở lại lịch riêng chỉ có lứa: ô ngày vẫn trống', await page.inputValue('#kb-blk-rieng-ngay') === '');
+    const LY_DO_S6 = 'Chờ gia đình bổ sung giấy khai sinh (thử)';
+    await page.fill('#kb-blk-rieng-ly-do', LY_DO_S6);
+    await page.click('#kb-blk-luu-rieng');
+    await page.waitForTimeout(1200);
+    const h6 = await hangS6();
+    check('chỉ đổi lý do → lưu được, bé vẫn theo block của nhóm',
+      h6.rieng?.lyDo === LY_DO_S6 && h6.rieng?.lua === '4-5' && h6.blockHienTai?.soBlock === blockNhom, [h6, await toastCuoi()]);
+    await moRiengS6();
+    await page.fill('#kb-blk-rieng-ngay', HOM_NAY());
+    await page.dispatchEvent('#kb-blk-rieng-ngay', 'input');
+    check('gõ ngày vào → ô "Bé đang học" mở ra', !(await page.locator('#kb-blk-rieng-block').isDisabled()));
+    await page.evaluate(() => UI.closeModal());
 
     // =======================================================================
     console.log('\n[6] Phụ huynh không mở được màn này, không thấy mã mục tiêu');
