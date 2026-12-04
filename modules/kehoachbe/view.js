@@ -1549,6 +1549,7 @@ App.views.kehoachbe = {
           <button class="btn outline block mt-8" id="kb-blk-gui">${UI.icon('send', 16)} Gửi quản lý duyệt</button>`
     : (k && k.ghiChu ? `<div class="small mt-14" style="line-height:1.6"><span class="muted">Lời nhắn của cô:</span> ${UI.esc(k.ghiChu)}</div>` : '')}
         ${p.duocSua && k && k.trangThai === 'cho-duyet' ? `<button class="btn outline block mt-8" data-blk-rut="${UI.esc(k.id)}">Rút lại để sửa</button>` : ''}
+        ${p.laQuanLy && k && k.trangThai === 'da-duyet' ? `<button class="btn outline block mt-8" id="kb-blk-mo-lai">${UI.icon('edit', 16)} Mở lại</button>` : ''}
         ${p.duocSua && k ? `<button class="btn outline block mt-8" id="kb-blk-nhin-lai">${UI.icon('star', 16)} Nhìn lại cuối block</button>` : ''}
       </div>`;
 
@@ -1580,6 +1581,8 @@ App.views.kehoachbe = {
     if (gui) gui.onclick = () => this.blkGoi(() => this.guiBlock(p));
     const rut = than.querySelector('[data-blk-rut]');
     if (rut) rut.onclick = () => this.blkGoi(() => this.rutBlock(rut.dataset.blkRut));
+    const moLai = than.querySelector('#kb-blk-mo-lai');
+    if (moLai) moLai.onclick = () => this.moMoLaiBlock(p);
     const nl = than.querySelector('#kb-blk-nhin-lai');
     if (nl) nl.onclick = () => this.moNhinLaiBlock(p, beL);
     this._mocSua = this.anhChup();
@@ -1641,6 +1644,30 @@ App.views.kehoachbe = {
       UI.toast('Đã rút lại — cô sửa tiếp rồi gửi lại nhé', 'success');
       this.veLaiBlock();
     } catch (err) { UI.toast(err.message, 'error'); }
+  },
+  // Quản lý mở lại kế hoạch đã duyệt (về nháp) — bắt buộc có lý do, cô đọc
+  // được dòng này ngay trên kế hoạch.
+  moMoLaiBlock(p) {
+    const ov = UI.modal(`
+      <div class="muted small" style="line-height:1.6;margin-bottom:10px">
+        Mở lại thì cô sửa được kế hoạch này, và kế hoạch phải được duyệt lại thì gia đình mới đọc bản mới.
+      </div>
+      <div class="field">
+        <label for="kb-blk-mo-lai-ly-do">Lý do mở lại</label>
+        <textarea id="kb-blk-mo-lai-ly-do" rows="3" maxlength="500" placeholder="Ví dụ: cô ghi thêm lời nhắn cho gia đình về bài hát mới."></textarea>
+        <div class="hint">Cô đọc dòng này để biết cần sửa gì — bỏ trống thì không mở lại được.</div>
+      </div>
+      <button class="btn primary block" id="kb-blk-mo-lai-luu">Mở lại cho cô sửa</button>
+    `, `Mở lại kế hoạch Block ${p.block.soBlock} · ${p.hoTen}`);
+    if (!ov) return;
+    ov.querySelector('#kb-blk-mo-lai-luu').onclick = () => this.blkGoi(async () => {
+      const lyDo = ov.querySelector('#kb-blk-mo-lai-ly-do').value.trim();
+      if (!lyDo) { UI.toast('Anh/chị ghi giúp cô một dòng vì sao mở lại nhé', 'error'); return; }
+      try { await API.post('/api/kehoachbe/block/mo-lai', { id: p.ke.id, lyDo }); } catch (err) { UI.toast(err.message, 'error'); return; }
+      UI.closeModal();
+      UI.toast(`Đã mở lại kế hoạch Block ${p.block.soBlock} của bé ${p.hoTen} — cô sửa xong gửi duyệt lại`, 'success');
+      this.veLaiBlock();
+    });
   },
   // Cả nhóm: block đang học của từng bé. Bé nào không gửi được thì kể tên.
   async guiBlockNhom(l) {

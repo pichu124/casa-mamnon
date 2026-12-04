@@ -380,6 +380,53 @@ async function chay(nhan, viewport, mobile, cong0) {
     await soiMan('#kb-blk', 'kế hoạch sau khi nhìn lại');
 
     // =======================================================================
+    console.log('\n[5b] Quản lý mở lại kế hoạch đã duyệt: phải có lý do, về "Cô đang soạn"; cô không có nút');
+    check('cô Cambridge xem kế hoạch đã duyệt: không có nút "Mở lại"', await page.locator('#kb-blk-mo-lai').count() === 0
+      && !/Mở lại/.test(await chuCua('#kb-blk-ke')));
+    await dangNhap('hieutruong', 'quantri2026');
+    await moKeHoach();
+    if (await page.locator('#kb-nhom').count() && await page.inputValue('#kb-nhom') !== 'c1') {
+      await page.selectOption('#kb-nhom', 'c1');
+      await page.waitForTimeout(800);
+    }
+    await page.click('#kb-ct [data-ct="nuoc-ngoai"]');
+    await page.waitForSelector('#kb-blk-lich', { timeout: 10000 });
+    await page.selectOption('#kb-be', 's1');
+    await page.waitForSelector('#kb-blk-chon', { timeout: 10000 });
+    check('quản lý xem kế hoạch đã duyệt của s1: có nút "Mở lại"',
+      await page.locator('#kb-blk-mo-lai').count() === 1 && /Mở lại/.test(await chuCua('#kb-blk-mo-lai')));
+    await page.click('#kb-blk-mo-lai');
+    await page.waitForSelector('#kb-blk-mo-lai-luu', { timeout: 5000 });
+    const hopMo = await chuCua('#modal-overlay');
+    check('hộp mở lại: ô "Lý do mở lại", câu "cô sửa được … phải được duyệt lại"',
+      /Lý do mở lại/.test(hopMo) && /cô sửa được kế hoạch này, và kế hoạch phải được duyệt lại/.test(hopMo), hopMo);
+    await soiMan('#modal-overlay', 'hộp mở lại kế hoạch');
+    await page.click('#kb-blk-mo-lai-luu');
+    await page.waitForTimeout(600);
+    check('mở lại bỏ trống lý do → không mở (hộp vẫn mở, có lời nhắc), máy chủ vẫn "da-duyet"',
+      await page.locator('#kb-blk-mo-lai-luu').count() === 1 && /vì sao mở lại/.test(await toastCuoi())
+        && ((await blockApi('s1')).ke || {}).trangThai === 'da-duyet', await toastCuoi());
+    const LY_DO_MO = 'Cô ghi thêm bài hát mới cho gia đình (thử)';
+    await page.fill('#kb-blk-mo-lai-ly-do', LY_DO_MO);
+    await page.click('#kb-blk-mo-lai-luu');
+    await page.waitForTimeout(1500);
+    const moRa = (await blockApi('s1')).ke || {};
+    check('có lý do → máy chủ "nhap", lý do lưu đúng', moRa.trangThai === 'nhap' && moRa.yKienDuyet === LY_DO_MO, moRa);
+    const keMo = await chuCua('#kb-blk-ke');
+    check('màn vẽ lại: hộp đóng, badge "Cô đang soạn", dòng "Quản lý mở lại: …", hết nút "Mở lại"',
+      await page.locator('#modal-overlay #kb-blk-mo-lai-luu').count() === 0 && /Cô đang soạn/.test(keMo)
+        && keMo.includes(`Quản lý mở lại: ${LY_DO_MO}`) && await page.locator('#kb-blk-mo-lai').count() === 0, keMo);
+    await soiMan('#kb-blk', 'kế hoạch vừa mở lại');
+    await dangNhap('giaovien.nn', '123456');
+    await moKeHoach();
+    await page.waitForSelector('#kb-blk-lich', { timeout: 10000 });
+    await page.selectOption('#kb-be', 's1');
+    await page.waitForSelector('#kb-blk-chon', { timeout: 10000 });
+    check('cô mở lại kế hoạch: sửa được lời nhắn, có Lưu nháp / Gửi, không có nút "Mở lại"',
+      await page.locator('#kb-blk-ghi-chu').count() === 1 && await page.inputValue('#kb-blk-ghi-chu') === LOI_NHAN
+        && await page.locator('#kb-blk-luu, #kb-blk-gui').count() === 2 && await page.locator('#kb-blk-mo-lai').count() === 0);
+
+    // =======================================================================
     console.log('\n[6] Phụ huynh không mở được màn này, không thấy mã mục tiêu');
     const PH = (await login('phuhuynh', '123456')).cookie;
     const phApi = await req('GET', '/api/kehoachbe/block?studentId=s1', { cookie: PH });
