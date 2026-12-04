@@ -474,8 +474,10 @@ module.exports = (app, { db, modules }) => {
   // mất khỏi kế hoạch đã duyệt.
   //
   // Block nào: block đang học (khoảng ngày chứa hôm nay); không có thì block
-  // đã bắt đầu gần nhất; không có nữa thì block sắp tới gần nhất. Các block đã
-  // duyệt khác đi kèm trong `khac`, mới trước cũ sau — màn hình gập sẵn.
+  // đã bắt đầu gần nhất — trừ kỳ nghỉ hè: block sắp tới thuộc năm học MỚI hơn
+  // thì đứng trước block đã qua của năm học trước; không có nữa thì block sắp
+  // tới gần nhất. Các block đã duyệt khác đi kèm trong `khac`, mới trước cũ
+  // sau — màn hình gập sẵn.
   //
   // Cùng luật với `dongThangNay`: phân hệ Kế hoạch tắt hoặc thiếu bảng thì
   // trả null, không báo lỗi — phần còn lại của Hành trình vẫn đọc được.
@@ -484,7 +486,7 @@ module.exports = (app, { db, modules }) => {
     if (!modules || typeof modules.dangBat !== 'function' || !modules.dangBat('kehoachbe')) return null;
     try {
       const ds = db.all('kehoachbe_block_kh',
-        `SELECT id, soBlock, tuNgay, denNgay, ghiChu FROM kehoachbe_block_kh
+        `SELECT id, namHoc, soBlock, tuNgay, denNgay, ghiChu FROM kehoachbe_block_kh
           WHERE studentId = ? AND trangThai = 'da-duyet'`, [be.id]);
       if (!ds.length) return null;
       const hom = homNay();
@@ -494,9 +496,12 @@ module.exports = (app, { db, modules }) => {
       // Mới trước cũ sau theo ngày bắt đầu; kế hoạch chưa có ngày (nhóm chưa
       // đặt lịch) xuống cuối, block lớn trước.
       const moiTruoc = (a, b) => (b.tuNgay || '').localeCompare(a.tuNgay || '') || b.soBlock - a.soBlock;
+      const daQua = ds.filter(daBatDau).sort(moiTruoc)[0];
+      const sapToiNhat = ds.filter(sapToi).sort(moiTruoc).reverse()[0];
+      const namMoiHon = !!daQua && !!sapToiNhat && (sapToiNhat.namHoc || '') > (daQua.namHoc || '');
       const chon = ds.filter(dangHoc).sort(moiTruoc)[0]
-        || ds.filter(daBatDau).sort(moiTruoc)[0]
-        || ds.filter(sapToi).sort(moiTruoc).reverse()[0]
+        || (namMoiHon ? sapToiNhat : daQua)
+        || sapToiNhat
         || ds.slice().sort(moiTruoc)[0];
       const thuTuMon = LINH_VUC_CON_KH.map(([ma]) => ma);
       const viTriMon = ma => (thuTuMon.includes(ma) ? thuTuMon.indexOf(ma) : thuTuMon.length);

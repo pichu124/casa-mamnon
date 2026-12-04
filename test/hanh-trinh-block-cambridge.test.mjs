@@ -216,6 +216,35 @@ try {
   const sauBat = await hanhTrinh(PH2);
   check('bật lại → kế hoạch đã duyệt hiện lại nguyên vẹn (tắt không mất dữ liệu)',
     bat.status === 200 && sauBat.data?.keHoachBlock?.tenBlock === 'Block 2' && sauBat.data.keHoachBlock.khac.length === 1);
+
+  // =========================================================================
+  console.log('\n[6] Kỳ nghỉ hè: Block 1 sắp tới của năm học mới đứng trước block đã qua của năm học trước');
+  // Dựng thẳng trong CSDL thử: Block 6 năm trước đã kết thúc 12 ngày trước,
+  // Block 1 năm mới đã duyệt, 10 ngày nữa mới bắt đầu.
+  const yy = Number(homNay.slice(0, 4));
+  const NAM_TRUOC = `${yy - 1}-${yy}`;
+  const NAM_MOI = `${yy}-${yy + 1}`;
+  const baiHe = csdl(c => c.prepare('SELECT baiHocId FROM kehoachbe_lotrinh_muctieu ORDER BY rowid LIMIT 1').get().baiHocId);
+  csdl(c => {
+    const ke = c.prepare(`INSERT INTO kehoachbe_block_kh (id, studentId, classId, namHoc, lua, soBlock, tuNgay, denNgay, trangThai, ghiChu)
+                          VALUES (?, 's4', 'c1', ?, ?, ?, ?, ?, 'da-duyet', ?)`);
+    ke.run('khbk_he_cu', NAM_TRUOC, '4-5', 6, cong(homNay, -60), cong(homNay, -12), 'BLOCK-SAU-NAM-TRUOC (thử)');
+    ke.run('khbk_he_moi', NAM_MOI, '5-6', 1, cong(homNay, 10), cong(homNay, 58), 'BLOCK-MOT-NAM-MOI (thử)');
+    const ban = c.prepare(`INSERT INTO kehoachbe_block_ban (keBlockId, tuanId, baiHocId, linhVucCon, tenMon)
+                           VALUES (?, 'khlt_he', ?, 'cam-toan', 'Maths')`);
+    ban.run('khbk_he_cu', baiHe);
+    ban.run('khbk_he_moi', baiHe);
+  });
+  const PH3 = (await login('ph.tuan', '123456')).cookie;   // bố của s4
+  const he = (await hanhTrinh(PH3, 's4')).data?.keHoachBlock;
+  check('thẻ chính là Block 1 sắp tới của năm học mới; Block 6 năm trước nằm trong các block khác',
+    he?.tenBlock === 'Block 1' && he.ghiChu === 'BLOCK-MOT-NAM-MOI (thử)' && (he.khac || []).map(b => b.tenBlock).join() === 'Block 6',
+    [he?.tenBlock, he?.ghiChu, (he?.khac || []).map(b => b.tenBlock)]);
+  // Đối chứng: cùng một năm học thì block đã bắt đầu gần nhất vẫn là thẻ chính.
+  csdl(c => c.prepare("UPDATE kehoachbe_block_kh SET namHoc = ? WHERE id = 'khbk_he_moi'").run(NAM_TRUOC));
+  const cungNam = (await hanhTrinh(PH3, 's4')).data?.keHoachBlock;
+  check('đối chứng: hai block cùng năm học → block đã bắt đầu gần nhất (Block 6) vẫn là thẻ chính',
+    cungNam?.tenBlock === 'Block 6', cungNam?.tenBlock);
 } finally {
   await sv.dungHan();
   donThuMucTam(DIR);
