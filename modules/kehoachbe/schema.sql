@@ -353,15 +353,19 @@ CREATE TABLE IF NOT EXISTS kehoachbe_block_lich_be (
   PRIMARY KEY (studentId, classId)
 );
 
--- KẾ HOẠCH BLOCK CỦA MỘT BÉ: một bé, một làn lộ trình (lứa chụp lúc tạo), một
--- block. Mục tiêu KHÔNG lưu ở đây — trước khi duyệt là TẤT CẢ mục tiêu đang
--- dùng của các tuần thuộc block (cô không bỏ được); lúc duyệt chụp vào
+-- KẾ HOẠCH BLOCK CỦA MỘT BÉ: một bé, một năm học, một làn lộ trình (lứa chụp
+-- lúc tạo), một block. `namHoc` ('2026-2027') suy từ ngày bắt đầu Block 1 của
+-- lịch, mốc 01/08 như cả app: năm sau bé cùng lứa (nhóm khai mẫu giáo) mở
+-- Block 1 là kế hoạch MỚI, kế hoạch năm trước đứng yên làm lịch sử. Mục tiêu
+-- KHÔNG lưu ở đây — trước khi duyệt là TẤT CẢ mục tiêu đang dùng của các tuần
+-- thuộc block (cô không bỏ được); lúc duyệt chụp vào
 -- `kehoachbe_block_ban`. `ghiChu` gia đình đọc khi đã duyệt; `oLop` / `oNha`
 -- là việc làm tiếp của phần nhìn lại cuối block (QUY TẮC 5).
 CREATE TABLE IF NOT EXISTS kehoachbe_block_ke (
   id            TEXT PRIMARY KEY,
   studentId     TEXT NOT NULL,
   classId       TEXT NOT NULL,
+  namHoc        TEXT NOT NULL DEFAULT '',
   lua           TEXT NOT NULL,
   soBlock       INTEGER NOT NULL,
   tuNgay        TEXT NOT NULL DEFAULT '',
@@ -380,7 +384,7 @@ CREATE TABLE IF NOT EXISTS kehoachbe_block_ke (
   baoGiaDinhLuc TEXT,
   capNhatLuc    TEXT
 );
-CREATE UNIQUE INDEX IF NOT EXISTS kehoachbe_block_ke_mot ON kehoachbe_block_ke(studentId, lua, soBlock);
+CREATE UNIQUE INDEX IF NOT EXISTS kehoachbe_block_ke_nam ON kehoachbe_block_ke(studentId, namHoc, lua, soBlock);
 CREATE INDEX IF NOT EXISTS kehoachbe_block_ke_nhom ON kehoachbe_block_ke(classId, soBlock);
 CREATE INDEX IF NOT EXISTS kehoachbe_block_ke_trang_thai ON kehoachbe_block_ke(trangThai, guiLuc);
 
