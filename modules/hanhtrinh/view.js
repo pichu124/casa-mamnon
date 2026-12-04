@@ -1602,7 +1602,7 @@ App.views.hanhtrinh = {
     if (!kb || !kb.tenBlock) return '';
     // Ghi năm khi khoảng ngày vắt qua năm khác hoặc không thuộc năm nay —
     // block của năm học trước không lẫn với block cùng số năm nay.
-    const nam = String(new Date().getFullYear());
+    const nam = UI.todayStr().slice(0, 4);
     const NGAY = /^\d{4}-\d{2}-\d{2}$/;
     const khoang = (b) => {
       if (!NGAY.test(b.tuNgay || '') || !NGAY.test(b.denNgay || '')) return '';
