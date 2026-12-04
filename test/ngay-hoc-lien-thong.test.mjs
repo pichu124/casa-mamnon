@@ -126,6 +126,12 @@ console.log('\n[A] thứ Ba 01/12/2026 — khai lịch, gửi đơn, soạn th�
   // Đơn lạc xa (gửi trước ba tháng) nằm cùng danh sách: lịch được hỏi theo
   // từng cụm ngày, nên con số của cả hai cụm vẫn phải đúng.
   DON.xa = await gui(c.ph, 's1', '2027-03-05', '2027-03-08');
+  // Giờ gửi đơn (`createdAt`) máy chủ ghi theo đồng hồ THẬT, không theo
+  // CASA_GIO_THU. Khi ngày chạy bài đã qua 04/12/2026 thì đơn "gửi" hôm nay bị
+  // coi là gửi muộn ("Gửi đơn sau 7 giờ sáng") và bài đỏ theo lịch. Đặt giờ gửi
+  // về đúng mốc của phiên này (thứ Ba 01/12 09:00 giờ Việt Nam).
+  csdl(cc => cc.prepare('UPDATE leave_requests SET createdAt = ? WHERE id IN (?, ?, ?, ?)')
+    .run('2026-12-01T02:00:00.000Z', DON.s1, DON.s2, DON.s9, DON.xa));
 
   const ds = (await req('GET', '/api/leave', { cookie: c.ht })).data || [];
   const don = (id) => ds.find(l => l.id === id) || {};

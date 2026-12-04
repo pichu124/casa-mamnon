@@ -66,8 +66,9 @@ console.log('\n[b] CASA_GIO_THU + DATA_DIR trong thư mục tạm → đúng m�
   const r2 = chayDu({ CASA_GIO_THU: '2026-12-06T07:05' });
   check('DATA_DIR để trống cũng có hiệu lực (máy làm việc)', r2.homNay === '2026-12-06' && /^07:0\d$/.test(r2.bayGio), r2);
 
-  const r3 = chayDu({ CASA_GIO_THU: '05/12/2026', DATA_DIR: THU_MUC_TAM });
-  check('sai dạng thì bỏ qua, có báo', r3.homNay !== '2026-12-05' && /Bỏ qua CASA_GIO_THU/.test(r3.stderr), r3);
+  // Năm 1999 để phép "bỏ qua" không trùng ngày thật đang chạy bài (05/12/2026 từng làm bài đỏ đúng hôm ấy).
+  const r3 = chayDu({ CASA_GIO_THU: '05/12/1999', DATA_DIR: THU_MUC_TAM });
+  check('sai dạng thì bỏ qua, có báo', r3.homNay !== '1999-12-05' && /Bỏ qua CASA_GIO_THU/.test(r3.stderr), r3);
 }
 
 console.log('\n[c] NODE_ENV=production → bỏ qua');
