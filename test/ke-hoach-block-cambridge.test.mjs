@@ -780,6 +780,40 @@ try {
   check('ngày bắt đầu gửi rỗng → 400 cùng câu', ngayRong.status === 400 && /^Chọn ngày bé bắt đầu block này/.test(ngayRong.data?.error || ''), ngayRong.data);
   const boKhongCo = await lichBe(GVNN, { studentId: 's4', boRieng: true });
   check('"Về lịch của nhóm" khi chưa có lịch riêng → 200 (không đòi ngày)', boKhongCo.status === 200, boKhongCo.data);
+
+  // =========================================================================
+  console.log('\n[J] Block đã qua: mở lại + duyệt lại không chụp lại, không đổi khoảng ngày');
+  const banB1Truoc = banDb(KE1B1);
+  const banB1TatTruoc = banDb(KE1B1, 0);
+  const ngayB1Truoc = { tuNgay: keDb(KE1B1).tuNgay, denNgay: keDb(KE1B1).denNgay };
+  const ID_M = idMa('2EL.2');
+  const elLan = await lanCua('4-5', 'cam-giao-tiep');
+  const elB1T2 = elLan.tuan.find(t => t.nhan === 'Block 1 · Tuần 2');
+  const elB1T3 = elLan.tuan.find(t => t.nhan === 'Block 1 · Tuần 3');
+  const boM = await req('POST', `${LT}/tuan/${elB1T2.id}/bo-muc`, { cookie: QL, body: { baiHocId: ID_M } });
+  const themN = await themMuc(elB1T3.id, { ten: 'Clap a brand new rhythm (made up)' });
+  const ID_N = themN.data?.tuan?.muc?.find(m => !banB1Truoc.has(m.baiHocId))?.baiHocId;
+  // Lịch của s1 đổi (lịch riêng lùi 7 ngày) — Block 1 vẫn đã qua.
+  const lui = await lichBe(GVNN, { studentId: 's1', blockBatDau: 1, ngayBatDau: cong(D0, -7), lyDo: 'Đổi lịch (thử)' });
+  check('chuẩn bị: bản Block 1 có 2EL.2; văn phòng bỏ 2EL.2 khỏi tuần, thêm mục mới vào Block 1 · Tuần 3; lịch của bé lùi 7 ngày',
+    banB1Truoc.has(ID_M) && boM.status === 200 && themN.status === 200 && !!ID_N && lui.status === 200, [boM.data, themN.data, lui.data]);
+  const moB1 = await req('POST', `${BL}/mo-lai`, { cookie: QL, body: { id: KE1B1, lyDo: 'Sửa lời nhắn (thử)' } });
+  const luuB1b = await luuBlock(GVNN, { studentId: 's1', soBlock: 1, ghiChu: 'Block 1, lời nhắn sửa lại (thử)' });
+  const guiB1 = await guiDuyet(GVNN, { studentId: 's1', soBlock: 1 });
+  check('lưu / gửi lại kế hoạch Block 1 đã qua → không đổi khoảng ngày',
+    moB1.status === 200 && luuB1b.status === 200 && guiB1.status === 200
+      && keDb(KE1B1).tuNgay === ngayB1Truoc.tuNgay && keDb(KE1B1).denNgay === ngayB1Truoc.denNgay, [keDb(KE1B1), ngayB1Truoc]);
+  const dB1b = await duyet(QL, [KE1B1]);
+  const kB1b = await xemBlock('s1', GVNN, '&soBlock=1');
+  check('duyệt lại → đã duyệt, lời nhắn mới; bản chụp ĐỨNG YÊN (2EL.2 còn, mục mới không vào)',
+    dB1b.status === 200 && keDb(KE1B1).trangThai === 'da-duyet' && keDb(KE1B1).ghiChu === 'Block 1, lời nhắn sửa lại (thử)'
+      && bang(banDb(KE1B1), banB1Truoc) && bang(banDb(KE1B1, 0), banB1TatTruoc) && banDb(KE1B1).has(ID_M) && !banDb(KE1B1).has(ID_N),
+    [[...banDb(KE1B1)].length, banB1Truoc.size, banDb(KE1B1).has(ID_N)]);
+  check('khoảng ngày của kế hoạch Block 1 giữ nguyên; màn cô đọc bản chụp với khoảng ngày cũ',
+    keDb(KE1B1).tuNgay === ngayB1Truoc.tuNgay && keDb(KE1B1).denNgay === ngayB1Truoc.denNgay
+      && kB1b.data.block?.tuNgay === ngayB1Truoc.tuNgay && idsCua(kB1b.data.block).has(ID_M) && !idsCua(kB1b.data.block).has(ID_N),
+    [keDb(KE1B1), kB1b.data.block?.tuNgay]);
+  await lichBe(GVNN, { studentId: 's1', boRieng: true });
 } finally {
   sv.dung();
   donThuMucTam(DIR);

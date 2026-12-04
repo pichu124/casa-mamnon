@@ -4030,7 +4030,15 @@ module.exports = (app, { db, modules }) => {
     else for (const id of mucTieuBlock(bo, k.lua, k.soBlock, tatCuaNhom(k.classId)).ids) ids.add(id);
     return ids;
   }
+  // Kế hoạch đã có bản chụp mà block đã qua là LỊCH SỬ: mở lại rồi duyệt lại
+  // chỉ đổi lời nhắn — không chụp lại theo lộ trình hôm nay, không tính lại
+  // khoảng ngày theo lịch hôm nay.
+  function laLichSu(k) {
+    return !!k && !!k.denNgay && k.denNgay < ngay.homNay()
+      && !!db.count('SELECT COUNT(*) AS n FROM kehoachbe_block_ban WHERE keBlockId = ?', [k.id]);
+  }
   function khoangCua(info, soBlock, k) {
+    if (laLichSu(k)) return { tuNgay: k.tuNgay, denNgay: k.denNgay };
     const x = info.cacBlock.find(c => c.soBlock === soBlock);
     if (x) return { tuNgay: x.tuNgay, denNgay: x.denNgay };
     return { tuNgay: k ? k.tuNgay : '', denNgay: k ? k.denNgay : '' };
@@ -4454,7 +4462,8 @@ module.exports = (app, { db, modules }) => {
   });
 
   // DUYỆT / GỬI LẠI — chỉ quản lý; người gửi không tự duyệt; gửi lại bắt buộc
-  // có lý do. Duyệt = chụp bản trong CÙNG giao dịch.
+  // có lý do. Duyệt = chụp bản trong CÙNG giao dịch (trừ kế hoạch đã là lịch
+  // sử — `laLichSu`).
   app.post('/api/kehoachbe/block/duyet', requireRole('teacher', 'admin'), (req, res) => {
     if (req.user.role !== 'admin') {
       return res.status(403).json({
@@ -4495,10 +4504,10 @@ module.exports = (app, { db, modules }) => {
     db.tx(() => {
       for (const k of sach) {
         const vao = { trangThai: quyet, nguoiDuyet: req.user.id, duyetLuc: luc, yKienDuyet: yKien, capNhatLuc: luc };
-        if (quyet === 'da-duyet') {
-          chupBan(k, song(k.lua, k.soBlock, k.classId), luc);
+        if (quyet === 'da-duyet' && !laLichSu(k)) {
           const be = db.findStudent(k.studentId);
           if (be) Object.assign(vao, khoangCua(blockCuaBe(be, bo), k.soBlock, k));
+          chupBan(k, song(k.lua, k.soBlock, k.classId), luc);
         }
         db.update('kehoachbe_block_ke', k.id, vao);
       }
