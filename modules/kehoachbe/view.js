@@ -1388,7 +1388,7 @@ App.views.kehoachbe = {
         </div>
         ${(l.cacBlock || []).map(b => `
           <div class="kb-blk-dong-lich" style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)">
-            <span>${UI.esc(this.tenBlock(b))}</span>${b.hienTai ? UI.badge('đang học', 'blue') : ''}
+            <span>${UI.esc(this.tenBlock(b))}</span>${b.hienTai ? UI.badge('đang diễn ra', 'blue') : ''}
           </div>`).join('')}
         ${l.duocDat ? `<button class="btn outline block mt-8" id="kb-blk-dat-lich">${UI.icon('edit', 16)} Sửa lịch</button>` : ''}
       </div>`;

@@ -14,7 +14,7 @@
 //       tuần "Củng cố 1", nhãn "Focus" (không còn "Trọng tâm").
 //   [2] Cô Cambridge mở Kế hoạch của bé: tab Cambridge mời đặt lịch, không có
 //       chip bài tháng, không có nút kế hoạch tháng cũ; đặt lịch (Block 1 bắt
-//       đầu 59 ngày trước, 7 tuần) → thấy khoảng ngày Block 2 "đang học"; danh
+//       đầu 59 ngày trước, 7 tuần) → thấy khoảng ngày Block 2 "đang diễn ra"; danh
 //       sách bé ghi lứa và block đang học.
 //   [3] Kế hoạch block của một bé: ô chọn 6 block kèm ngày, mục tiêu theo môn →
 //       tuần (có tuần củng cố), mã, nhãn loại; không nút bỏ; lời nhắn → Lưu nháp
@@ -219,9 +219,9 @@ async function chay(nhan, viewport, mobile, cong0) {
     await page.click('#kb-blk-luu-lich');
     await page.waitForTimeout(1200);
     const lich = await chuCua('#kb-blk-lich');
-    check(`thẻ lịch có "${BLOCK2}" và chữ "đang học"`, lich.includes(BLOCK2) && /đang học/.test(lich), lich);
-    const dongDangHoc = (await page.locator('.kb-blk-dong-lich', { hasText: 'đang học' }).allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim());
-    check('"đang học" nằm đúng ở Block 2', dongDangHoc.length === 1 && dongDangHoc[0].startsWith('Block 2'), dongDangHoc);
+    check(`thẻ lịch có "${BLOCK2}" và chữ "đang diễn ra"`, lich.includes(BLOCK2) && /đang diễn ra/.test(lich), lich);
+    const dongDangHoc = (await page.locator('.kb-blk-dong-lich', { hasText: 'đang diễn ra' }).allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim());
+    check('"đang diễn ra" nằm đúng ở Block 2', dongDangHoc.length === 1 && dongDangHoc[0].startsWith('Block 2'), dongDangHoc);
     const dongS1 = await chuCua('.kb-blk-be[data-be="s1"]');
     check('hàng bé s1: lứa "4–5 tuổi", "Block 2 · …", trạng thái "Chưa lập"',
       dongS1.includes('4–5 tuổi') && dongS1.includes(BLOCK2) && /Chưa lập/.test(dongS1), dongS1);
