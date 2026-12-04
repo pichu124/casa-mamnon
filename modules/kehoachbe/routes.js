@@ -734,6 +734,57 @@ function napCungCo(db, lua, linhVucCon, luc) {
   return soMoi;
 }
 
+// LỊCH BLOCK (Đ276): nhóm đặt ngày bắt đầu Block 1 + số tuần mỗi block (mặc
+// định 7 — "áng chừng 7 tuần cho 1 block"); một bé sửa riêng được "đang học
+// Block n từ ngày …". Không trừ tuần nghỉ: lệch thì đặt lại ngày.
+const NGAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const SO_TUAN_BLOCK_MAC_DINH = 7;
+const SO_TUAN_BLOCK_IT_NHAT = 4;
+const SO_TUAN_BLOCK_NHIEU_NHAT = 12;
+const SO_BLOCK_MAC_DINH = 6;
+function ngayHopLe(s) {
+  if (!NGAY_RE.test(String(s || ''))) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+function congNgay(s, n) {
+  const d = new Date(`${s}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function soNgayGiua(tu, den) {
+  return Math.round((Date.parse(`${den}T00:00:00Z`) - Date.parse(`${tu}T00:00:00Z`)) / 86400000);
+}
+// Thân yêu cầu có gửi trường này không — KHÔNG GỬI = KHÔNG ĐỤNG.
+function coTruong(o, khoa) {
+  return Object.prototype.hasOwnProperty.call(o || {}, khoa);
+}
+// Lịch hiệu lực của một bé: lịch riêng có ngày thắng lịch nhóm; không có cả
+// hai → null (màn hình mời đặt lịch).
+function lichHieuLuc(lich, rieng) {
+  if (rieng && rieng.ngayBatDau) {
+    return { nguon: 'rieng', blockBatDau: rieng.blockBatDau, ngayBatDau: rieng.ngayBatDau,
+      soTuanBlock: lich ? lich.soTuanBlock : SO_TUAN_BLOCK_MAC_DINH };
+  }
+  if (lich) return { nguon: 'nhom', blockBatDau: 1, ngayBatDau: lich.ngayBatDau, soTuanBlock: lich.soTuanBlock };
+  return null;
+}
+// Khoảng ngày của Block b0…N; block đang học hôm nay: trước ngày bắt đầu là
+// b0 ("sắp bắt đầu"), qua block N vẫn là N.
+function cacBlockCua(hl, soBlockToiDa, homNay) {
+  if (!hl) return [];
+  const dai = 7 * hl.soTuanBlock;
+  const b0 = Math.min(Math.max(1, hl.blockBatDau), soBlockToiDa);
+  const hienTai = homNay < hl.ngayBatDau ? b0
+    : Math.min(soBlockToiDa, b0 + Math.floor(soNgayGiua(hl.ngayBatDau, homNay) / dai));
+  const ra = [];
+  for (let b = b0; b <= soBlockToiDa; b++) {
+    const tuNgay = congNgay(hl.ngayBatDau, (b - b0) * dai);
+    ra.push({ soBlock: b, tuNgay, denNgay: congNgay(tuNgay, dai - 1), hienTai: b === hienTai });
+  }
+  return ra;
+}
+
 module.exports = (app, { db, modules }) => {
   function nhomCuaToi(user) {
     return db.classIdsOf(user).map(id => db.findClass(id))
@@ -2252,6 +2303,7 @@ module.exports = (app, { db, modules }) => {
     const soAn = anCu ? seAn.length : 0;
     db.audit(req.user.id, 'kehoachbe-nap-lo-trinh', null,
       { lan: tep.map(t => `${t.kq.lua}|${t.kq.linhVucCon}`), ...tong, soAn: soAn || undefined });
+    for (const lua of new Set(tep.map(t => t.kq.lua))) noiBanSauSuaLoTrinh(lua);
     res.json({ ok: true, ...tong, soAn });
   });
 
@@ -2362,6 +2414,7 @@ module.exports = (app, { db, modules }) => {
     db.update('kehoachbe_lotrinh_tuan', t.id, { ...doi, capNhatLuc: new Date().toISOString() });
     db.audit(req.user.id, 'kehoachbe-sua-tuan', t.id,
       { ten: doi.ten, active: doi.active === undefined ? undefined : doi.active === 1 });
+    noiBanSauSuaLoTrinh(t.lua);
     res.json({ ok: true, tuan: tuanSauSua(t.id) });
   });
 
@@ -2393,6 +2446,7 @@ module.exports = (app, { db, modules }) => {
         if (soBlock !== undefined) db.update('kehoachbe_lotrinh_tuan', t.id, { soBlock, capNhatLuc: new Date().toISOString() });
       });
       db.audit(req.user.id, 'kehoachbe-doi-cho-tuan', t.id, { huong, viTri: j + 1, soBlock });
+      noiBanSauSuaLoTrinh(t.lua);
     }
     res.json({ ok: true, lan: lanSauSua(t.lua, t.linhVucCon) });
   });
@@ -2475,6 +2529,7 @@ module.exports = (app, { db, modules }) => {
       }
     });
     db.audit(req.user.id, 'kehoachbe-them-muc-tuan', t.id, { baiHocId, moi: moi ? true : undefined, loai });
+    noiBanSauSuaLoTrinh(t.lua);
     res.json({ ok: true, tuan: tuanSauSua(t.id) });
   });
 
@@ -2514,9 +2569,26 @@ module.exports = (app, { db, modules }) => {
       doi.active = b.active ? 1 : 0;
     }
     if (!Object.keys(doi).length) return res.status(400).json({ error: 'Chưa có gì để sửa ở mục tiêu này' });
+    const truocKhi = mucTieu();
+    // Hiện lại mục tiêu: liên kết đang dùng của nó quay lại các tuần đang dùng —
+    // mỗi block nhận nó lại không được vượt trần 120 (Đ276).
+    if (doi.active === 1 && truocKhi.active === 0) {
+      const cacBlock = new Set();
+      for (const l of db.all('kehoachbe_lotrinh_tuan_muc',
+        `SELECT t.id AS tuanId, t.linhVucCon AS linhVucCon FROM kehoachbe_lotrinh_tuan_muc l
+           JOIN kehoachbe_lotrinh_tuan t ON t.id = l.tuanId
+          WHERE l.baiHocId = ? AND l.active = 1 AND t.active = 1`, [id])) {
+        cacBlock.add(blockCuaLan(truocKhi.lua, l.linhVucCon).get(l.tuanId));
+      }
+      for (const blk of cacBlock) {
+        const truoc = mucCuaBlock(truocKhi.lua, blk);
+        if (chanNeuQuaTranBlock(res, truocKhi.lua, blk, new Set([...truoc, id]), truoc)) return;
+      }
+    }
     db.update('kehoachbe_baihoc', id, doi);
     db.audit(req.user.id, 'kehoachbe-sua-muc-tieu', id,
       { ten: doi.ten, active: doi.active === undefined ? undefined : doi.active === 1 });
+    noiBanSauSuaLoTrinh(truocKhi.lua);
     const m = mucTieu();
     res.json({ ok: true, mucTieu: { baiHocId: m.baiHocId, ma: m.ma, ten: m.ten, nhom: m.nhom, mang: m.mang,
       active: m.active !== 0, nguon: m.nguon } });
@@ -3683,6 +3755,828 @@ module.exports = (app, { db, modules }) => {
     res.json({ ok: true, coSo: monCoSo(campusId) });
   });
   // =========================================================================
+  // KẾ HOẠCH CAMBRIDGE THEO BLOCK (Đ276)
+  // =========================================================================
+  //
+  // Chủ dự án 04/12: "riêng phần Cambridge sẽ k xây dựng kế hoạch theo tháng
+  // mà sẽ xây dựng theo block, vì mục tiêu yêu cầu đầu ra sẽ được thể hiện sau
+  // mỗi block" — và "bắt buộc đủ": kế hoạch block của bé luôn có MỌI mục tiêu
+  // đang dùng của các tuần thuộc block trong lộ trình, cô không bỏ được. Cô ghi
+  // lời nhắn, gửi duyệt, cuối block nhìn lại từng mục tiêu kèm việc làm tiếp.
+  //
+  // Tập mục tiêu SỐNG trước khi duyệt (văn phòng sửa lộ trình là kế hoạch đổi
+  // theo), CHỤP lúc duyệt (`chupBan`), sau đó chỉ THÊM (`noiBanSauSuaLoTrinh`):
+  // văn phòng xếp thêm mục vào tuần của block chưa qua thì mục đó vào bản đã
+  // duyệt; bỏ một mục thì bản đã duyệt vẫn giữ — gia đình không thấy mục biến
+  // mất, nhìn lại đã ghi không mồ côi, lịch sử năm trước đứng yên.
+  //
+  // Mã mục tiêu (2Mn.01…) chỉ đi qua các đường này — vai cô và văn phòng.
+  // Gia đình đọc bản đã duyệt ở Hành trình học tập, không có mã, không có nhìn
+  // lại (lớp 2). Không đường nào ở đây ghi vào bảng của kế hoạch tháng.
+  const LOI_CHUA_LICH = 'Nhóm chưa có lịch Cambridge theo block — văn phòng hoặc cô Cambridge đặt ngày bắt đầu Block 1 trước nhé';
+  const LOI_NHA_TRE_CAM = 'Nhóm nhà trẻ không học Cambridge';
+  const LOI_CHUA_RO_LUA = 'Bé chưa có ngày sinh nên chưa rõ lứa Cambridge — văn phòng chọn lứa ở "Lịch riêng" của bé trước nhé';
+  const LOI_NGUNG_HO_SO = 'Gia đình bé này đã dừng phần hồ sơ học tập. Phần đã ghi vẫn giữ '
+    + 'nguyên và cô xem lại được; chỉ ngưng ghi mới. Cô vẫn ghi nhật ký '
+    + 'ngày và vẫn nhắn tin với gia đình như thường.';
+  const TOI_DA_GHI_CHU_BLOCK = 1000;
+  const TOI_DA_MUC_NHIN_LAI = 300;
+  const TIEP_TUC_BLOCK = [['cung-co', 'Củng cố ở block sau'], ['mo-rong', 'Mở rộng ở block sau']];
+  const MA_TIEP_TUC_BLOCK = TIEP_TUC_BLOCK.map(x => x[0]);
+  const ngayNgan = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '');
+
+  function lichNhom(classId) {
+    if (!classId) return null;
+    return db.first('kehoachbe_block_lich', 'SELECT * FROM kehoachbe_block_lich WHERE classId = ?', [classId]) || null;
+  }
+  function lichRiengCua(studentId, classId) {
+    return db.first('kehoachbe_block_lich_be',
+      'SELECT * FROM kehoachbe_block_lich_be WHERE studentId = ? AND classId = ? AND active = 1', [studentId, classId || '']) || null;
+  }
+  // Đặt lịch nhóm / lịch riêng: văn phòng – quản lý, hoặc cô giữ phần Cambridge
+  // của nhóm (cô nước ngoài là người biết nhịp dạy). Hàm này KHÔNG hỏi quyền
+  // xem dữ liệu — bên gọi đã hỏi quyền với nhóm / với bé trước.
+  function quyenDatLich(user, classId) {
+    return user.role === 'admin' || ctCuaCo(user, classId).includes('nuoc-ngoai');
+  }
+
+  // LỨA CAMBRIDGE CỦA BÉ: văn phòng chọn ở lịch riêng thì theo đó; không thì
+  // theo tuổi tại ngày bắt đầu Block 1 của nhóm (mốc năm học) — tính MỘT lần
+  // cho cả năm, nên bé qua sinh nhật giữa năm không nhảy làn giữa chừng. Nhóm
+  // khai nhà trẻ / bé dưới 3 tuổi: không học Cambridge. Thiếu ngày sinh: chưa
+  // rõ lứa — màn hình mời văn phòng chọn, không lỗi.
+  function luaCambridgeCuaBe(be, lich, rieng) {
+    const khai = luaNhom.khaiCua(db, be.classId);
+    let lua;
+    if (khai === 'nha-tre') lua = '0-3';
+    else if (rieng && rieng.lua) lua = rieng.lua;
+    else {
+      const moc = (lich && lich.ngayBatDau) || (rieng && rieng.ngayBatDau) || ngay.homNay();
+      lua = luaKhoCuaBe(be.dob, moc.slice(0, 7), khai);
+    }
+    return { lua: LUA_MAU_GIAO.includes(lua) ? lua : '', khongHoc: lua === '0-3', chuaRoLua: !lua };
+  }
+  // Số block của lứa = block lớn nhất trong các làn của lứa đó (cả nhóm: mọi
+  // làn); chưa nạp lộ trình thì 6 như Cambridge.
+  function soBlockToiDaCua(bo, lua) {
+    let n = 0;
+    for (const t of bo.tuan) if (!lua || t.lua === lua) n = Math.max(n, bo.block.get(t.id) || 0);
+    return n || SO_BLOCK_MAC_DINH;
+  }
+  // Mọi thứ về block của một bé — tính ở MỘT chỗ.
+  function blockCuaBe(be, bo, homNay = ngay.homNay()) {
+    const lich = lichNhom(be.classId);
+    const rieng = lichRiengCua(be.id, be.classId);
+    const l = luaCambridgeCuaBe(be, lich, rieng);
+    const soBlockToiDa = soBlockToiDaCua(bo, l.lua);
+    const hl = lichHieuLuc(lich, rieng);
+    const cacBlock = l.lua ? cacBlockCua(hl, soBlockToiDa, homNay) : [];
+    return { lich, rieng, ...l, soBlockToiDa, hl, cacBlock, hienTai: cacBlock.find(b => b.hienTai) || null };
+  }
+
+  const keBlockCua = (studentId, lua, soBlock) => db.first('kehoachbe_block_ke',
+    'SELECT * FROM kehoachbe_block_ke WHERE studentId = ? AND lua = ? AND soBlock = ?', [studentId, lua, soBlock]) || null;
+  const timKeBlock = (id) => db.first('kehoachbe_block_ke', 'SELECT * FROM kehoachbe_block_ke WHERE id = ?', [chuoi(id, 40)]) || null;
+  const nhinLaiCua = (keId) => db.all('kehoachbe_block_nhin_lai',
+    'SELECT * FROM kehoachbe_block_nhin_lai WHERE keBlockId = ? ORDER BY rowid', [keId]);
+  const coNhinLai = (r) => !!(r.mucDo || r.tiepTuc || r.nhanXet);
+
+  // TẬP MỤC TIÊU SỐNG của một block (thuần đọc, từ một lần `boLoTrinh()`):
+  // tuần đang dùng của ba làn (bỏ môn cơ sở đang tắt) có block hiệu lực =
+  // soBlock, theo thứ tự → liên kết đang dùng → mục tiêu đang dùng. Mục "Chưa
+  // xếp tuần" tự vắng vì không có liên kết nào. Mục lặp nhiều tuần hiện ở mỗi
+  // tuần như lộ trình.
+  function mucTieuBlock(bo, lua, soBlock, tat) {
+    const mt = new Map(bo.mucTieu.map(m => [m.baiHocId, m]));
+    const mon = [];
+    const ids = new Set();
+    const lienKet = [];
+    for (const [con, tenMon] of MON_LO_TRINH) {
+      if (tat && tat.has(con)) continue;
+      const tuanLan = bo.tuan.filter(t => t.lua === lua && t.linhVucCon === con);
+      const m = { linhVucCon: con, ten: tenMon, chuaNap: !tuanLan.length, tuan: [] };
+      for (const t of tuanLan) {
+        if (bo.block.get(t.id) !== soBlock) continue;
+        const nhan = nhanTuan(t);
+        const muc = [];
+        for (const l of bo.lienKet.get(t.id) || []) {
+          const x = mt.get(l.baiHocId);
+          if (!x) continue;
+          muc.push({ baiHocId: l.baiHocId, ma: x.ma, ten: x.ten, loai: l.loai });
+          ids.add(l.baiHocId);
+          lienKet.push({ tuanId: t.id, baiHocId: l.baiHocId, linhVucCon: con, tenMon, nhanTuan: nhan,
+            thuTuTuan: t.thuTu, loai: l.loai, thuTu: l.thuTu });
+        }
+        m.tuan.push({ id: t.id, nhan, laCungCo: bo.cungCo.has(t.id), muc });
+      }
+      mon.push(m);
+    }
+    return { mon, ids, lienKet };
+  }
+  // Nhiều bé cùng lứa, cùng block, cùng cơ sở thì cùng một tập — tính một lần.
+  function boTapSong(bo) {
+    const nho = new Map();
+    return (lua, soBlock, classId) => {
+      const tat = tatCuaNhom(classId);
+      const khoa = `${lua}|${soBlock}|${[...tat].sort().join(',')}`;
+      if (!nho.has(khoa)) nho.set(khoa, mucTieuBlock(bo, lua, soBlock, tat));
+      return nho.get(khoa);
+    };
+  }
+
+  // Bản đã duyệt: chỉ THÊM liên kết còn thiếu; liên kết đã tắt ở lần duyệt
+  // trước mà nay lộ trình có lại thì bật lại. Bên gọi bọc giao dịch.
+  function themVaoBan(keId, lienKet, luc) {
+    for (const l of lienKet) {
+      const moi = db.run(`INSERT OR IGNORE INTO kehoachbe_block_ban
+        (keBlockId, tuanId, baiHocId, linhVucCon, tenMon, nhanTuan, thuTuTuan, loai, thuTu, active, capNhatLuc)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      [keId, l.tuanId, l.baiHocId, l.linhVucCon, l.tenMon, l.nhanTuan, l.thuTuTuan, l.loai, l.thuTu, luc]).changes;
+      if (!moi) {
+        db.run('UPDATE kehoachbe_block_ban SET active = 1, capNhatLuc = ? WHERE keBlockId = ? AND tuanId = ? AND baiHocId = ? AND active = 0',
+          [luc, keId, l.tuanId, l.baiHocId]);
+      }
+    }
+  }
+  // CHỤP LÚC DUYỆT (cùng giao dịch với lần duyệt): mọi liên kết sống vào bản;
+  // dòng của lần duyệt trước (sau "Mở lại") không còn trong lộ trình và chưa
+  // có nhìn lại thì tắt — "Mở lại + duyệt lại" là cách gỡ một mục xếp nhầm.
+  function chupBan(ke, song, luc) {
+    themVaoBan(ke.id, song.lienKet, luc);
+    const conSong = new Set(song.lienKet.map(l => `${l.tuanId}|${l.baiHocId}`));
+    const daNhin = new Set(nhinLaiCua(ke.id).filter(coNhinLai).map(r => r.baiHocId));
+    for (const r of db.all('kehoachbe_block_ban',
+      'SELECT tuanId, baiHocId FROM kehoachbe_block_ban WHERE keBlockId = ? AND active = 1', [ke.id])) {
+      if (conSong.has(`${r.tuanId}|${r.baiHocId}`) || daNhin.has(r.baiHocId)) continue;
+      db.run('UPDATE kehoachbe_block_ban SET active = 0, capNhatLuc = ? WHERE keBlockId = ? AND tuanId = ? AND baiHocId = ?',
+        [luc, ke.id, r.tuanId, r.baiHocId]);
+    }
+  }
+  // Gọi cuối mỗi đường ghi lộ trình thành công: kế hoạch ĐÃ DUYỆT của lứa đó mà
+  // block chưa qua nhận thêm liên kết sống còn thiếu ("phân vào tuần thì vào
+  // kế hoạch của bé và phụ huynh thấy"). Lộ trình đã ghi xong trước đó, nên hỏng
+  // ở đây không làm hỏng lượt sửa của văn phòng — ghi ra nhật ký máy chủ, lần
+  // sửa lộ trình sau nối lại đủ.
+  function noiBanSauSuaLoTrinh(lua) {
+    try {
+      const ds = db.all('kehoachbe_block_ke',
+        `SELECT id, lua, soBlock, classId FROM kehoachbe_block_ke
+          WHERE lua = ? AND trangThai = 'da-duyet' AND (denNgay = '' OR denNgay >= ?)`, [lua, ngay.homNay()]);
+      if (!ds.length) return;
+      const song = boTapSong(boLoTrinh());
+      const luc = new Date().toISOString();
+      db.tx(() => { for (const k of ds) themVaoBan(k.id, song(k.lua, k.soBlock, k.classId).lienKet, luc); });
+    } catch (err) {
+      console.error('[kehoachbe] chưa nối được mục mới của lộ trình vào kế hoạch Cambridge theo block đã duyệt:', err.message);
+    }
+  }
+
+  // Đổi lịch nhóm / lịch riêng: khoảng ngày của kế hoạch chưa qua theo lịch
+  // mới. Chỉ hai cột ngày — không đổi gì khác. Bên gọi bọc giao dịch.
+  function capNhatNgayKe(dsBe, bo) {
+    const homNay = ngay.homNay();
+    for (const be of dsBe) {
+      const info = blockCuaBe(be, bo, homNay);
+      for (const k of db.all('kehoachbe_block_ke',
+        "SELECT id, soBlock, tuNgay, denNgay FROM kehoachbe_block_ke WHERE studentId = ? AND (denNgay = '' OR denNgay >= ?)",
+        [be.id, homNay])) {
+        const x = info.cacBlock.find(c => c.soBlock === k.soBlock);
+        if (x && (x.tuNgay !== k.tuNgay || x.denNgay !== k.denNgay)) {
+          db.run('UPDATE kehoachbe_block_ke SET tuNgay = ?, denNgay = ? WHERE id = ?', [x.tuNgay, x.denNgay, k.id]);
+        }
+      }
+    }
+  }
+
+  function banCuaKe(keId) {
+    return db.all('kehoachbe_block_ban',
+      `SELECT bn.*, b.ten AS ten, m.ma AS ma FROM kehoachbe_block_ban bn
+         LEFT JOIN kehoachbe_baihoc b ON b.id = bn.baiHocId
+         LEFT JOIN kehoachbe_lotrinh_muctieu m ON m.baiHocId = bn.baiHocId
+        WHERE bn.keBlockId = ? AND bn.active = 1 ORDER BY bn.thuTuTuan, bn.thuTu, bn.rowid`, [keId]);
+  }
+  // Kế hoạch đã duyệt đọc bản chụp: nhãn tuần, tên môn chụp lúc duyệt; câu
+  // và mã đọc từ kho (văn phòng sửa câu thì mọi nơi thấy câu mới).
+  function monTuBan(ban, song, bo) {
+    const mon = song.mon.map(m => ({ linhVucCon: m.linhVucCon, ten: m.ten, chuaNap: m.chuaNap, tuan: [] }));
+    for (const r of ban) {
+      let m = mon.find(x => x.linhVucCon === r.linhVucCon);
+      if (!m) mon.push(m = { linhVucCon: r.linhVucCon, ten: r.tenMon || tenConCua(r.linhVucCon), chuaNap: false, tuan: [] });
+      let t = m.tuan.find(x => x.id === r.tuanId);
+      if (!t) m.tuan.push(t = { id: r.tuanId, nhan: r.nhanTuan, laCungCo: bo.cungCo.has(r.tuanId), muc: [] });
+      t.muc.push({ baiHocId: r.baiHocId, ma: r.ma || '', ten: r.ten || TEN_BAI_DA_GO, loai: r.loai });
+    }
+    return mon;
+  }
+  function blockChoManHinh(mon, soBlock, tuNgay, denNgay) {
+    const tatCa = new Set();
+    const monRa = mon.map(m => {
+      const ids = new Set();
+      for (const t of m.tuan) for (const x of t.muc) { ids.add(x.baiHocId); tatCa.add(x.baiHocId); }
+      return { linhVucCon: m.linhVucCon, ten: m.ten, soMucTieu: ids.size, chuaNap: m.chuaNap, tuan: m.tuan };
+    });
+    return { soBlock, tuNgay, denNgay, soMucTieu: tatCa.size, mon: monRa };
+  }
+  function keChoManHinh(k) {
+    if (!k) return null;
+    return {
+      id: k.id, trangThai: k.trangThai, ghiChu: k.ghiChu, oLop: k.oLop, oNha: k.oNha,
+      coLapTen: tenNguoi(k.coLap), guiLuc: k.guiLuc || null, nguoiDuyetTen: tenNguoi(k.nguoiDuyet),
+      duyetLuc: k.duyetLuc || null, yKienDuyet: k.yKienDuyet || '', capNhatLuc: k.capNhatLuc || null,
+      daChup: !!db.count('SELECT COUNT(*) AS n FROM kehoachbe_block_ban WHERE keBlockId = ?', [k.id]),
+    };
+  }
+  // Tập nhìn lại = bản đã duyệt (hoặc tập sống nếu chưa duyệt) ∪ mục đã có
+  // dòng nhìn lại.
+  function tapNhinLai(k, bo, daCo) {
+    const ids = new Set(daCo);
+    if (k.trangThai === 'da-duyet') for (const r of banCuaKe(k.id)) ids.add(r.baiHocId);
+    else for (const id of mucTieuBlock(bo, k.lua, k.soBlock, tatCuaNhom(k.classId)).ids) ids.add(id);
+    return ids;
+  }
+  function khoangCua(info, soBlock, k) {
+    const x = info.cacBlock.find(c => c.soBlock === soBlock);
+    if (x) return { tuNgay: x.tuNgay, denNgay: x.denNgay };
+    return { tuNgay: k ? k.tuNgay : '', denNgay: k ? k.denNgay : '' };
+  }
+  function chanNeuKeBlockKhoa(res, k) {
+    if (!k || k.trangThai === 'nhap' || k.trangThai === 'tra-lai') return false;
+    res.status(400).json({
+      error: k.trangThai === 'cho-duyet'
+        ? 'Kế hoạch này đã gửi quản lý duyệt nên đang khoá. Cô bấm "Rút lại" nếu muốn sửa tiếp.'
+        : 'Kế hoạch block này đã được duyệt nên lời nhắn khoá lại. Phần nhìn lại cuối block thì cô vẫn ghi được.',
+    });
+    return true;
+  }
+  function docSoBlock(v, res, info) {
+    const n = Number(v);
+    if (v === '' || v === null || !Number.isInteger(n) || n < 1 || n > info.soBlockToiDa) {
+      res.status(400).json({ error: `Block chỉ từ 1 đến ${info.soBlockToiDa}` });
+      return null;
+    }
+    return n;
+  }
+  // Kiểm chung của các đường SOẠN cho một bé. Trả { be, info } hoặc null khi đã
+  // trả lỗi.
+  function beDeSoanBlock(req, res, studentId, bo) {
+    const be = db.findStudent(chuoi(studentId, 40));
+    if (!be) { res.status(404).json({ error: 'Không tìm thấy bé này' }); return null; }
+    if (!db.canAccessStudent(req.user, be.id)) {
+      res.status(403).json({ error: 'Không có quyền soạn kế hoạch cho bé này' });
+      return null;
+    }
+    if (chanNeuKhongPhanCua(res, req.user, be.classId, 'nuoc-ngoai')) return null;
+    if (db.beNgungHoSoHocTap(be.id)) { res.status(403).json({ error: LOI_NGUNG_HO_SO }); return null; }
+    const info = blockCuaBe(be, bo);
+    if (info.khongHoc) { res.status(400).json({ error: LOI_NHA_TRE_CAM }); return null; }
+    if (info.chuaRoLua) { res.status(400).json({ error: LOI_CHUA_RO_LUA }); return null; }
+    return { be, info };
+  }
+
+  // Một hàng bé ở thẻ lịch của nhóm.
+  function dongBeLich(be, bo, homNay) {
+    const info = blockCuaBe(be, bo, homNay);
+    const ke = info.lua && info.hienTai ? keBlockCua(be.id, info.lua, info.hienTai.soBlock) : null;
+    const r = info.rieng;
+    return {
+      studentId: be.id, hoTen: be.name, avatar: be.avatar, lua: info.lua, tenLua: info.lua ? tenLuaDu(info.lua) : '',
+      khongHoc: info.khongHoc, chuaRoLua: info.chuaRoLua,
+      rieng: r ? { blockBatDau: r.blockBatDau, ngayBatDau: r.ngayBatDau, lua: r.lua, lyDo: r.lyDo } : null,
+      blockHienTai: info.hienTai ? { soBlock: info.hienTai.soBlock, tuNgay: info.hienTai.tuNgay, denNgay: info.hienTai.denNgay } : null,
+      ke: ke ? { id: ke.id, trangThai: ke.trangThai } : null,
+    };
+  }
+  function lichNhomChoManHinh(user, classId) {
+    const lop = db.findClass(classId);
+    const laNhaTre = luaNhom.khaiCua(db, classId) === 'nha-tre';
+    const bo = boLoTrinh();
+    const lich = lichNhom(classId);
+    const soBlockToiDa = soBlockToiDaCua(bo, '');
+    const homNay = ngay.homNay();
+    return {
+      classId, tenNhom: lop ? lop.name : '', laNhaTre,
+      duocDat: !laNhaTre && quyenDatLich(user, classId),
+      duocDatLua: !laNhaTre && user.role === 'admin',
+      lich: lich ? { ngayBatDau: lich.ngayBatDau, soTuanBlock: lich.soTuanBlock, nguoiDatTen: tenNguoi(lich.nguoiDat),
+        capNhatLuc: lich.capNhatLuc || lich.datLuc || null } : null,
+      soBlockToiDa,
+      cacBlock: cacBlockCua(lichHieuLuc(lich, null), soBlockToiDa, homNay),
+      be: beCuaNhom(classId).map(b => dongBeLich(b, bo, homNay)),
+    };
+  }
+
+  // Báo gia đình khi kế hoạch block được duyệt — MỘT lần cho mỗi kế hoạch (cột
+  // `baoGiaDinhLuc`): "Mở lại" rồi duyệt lại không làm chuông nhà kêu lại.
+  // Chỉ báo sự kiện (tên bé, block, khoảng ngày) — không chép mục tiêu, không
+  // chép ý kiến duyệt. Hành trình tắt thì gia đình không có chỗ đọc, không báo.
+  // Block đã qua thì thôi.
+  function baoGiaDinhBlock(dsKe, nguoiTao) {
+    try {
+      if (!modules.dangBat('kehoachbe') || !modules.dangBat('hanhtrinh')) return;
+      const homNay = ngay.homNay();
+      const luc = new Date().toISOString();
+      for (const id of dsKe) {
+        const k = timKeBlock(id);
+        if (!k || k.trangThai !== 'da-duyet' || (k.denNgay && k.denNgay < homNay)) continue;
+        if (!db.run('UPDATE kehoachbe_block_ke SET baoGiaDinhLuc = ? WHERE id = ? AND baoGiaDinhLuc IS NULL', [luc, k.id]).changes) continue;
+        const be = db.findStudent(k.studentId);
+        if (!be) continue;
+        tbb.gui({
+          studentId: k.studentId, loai: 'ke-hoach', nguoiTao,
+          tieuDe: `Kế hoạch Cambridge Block ${k.soBlock} của ${be.name} đã được duyệt`,
+          noiDung: (k.tuNgay ? `Từ ${ngayNgan(k.tuNgay)} đến ${ngayNgan(k.denNgay)}. ` : '')
+            + 'Mở Hành trình học tập để xem những mục tiêu cô cùng con làm ở lớp trong block này.',
+          hash: `#/hanhtrinh/${k.studentId}`,
+        });
+      }
+    } catch (_) { /* tin gia đình là việc phụ — duyệt đã xong */ }
+  }
+
+  // LỊCH CỦA NHÓM, kèm block đang học của từng bé.
+  app.get('/api/kehoachbe/block/lich', requireRole('teacher', 'admin'), (req, res) => {
+    const classId = chuoi(req.query.classId, 40) || (nhomCuaToi(req.user)[0] || {}).id || '';
+    if (!classId || !db.findClass(classId)) return res.status(404).json({ error: 'Không tìm thấy nhóm lớp' });
+    if (!db.canAccessClass(req.user, classId)) {
+      return res.status(403).json({ error: 'Không có quyền xem kế hoạch của nhóm này' });
+    }
+    damBaoCungCo();
+    res.json(lichNhomChoManHinh(req.user, classId));
+  });
+
+  app.put('/api/kehoachbe/block/lich', requireRole('teacher', 'admin'), (req, res) => {
+    const b = req.body || {};
+    const classId = chuoi(b.classId, 40);
+    if (!classId || !db.findClass(classId)) return res.status(404).json({ error: 'Không tìm thấy nhóm lớp' });
+    if (!db.canAccessClass(req.user, classId)) return res.status(403).json({ error: 'Không có quyền với nhóm này' });
+    if (!quyenDatLich(req.user, classId)) {
+      return res.status(403).json({ error: 'Lịch Cambridge theo block do văn phòng / quản lý hoặc cô Cambridge của nhóm đặt' });
+    }
+    if (luaNhom.khaiCua(db, classId) === 'nha-tre') return res.status(400).json({ error: LOI_NHA_TRE_CAM });
+    const ngayBatDau = chuoi(b.ngayBatDau, 10);
+    if (!ngayHopLe(ngayBatDau)) return res.status(400).json({ error: 'Ngày bắt đầu cần dạng ngày, ví dụ 2026-09-07' });
+    const cu = lichNhom(classId);
+    const soTuan = b.soTuanBlock === undefined || b.soTuanBlock === null || b.soTuanBlock === ''
+      ? (cu ? cu.soTuanBlock : SO_TUAN_BLOCK_MAC_DINH) : Number(b.soTuanBlock);
+    if (!Number.isInteger(soTuan) || soTuan < SO_TUAN_BLOCK_IT_NHAT || soTuan > SO_TUAN_BLOCK_NHIEU_NHAT) {
+      return res.status(400).json({ error: `Mỗi block từ ${SO_TUAN_BLOCK_IT_NHAT} đến ${SO_TUAN_BLOCK_NHIEU_NHAT} tuần` });
+    }
+    damBaoCungCo();
+    const luc = new Date().toISOString();
+    db.tx(() => {
+      if (cu) {
+        db.update('kehoachbe_block_lich', classId, { ngayBatDau, soTuanBlock: soTuan, nguoiDat: req.user.id, capNhatLuc: luc }, 'classId');
+      } else {
+        db.insert('kehoachbe_block_lich', { classId, ngayBatDau, soTuanBlock: soTuan, nguoiDat: req.user.id, datLuc: luc, capNhatLuc: luc });
+      }
+      capNhatNgayKe(beCuaNhom(classId), boLoTrinh());
+    });
+    db.audit(req.user.id, 'kehoachbe-dat-lich-block', classId, { ngayBatDau, soTuanBlock: soTuan });
+    res.json(lichNhomChoManHinh(req.user, classId));
+  });
+
+  // LỊCH RIÊNG CỦA MỘT BÉ: "đang học Block n từ ngày …", lứa (chỉ văn phòng /
+  // quản lý — đổi làn chương trình), lý do. `boRieng` = về lịch của nhóm
+  // (active = 0, dòng giữ lại làm vết).
+  app.put('/api/kehoachbe/block/lich-be', requireRole('teacher', 'admin'), (req, res) => {
+    const b = req.body || {};
+    const be = db.findStudent(chuoi(b.studentId, 40));
+    if (!be) return res.status(404).json({ error: 'Không tìm thấy bé này' });
+    if (!db.canAccessStudent(req.user, be.id) || !db.canAccessClass(req.user, be.classId)) {
+      return res.status(403).json({ error: 'Không có quyền với bé này' });
+    }
+    if (!quyenDatLich(req.user, be.classId)) {
+      return res.status(403).json({ error: 'Lịch Cambridge theo block do văn phòng / quản lý hoặc cô Cambridge của nhóm đặt' });
+    }
+    if (luaNhom.khaiCua(db, be.classId) === 'nha-tre') return res.status(400).json({ error: LOI_NHA_TRE_CAM });
+    damBaoCungCo();
+    const bo = boLoTrinh();
+    const luc = new Date().toISOString();
+    const cu = lichRiengCua(be.id, be.classId);
+    if (b.boRieng === true) {
+      if (cu) {
+        db.tx(() => {
+          db.run('UPDATE kehoachbe_block_lich_be SET active = 0, nguoiDat = ?, capNhatLuc = ? WHERE studentId = ? AND classId = ?',
+            [req.user.id, luc, be.id, be.classId]);
+          capNhatNgayKe([be], bo);
+        });
+        db.audit(req.user.id, 'kehoachbe-lich-rieng-be', be.id, { boRieng: true });
+      }
+      return res.json({ ok: true, be: dongBeLich(be, bo, ngay.homNay()) });
+    }
+    if (b.lua !== undefined && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Lứa Cambridge của bé do văn phòng / quản lý chọn' });
+    }
+    const goc = cu || { blockBatDau: 1, ngayBatDau: '', lua: '', lyDo: '' };
+    const lua = b.lua === undefined ? goc.lua : chuoi(b.lua, 10);
+    if (lua && !LUA_MAU_GIAO.includes(lua)) return res.status(400).json({ error: 'Lứa Cambridge chỉ có 3–4, 4–5 hoặc 5–6 tuổi' });
+    const ngayBatDau = b.ngayBatDau === undefined ? goc.ngayBatDau : chuoi(b.ngayBatDau, 10);
+    if (ngayBatDau && !ngayHopLe(ngayBatDau)) return res.status(400).json({ error: 'Ngày bắt đầu cần dạng ngày, ví dụ 2026-09-07' });
+    const toiDa = soBlockToiDaCua(bo, lua || blockCuaBe(be, bo).lua);
+    const blockBatDau = b.blockBatDau === undefined ? goc.blockBatDau : Number(b.blockBatDau);
+    if (!Number.isInteger(blockBatDau) || blockBatDau < 1 || blockBatDau > toiDa) {
+      return res.status(400).json({ error: `Block chỉ từ 1 đến ${toiDa}` });
+    }
+    const lyDo = b.lyDo === undefined ? goc.lyDo : chuoi(b.lyDo, TOI_DA_LY_DO);
+    db.tx(() => {
+      db.run(`INSERT INTO kehoachbe_block_lich_be
+                (studentId, classId, blockBatDau, ngayBatDau, lua, lyDo, active, nguoiDat, datLuc, capNhatLuc)
+              VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+              ON CONFLICT (studentId, classId) DO UPDATE SET blockBatDau = excluded.blockBatDau,
+                ngayBatDau = excluded.ngayBatDau, lua = excluded.lua, lyDo = excluded.lyDo, active = 1,
+                nguoiDat = excluded.nguoiDat, capNhatLuc = excluded.capNhatLuc`,
+      [be.id, be.classId, blockBatDau, ngayBatDau, lua, lyDo, req.user.id, luc, luc]);
+      capNhatNgayKe([be], bo);
+    });
+    db.audit(req.user.id, 'kehoachbe-lich-rieng-be', be.id,
+      { blockBatDau, ngayBatDau: ngayBatDau || undefined, lua: lua || undefined });
+    res.json({ ok: true, be: dongBeLich(be, bo, ngay.homNay()) });
+  });
+
+  // KẾ HOẠCH BLOCK CỦA MỘT BÉ. `soBlock` thiếu = block đang học.
+  app.get('/api/kehoachbe/block', requireRole('teacher', 'admin'), (req, res) => {
+    const be = db.findStudent(chuoi(req.query.studentId, 40));
+    if (!be) return res.status(404).json({ error: 'Không tìm thấy bé này' });
+    if (!db.canAccessStudent(req.user, be.id)) {
+      return res.status(403).json({ error: 'Không có quyền xem kế hoạch của bé này' });
+    }
+    damBaoCungCo();
+    const bo = boLoTrinh();
+    const info = blockCuaBe(be, bo);
+    let soBlock = info.hienTai ? info.hienTai.soBlock : 1;
+    if (req.query.soBlock !== undefined && req.query.soBlock !== '') {
+      soBlock = docSoBlock(req.query.soBlock, res, info);
+      if (soBlock === null) return;
+    }
+    const cacKe = db.all('kehoachbe_block_ke',
+      'SELECT * FROM kehoachbe_block_ke WHERE studentId = ? ORDER BY lua, soBlock', [be.id]);
+    const keCuaLan = new Map(cacKe.filter(k => k.lua === info.lua).map(k => [k.soBlock, k]));
+    const ke = info.lua ? keCuaLan.get(soBlock) || null : null;
+    const ngungHoSo = db.beNgungHoSoHocTap(be.id);
+    let block = null;
+    const nhinLai = {};
+    const roiLoTrinh = [];
+    let tuBlockTruoc = [];
+    if (info.lua) {
+      const song = mucTieuBlock(bo, info.lua, soBlock, tatCuaNhom(be.classId));
+      const { tuNgay, denNgay } = khoangCua(info, soBlock, ke);
+      const daDuyet = !!ke && ke.trangThai === 'da-duyet';
+      const ban = daDuyet ? banCuaKe(ke.id) : [];
+      block = blockChoManHinh(daDuyet ? monTuBan(ban, song, bo) : song.mon, soBlock, tuNgay, denNgay);
+      // Mục của bản đã duyệt mà lộ trình chung đã bỏ — vẫn giữ trong kế hoạch.
+      for (const r of ban) {
+        if (song.ids.has(r.baiHocId) || roiLoTrinh.some(x => x.baiHocId === r.baiHocId)) continue;
+        roiLoTrinh.push({ baiHocId: r.baiHocId, ma: r.ma || '', ten: r.ten || TEN_BAI_DA_GO, linhVucCon: r.linhVucCon });
+      }
+      if (ke) for (const r of nhinLaiCua(ke.id)) nhinLai[r.baiHocId] = { mucDo: r.mucDo, tiepTuc: r.tiepTuc, nhanXet: r.nhanXet };
+      const truoc = keCuaLan.get(soBlock - 1);
+      if (truoc) {
+        tuBlockTruoc = db.all('kehoachbe_block_nhin_lai',
+          `SELECT n.baiHocId, n.tiepTuc, b.ten AS ten FROM kehoachbe_block_nhin_lai n
+             LEFT JOIN kehoachbe_baihoc b ON b.id = n.baiHocId
+            WHERE n.keBlockId = ? AND n.tiepTuc <> '' ORDER BY n.rowid`, [truoc.id])
+          .map(r => ({ baiHocId: r.baiHocId, ten: r.ten || TEN_BAI_DA_GO, tiepTuc: r.tiepTuc }));
+      }
+    }
+    const hl = info.hl;
+    res.json({
+      studentId: be.id, hoTen: be.name, classId: be.classId, lua: info.lua, tenLua: info.lua ? tenLuaDu(info.lua) : '',
+      khongHoc: info.khongHoc, chuaRoLua: info.chuaRoLua,
+      lich: hl ? { nguon: hl.nguon, blockBatDau: hl.blockBatDau, ngayBatDau: hl.ngayBatDau, soTuanBlock: hl.soTuanBlock } : null,
+      cacBlock: info.cacBlock.map(c => {
+        const k = keCuaLan.get(c.soBlock);
+        return { ...c, ke: k ? { id: k.id, trangThai: k.trangThai } : null };
+      }),
+      cacKe: cacKe.map(k => ({ id: k.id, lua: k.lua, soBlock: k.soBlock, trangThai: k.trangThai, tuNgay: k.tuNgay, denNgay: k.denNgay })),
+      block,
+      ke: keChoManHinh(ke),
+      nhinLai, roiLoTrinh, tuBlockTruoc,
+      mucDo: ndg.choManHinh(db),
+      tiepTuc: TIEP_TUC_BLOCK.map(([ma, ten]) => ({ ma, ten })),
+      loai: LOAI_MUC_TIEU.map(([ma, ten]) => ({ ma, ten })),
+      // Quyền soạn của vai (phần Cambridge của nhóm hiện tại); lời nhắn còn tuỳ
+      // trạng thái (nháp / gửi lại), nhìn lại ghi được ở mọi trạng thái.
+      duocSua: !!info.lua && !ngungHoSo && ctCuaCo(req.user, be.classId).includes('nuoc-ngoai'),
+      duocDatLich: luaNhom.khaiCua(db, be.classId) !== 'nha-tre' && quyenDatLich(req.user, be.classId),
+      laQuanLy: req.user.role === 'admin',
+      ngungHoSo,
+    });
+  });
+
+  // LƯU LỜI NHẮN của cô (tạo kế hoạch nếu chưa có). Không có trường nào bỏ
+  // được mục tiêu — tập mục tiêu là của lộ trình.
+  app.put('/api/kehoachbe/block', requireRole('teacher', 'admin'), (req, res) => {
+    const b = req.body || {};
+    damBaoCungCo();
+    const bo = boLoTrinh();
+    const x = beDeSoanBlock(req, res, b.studentId, bo);
+    if (!x) return;
+    const { be, info } = x;
+    if (!info.hl) return res.status(400).json({ error: LOI_CHUA_LICH });
+    const soBlock = docSoBlock(b.soBlock, res, info);
+    if (soBlock === null) return;
+    const cu = keBlockCua(be.id, info.lua, soBlock);
+    if (Object.prototype.hasOwnProperty.call(b, 'capNhatLucGoc')
+      && String((cu && cu.capNhatLuc) || '') !== String(b.capNhatLucGoc || '')) {
+      return res.status(409).json({
+        error: 'Kế hoạch block của bé vừa đổi trong lúc màn hình của cô đang mở — cô khác vừa sửa, hoặc quản lý '
+          + 'vừa duyệt / gửi lại. Mở lại để xem bản mới rồi lưu lại nhé.',
+      });
+    }
+    if (chanNeuKeBlockKhoa(res, cu)) return;
+    const ghiChu = b.ghiChu === undefined && cu ? cu.ghiChu : chuoi(b.ghiChu, TOI_DA_GHI_CHU_BLOCK);
+    const { tuNgay, denNgay } = khoangCua(info, soBlock, cu);
+    const luc = new Date().toISOString();
+    const id = cu ? cu.id : db.nextId('khbk');
+    if (cu) {
+      db.update('kehoachbe_block_ke', cu.id, { ghiChu, classId: be.classId, tuNgay, denNgay, capNhatLuc: luc });
+    } else {
+      db.insert('kehoachbe_block_ke', {
+        id, studentId: be.id, classId: be.classId, lua: info.lua, soBlock, tuNgay, denNgay, trangThai: 'nhap',
+        ghiChu, coLap: req.user.id, lapLuc: luc, capNhatLuc: luc,
+      });
+    }
+    db.audit(req.user.id, 'kehoachbe-luu-block', be.id, { id, soBlock });
+    res.json({ ok: true, ke: keChoManHinh(timKeBlock(id)) });
+  });
+
+  // GỬI DUYỆT: một bé (`studentId`, `soBlock` thiếu = block đang học) hoặc cả
+  // nhóm (`classId` — block đang học của từng bé). Cả nhóm thì bé nào không gửi
+  // được bị BỎ QUA kèm lý do, không từ chối cả lượt.
+  app.post('/api/kehoachbe/block/gui-duyet', requireRole('teacher', 'admin'), (req, res) => {
+    const b = req.body || {};
+    damBaoCungCo();
+    const bo = boLoTrinh();
+    const luc = new Date().toISOString();
+    // Bên gọi bọc giao dịch. Trả false khi kế hoạch đang chờ / đã duyệt.
+    const guiMot = (be, info, soBlock) => {
+      const cu = keBlockCua(be.id, info.lua, soBlock);
+      if (cu && cu.trangThai !== 'nhap' && cu.trangThai !== 'tra-lai') return false;
+      const { tuNgay, denNgay } = khoangCua(info, soBlock, cu);
+      // Người gửi là người đứng tên bản chờ duyệt (như kế hoạch tháng, Đ264a).
+      const vao = { trangThai: 'cho-duyet', guiLuc: luc, coLap: req.user.id, classId: be.classId, tuNgay, denNgay, capNhatLuc: luc };
+      if (cu) db.update('kehoachbe_block_ke', cu.id, vao);
+      else db.insert('kehoachbe_block_ke', { id: db.nextId('khbk'), studentId: be.id, lua: info.lua, soBlock, lapLuc: luc, ...vao });
+      return true;
+    };
+    let daGui = 0;
+    const boQua = [];
+    let classId;
+    if (b.classId != null && b.classId !== '') {
+      classId = chuoi(b.classId, 40);
+      if (!db.findClass(classId)) return res.status(404).json({ error: 'Không tìm thấy nhóm lớp' });
+      if (!db.canAccessClass(req.user, classId)) return res.status(403).json({ error: 'Không có quyền với nhóm này' });
+      if (chanNeuKhongPhanCua(res, req.user, classId, 'nuoc-ngoai')) return;
+      if (luaNhom.khaiCua(db, classId) === 'nha-tre') return res.status(400).json({ error: LOI_NHA_TRE_CAM });
+      if (!lichNhom(classId)) return res.status(400).json({ error: LOI_CHUA_LICH });
+      db.tx(() => {
+        for (const be of beCuaNhom(classId)) {
+          let lyDo = '';
+          const info = blockCuaBe(be, bo);
+          if (!db.canAccessStudent(req.user, be.id)) lyDo = 'Bé ngoài phạm vi của tài khoản này';
+          else if (db.beNgungHoSoHocTap(be.id)) lyDo = 'Gia đình đã dừng phần hồ sơ học tập';
+          else if (info.khongHoc) lyDo = 'Bé học lứa nhà trẻ, chưa học Cambridge';
+          else if (info.chuaRoLua) lyDo = 'Chưa rõ lứa Cambridge — văn phòng chọn lứa ở "Lịch riêng" của bé';
+          else if (!info.hienTai) lyDo = 'Chưa có lịch block';
+          if (lyDo) { boQua.push({ hoTen: be.name, lyDo }); continue; }
+          if (guiMot(be, info, info.hienTai.soBlock)) daGui += 1;
+        }
+      });
+    } else {
+      const x = beDeSoanBlock(req, res, b.studentId, bo);
+      if (!x) return;
+      if (!x.info.hl) return res.status(400).json({ error: LOI_CHUA_LICH });
+      const soBlock = b.soBlock === undefined || b.soBlock === null || b.soBlock === ''
+        ? x.info.hienTai.soBlock : docSoBlock(b.soBlock, res, x.info);
+      if (soBlock === null) return;
+      classId = x.be.classId;
+      let duoc = false;
+      db.tx(() => { duoc = guiMot(x.be, x.info, soBlock); });
+      if (!duoc) return res.status(400).json({ error: 'Kế hoạch block này đang chờ duyệt hoặc đã được duyệt' });
+      daGui = 1;
+    }
+    db.audit(req.user.id, 'kehoachbe-gui-duyet-block', classId, { daGui, boQua: boQua.length || undefined });
+    if (daGui > 0) {
+      const lop = db.findClass(classId);
+      baoNhaTruongTheoNhom(classId, {
+        loai: 'ke-hoach-gui', nguoiTao: req.user.id,
+        tieuDe: 'Có kế hoạch của bé chờ duyệt',
+        noiDung: `${tenNguoi(req.user.id) || 'Cô'} vừa gửi ${daGui} kế hoạch Cambridge theo block${lop ? ` của nhóm ${lop.name}` : ''}.`,
+        hash: '#/kehoachbe/duyet',
+        tru: req.user.id,
+      });
+    }
+    res.json({ ok: true, daGui, boQua });
+  });
+
+  app.post('/api/kehoachbe/block/rut-lai', requireRole('teacher', 'admin'), (req, res) => {
+    const k = timKeBlock((req.body || {}).id);
+    if (!k) return res.status(404).json({ error: 'Không tìm thấy kế hoạch này' });
+    if (!db.canAccessStudent(req.user, k.studentId)) {
+      return res.status(403).json({ error: 'Không có quyền với kế hoạch của bé này' });
+    }
+    const be = db.findStudent(k.studentId);
+    if (chanNeuKhongPhanCua(res, req.user, (be && be.classId) || k.classId, 'nuoc-ngoai')) return;
+    if (k.trangThai !== 'cho-duyet') return res.status(400).json({ error: 'Chỉ rút lại được kế hoạch đang chờ duyệt' });
+    db.update('kehoachbe_block_ke', k.id, { trangThai: 'nhap', guiLuc: null, capNhatLuc: new Date().toISOString() });
+    db.audit(req.user.id, 'kehoachbe-rut-lai-block', k.studentId, { id: k.id, soBlock: k.soBlock });
+    res.json({ ok: true, ke: keChoManHinh(timKeBlock(k.id)) });
+  });
+
+  // MÀN DUYỆT của quản lý: mọi kế hoạch block đang chờ trong phạm vi của người
+  // xem, gom theo nhóm lớp hiện tại của bé.
+  app.get('/api/kehoachbe/block/cho-duyet', requireRole('teacher', 'admin'), (req, res) => {
+    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Màn duyệt là của quản lý' });
+    damBaoCungCo();
+    const ds = db.all('kehoachbe_block_ke',
+      "SELECT * FROM kehoachbe_block_ke WHERE trangThai = 'cho-duyet' ORDER BY guiLuc LIMIT 1000");
+    // Quyền hỏi MỘT LƯỢT cho cả danh sách, cùng luật `canAccessStudent`.
+    const duocXem = db.beDuocXemTrong(req.user, ds.map(k => k.studentId));
+    const song = boTapSong(boLoTrinh());
+    const nhom = new Map();
+    let tong = 0;
+    for (const k of ds) {
+      if (!duocXem.has(k.studentId)) continue;
+      const be = db.findStudent(k.studentId);
+      const cid = (be && be.classId) || k.classId;
+      if (!nhom.has(cid)) {
+        const lop = db.findClass(cid);
+        nhom.set(cid, { classId: cid, tenNhom: lop ? lop.name : '', ds: [] });
+      }
+      nhom.get(cid).ds.push({
+        id: k.id, studentId: k.studentId, hoTen: be ? be.name : '', tenLua: tenLuaDu(k.lua), soBlock: k.soBlock,
+        tuNgay: k.tuNgay, denNgay: k.denNgay, guiLuc: k.guiLuc, coLapTen: tenNguoi(k.coLap),
+        laCuaToi: k.coLap === req.user.id, ghiChu: k.ghiChu, soMucTieu: song(k.lua, k.soBlock, k.classId).ids.size,
+      });
+      tong += 1;
+    }
+    const dsNhom = [...nhom.values()].sort((a, b) => a.tenNhom.localeCompare(b.tenNhom, 'vi'));
+    for (const n of dsNhom) n.ds.sort((a, b) => a.hoTen.localeCompare(b.hoTen, 'vi') || a.soBlock - b.soBlock);
+    res.json({ tong, nhom: dsNhom });
+  });
+
+  // DUYỆT / GỬI LẠI — chỉ quản lý; người gửi không tự duyệt; gửi lại bắt buộc
+  // có lý do. Duyệt = chụp bản trong CÙNG giao dịch.
+  app.post('/api/kehoachbe/block/duyet', requireRole('teacher', 'admin'), (req, res) => {
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({
+        error: 'Kế hoạch do quản lý duyệt. Cô lập kế hoạch rồi bấm "Gửi duyệt" — '
+          + 'người lập không duyệt kế hoạch của chính mình.',
+      });
+    }
+    const b = req.body || {};
+    const quyet = chuoi(b.quyetDinh, 20);
+    if (quyet !== 'da-duyet' && quyet !== 'tra-lai') return res.status(400).json({ error: 'Quyết định phải là duyệt hoặc trả lại' });
+    const yKien = chuoi(b.yKienDuyet, TOI_DA_NHAN_XET);
+    if (quyet === 'tra-lai' && !yKien) return res.status(400).json({ error: 'Trả lại thì ghi giúp cô một dòng vì sao nhé' });
+    const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(id => chuoi(id, 40)).filter(Boolean))] : [];
+    if (!ids.length || ids.length > TOI_DA_BE_MOT_LAN) {
+      return res.status(400).json({ error: 'Danh sách kế hoạch cần duyệt chưa hợp lệ' });
+    }
+    const sach = [];
+    for (const id of ids) {
+      const k = timKeBlock(id);
+      if (!k) return res.status(404).json({ error: 'Danh sách có kế hoạch không tồn tại' });
+      if (!db.canAccessStudent(req.user, k.studentId)) {
+        return res.status(403).json({ error: 'Có kế hoạch của bé ngoài phạm vi cơ sở mình' });
+      }
+      if (k.trangThai !== 'cho-duyet') return res.status(400).json({ error: 'Chỉ duyệt được kế hoạch đang chờ duyệt' });
+      if (k.coLap === req.user.id) {
+        const be = db.findStudent(k.studentId);
+        return res.status(403).json({
+          error: `Kế hoạch Cambridge Block ${k.soBlock} của bé ${be ? be.name : ''} do chính anh/chị`
+            + ` (${tenNguoi(k.coLap) || 'tài khoản này'}) gửi duyệt — nhờ một quản lý khác duyệt giúp.`,
+        });
+      }
+      sach.push(k);
+    }
+    damBaoCungCo();
+    const bo = boLoTrinh();
+    const song = boTapSong(bo);
+    const luc = new Date().toISOString();
+    db.tx(() => {
+      for (const k of sach) {
+        const vao = { trangThai: quyet, nguoiDuyet: req.user.id, duyetLuc: luc, yKienDuyet: yKien, capNhatLuc: luc };
+        if (quyet === 'da-duyet') {
+          chupBan(k, song(k.lua, k.soBlock, k.classId), luc);
+          const be = db.findStudent(k.studentId);
+          if (be) Object.assign(vao, khoangCua(blockCuaBe(be, bo), k.soBlock, k));
+        }
+        db.update('kehoachbe_block_ke', k.id, vao);
+      }
+    });
+    db.audit(req.user.id, 'kehoachbe-duyet-block', null, { quyetDinh: quyet, so: sach.length });
+
+    // Báo cô: người gửi và các cô giữ phần Cambridge của nhóm — mỗi người MỘT tin.
+    const theoCo = new Map();
+    const coCuaLop = new Map();
+    for (const k of sach) {
+      const be = db.findStudent(k.studentId);
+      const lop = (be && be.classId) || k.classId;
+      const nhan = new Set(k.coLap ? [k.coLap] : []);
+      if (!coCuaLop.has(lop)) coCuaLop.set(lop, db.teachersOfClass(lop));
+      for (const t of coCuaLop.get(lop)) {
+        if (ctCuaCo(t, lop).includes('nuoc-ngoai') && db.canAccessStudent(t, k.studentId)) nhan.add(t.id);
+      }
+      nhan.delete(req.user.id);
+      for (const coId of nhan) {
+        if (!theoCo.has(coId)) theoCo.set(coId, []);
+        theoCo.get(coId).push(`${be ? be.name : 'một bé'} (Cambridge, Block ${k.soBlock})`);
+      }
+    }
+    for (const [coId, ds] of theoCo) {
+      baoCo(coId, quyet === 'tra-lai'
+        ? { loai: 'ke-hoach-tra-lai', nguoiTao: req.user.id, tieuDe: 'Kế hoạch của bé được gửi lại để sửa',
+          noiDung: `${ds.join(', ')} — lý do: ${yKien}`.slice(0, 300), hash: '#/kehoachbe' }
+        : { loai: 'ke-hoach-duyet', nguoiTao: req.user.id, tieuDe: 'Kế hoạch của bé đã được duyệt',
+          noiDung: ds.join(', ').slice(0, 300), hash: '#/kehoachbe' });
+    }
+    if (quyet === 'da-duyet') baoGiaDinhBlock(sach.map(k => k.id), req.user.id);
+    res.json({ ok: true, quyetDinh: quyet, so: sach.length });
+  });
+
+  // MỞ LẠI kế hoạch đã duyệt cho cô sửa (về nháp) — chỉ quản lý, có lý do. Bản
+  // chụp giữ nguyên tới lần duyệt sau.
+  app.post('/api/kehoachbe/block/mo-lai', requireRole('teacher', 'admin'), (req, res) => {
+    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Chỉ quản lý mở lại được kế hoạch đã duyệt' });
+    const b = req.body || {};
+    const k = timKeBlock(b.id);
+    if (!k) return res.status(404).json({ error: 'Không tìm thấy kế hoạch này' });
+    if (!db.canAccessStudent(req.user, k.studentId)) {
+      return res.status(403).json({ error: 'Không có quyền với kế hoạch của bé này' });
+    }
+    if (k.trangThai !== 'da-duyet') return res.status(400).json({ error: 'Chỉ mở lại được kế hoạch đã duyệt' });
+    const lyDo = chuoi(b.lyDo, TOI_DA_LY_DO);
+    if (!lyDo) return res.status(400).json({ error: 'Mở lại thì ghi giúp cô một dòng vì sao nhé' });
+    db.update('kehoachbe_block_ke', k.id, { trangThai: 'nhap', guiLuc: null, yKienDuyet: lyDo, capNhatLuc: new Date().toISOString() });
+    db.audit(req.user.id, 'kehoachbe-mo-lai-block', k.studentId, { id: k.id, soBlock: k.soBlock, lyDo });
+    res.json({ ok: true, ke: keChoManHinh(timKeBlock(k.id)) });
+  });
+
+  // NHÌN LẠI CUỐI BLOCK từng mục tiêu, bằng bộ mức chung (luôn có "Chưa quan
+  // sát thấy"). Ghi được ở mọi trạng thái — không đụng nội dung đã duyệt. KHÔNG
+  // GỬI = KHÔNG ĐỤNG: trường nào thiếu thì giữ giá trị cũ.
+  //
+  // QUY TẮC 5: còn một mục mang nhận định (mức không phải hai mức "chưa") mà cả
+  // "ở lớp" lẫn "ở nhà" đều trống thì không lưu. "Chưa quan sát thấy" / "Chưa
+  // dạy" không kéo theo nghĩa vụ này — chưa thấy thì chưa có gì để nhận định.
+  app.put('/api/kehoachbe/block/nhin-lai', requireRole('teacher', 'admin'), (req, res) => {
+    const b = req.body || {};
+    const k = timKeBlock(b.id);
+    if (!k) return res.status(404).json({ error: 'Không tìm thấy kế hoạch này' });
+    if (!db.canAccessStudent(req.user, k.studentId)) {
+      return res.status(403).json({ error: 'Không có quyền với kế hoạch của bé này' });
+    }
+    const be = db.findStudent(k.studentId);
+    if (chanNeuKhongPhanCua(res, req.user, (be && be.classId) || k.classId, 'nuoc-ngoai')) return;
+    if (db.beNgungHoSoHocTap(k.studentId)) return res.status(403).json({ error: LOI_NGUNG_HO_SO });
+    const muc = Array.isArray(b.muc) ? b.muc : [];
+    if (muc.length > TOI_DA_MUC_NHIN_LAI) return res.status(400).json({ error: 'Danh sách mục tiêu nhìn lại quá dài' });
+    damBaoCungCo();
+    const cu = new Map(nhinLaiCua(k.id).map(r => [r.baiHocId, r]));
+    const tap = tapNhinLai(k, boLoTrinh(), cu.keys());
+    const sach = new Map();
+    for (const m of muc) {
+      const id = chuoi((m || {}).baiHocId, 40);
+      if (!tap.has(id)) return res.status(400).json({ error: 'Có mục tiêu không thuộc kế hoạch block này' });
+      const goc = cu.get(id) || { mucDo: '', tiepTuc: '', nhanXet: '' };
+      const mucDo = coTruong(m, 'mucDo') ? chuoi(m.mucDo, 40) : goc.mucDo;
+      if (coTruong(m, 'mucDo') && mucDo && !ndg.maHopLe(db, mucDo, () => goc.mucDo)) {
+        return res.status(400).json({ error: 'Mức độ chưa hợp lệ — mức này có thể vừa được nhà trường ẩn, cô chọn mức khác nhé' });
+      }
+      const tiepTuc = coTruong(m, 'tiepTuc') ? chuoi(m.tiepTuc, 20) : goc.tiepTuc;
+      if (tiepTuc && !MA_TIEP_TUC_BLOCK.includes(tiepTuc)) {
+        return res.status(400).json({ error: 'Ở block sau chỉ có củng cố hoặc mở rộng' });
+      }
+      const nhanXet = coTruong(m, 'nhanXet') ? chuoi(m.nhanXet, TOI_DA_NHAN_XET) : goc.nhanXet;
+      sach.set(id, { baiHocId: id, mucDo, tiepTuc, nhanXet });
+    }
+    const oLop = coTruong(b, 'oLop') ? chuoi(b.oLop, TOI_DA_GHI_CHU_BLOCK) : k.oLop;
+    const oNha = coTruong(b, 'oNha') ? chuoi(b.oNha, TOI_DA_GHI_CHU_BLOCK) : k.oNha;
+    if (!sach.size && !coTruong(b, 'oLop') && !coTruong(b, 'oNha')) return res.status(400).json({ error: 'Chưa có mục nào để ghi' });
+    const sau = new Map([...cu, ...sach]);
+    if ([...sau.values()].some(r => ndg.laNhanDinh(r.mucDo)) && !oLop && !oNha) {
+      return res.status(400).json({
+        error: 'Mỗi nhận định đi kèm một việc làm tiếp — cô ghi giúp ở lớp cô làm gì tiếp, hoặc ở nhà gia đình chơi gì cùng con',
+      });
+    }
+    const luc = new Date().toISOString();
+    db.tx(() => {
+      for (const s of sach.values()) {
+        db.run(`INSERT INTO kehoachbe_block_nhin_lai (keBlockId, baiHocId, mucDo, tiepTuc, nhanXet, nguoiGhi, capNhatLuc)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (keBlockId, baiHocId) DO UPDATE SET mucDo = excluded.mucDo, tiepTuc = excluded.tiepTuc,
+                  nhanXet = excluded.nhanXet, nguoiGhi = excluded.nguoiGhi, capNhatLuc = excluded.capNhatLuc`,
+        [k.id, s.baiHocId, s.mucDo, s.tiepTuc, s.nhanXet, req.user.id, luc]);
+      }
+      db.update('kehoachbe_block_ke', k.id, { oLop, oNha, nhinLaiLuc: luc });
+    });
+    db.audit(req.user.id, 'kehoachbe-nhin-lai-block', k.studentId, { id: k.id, soMuc: sach.size });
+    const nhinLai = {};
+    for (const r of nhinLaiCua(k.id)) nhinLai[r.baiHocId] = { mucDo: r.mucDo, tiepTuc: r.tiepTuc, nhanXet: r.nhanXet };
+    res.json({ ok: true, nhinLai, oLop, oNha });
+  });
+
+  // =========================================================================
   // HUY HIỆU (Đ154) — số việc đang chờ CHÍNH NGƯỜI NÀY duyệt
   // =========================================================================
   //
@@ -3708,7 +4602,10 @@ module.exports = (app, { db, modules }) => {
         const cu = db.all('kehoachbe_ke',
           `SELECT studentId FROM kehoachbe_ke WHERE trangThai = 'tra-lai' AND coLap = ?
               AND id NOT IN (SELECT keId FROM kehoachbe_ke_ct) LIMIT 500`, [user.id]);
-        return demDuocXem(user, [...tach, ...cu]);
+        // Kế hoạch Cambridge theo block bị gửi lại cho chính cô (Đ276).
+        const block = db.all('kehoachbe_block_ke',
+          "SELECT studentId FROM kehoachbe_block_ke WHERE trangThai = 'tra-lai' AND coLap = ? LIMIT 500", [user.id]);
+        return demDuocXem(user, [...tach, ...cu, ...block]);
       } catch (_) { return 0; }
     }
     if (user.role !== 'admin') return 0;
@@ -3722,7 +4619,10 @@ module.exports = (app, { db, modules }) => {
       `SELECT k.studentId AS studentId FROM kehoachbe_de_xuat d
          JOIN kehoachbe_ke k ON k.id = d.keId
         WHERE d.trangThai = 'cho-duyet' ORDER BY d.taoLuc DESC LIMIT 500`));
-    return ke + dx;
+    // Kế hoạch Cambridge theo block chờ duyệt (Đ276) — mỗi bé một block một bản.
+    const blk = demDuocXem(user, db.all('kehoachbe_block_ke',
+      "SELECT studentId FROM kehoachbe_block_ke WHERE trangThai = 'cho-duyet' ORDER BY guiLuc DESC LIMIT 500"));
+    return ke + dx + blk;
   });
 };
 

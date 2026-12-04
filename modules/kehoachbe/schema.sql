@@ -319,3 +319,99 @@ CREATE TABLE IF NOT EXISTS kehoachbe_lotrinh_cung_co (
   taoLuc     TEXT,
   PRIMARY KEY (lua, linhVucCon, soBlock, thu)
 );
+
+-- KẾ HOẠCH CAMBRIDGE THEO BLOCK (Đ276): chủ dự án 04/12 — "riêng phần
+-- Cambridge sẽ k xây dựng kế hoạch theo tháng mà sẽ xây dựng theo block, vì
+-- mục tiêu yêu cầu đầu ra sẽ được thể hiện sau mỗi block". Bảng RIÊNG, không
+-- nhét vào `kehoachbe_ke`: mọi chỗ đang đọc cột `thang` (YYYY-MM) của kế hoạch
+-- tháng giữ nguyên. Bỏ = `active = 0`, không xoá dòng.
+--
+-- LỊCH CỦA NHÓM. Nhóm năm học mới là một dòng `classes` mới, nên khoá classId
+-- = lịch của đúng năm học đó.
+CREATE TABLE IF NOT EXISTS kehoachbe_block_lich (
+  classId     TEXT PRIMARY KEY,
+  ngayBatDau  TEXT NOT NULL,              -- YYYY-MM-DD, ngày đầu Block 1
+  soTuanBlock INTEGER NOT NULL DEFAULT 7, -- 4..12
+  nguoiDat    TEXT,
+  datLuc      TEXT,
+  capNhatLuc  TEXT
+);
+
+-- LỊCH RIÊNG CỦA MỘT BÉ trong MỘT nhóm: "bé đang học Block n từ ngày …" và/hoặc
+-- lứa Cambridge văn phòng chọn. Đổi nhóm thì dòng cũ thôi áp (khoá có classId).
+CREATE TABLE IF NOT EXISTS kehoachbe_block_lich_be (
+  studentId   TEXT NOT NULL,
+  classId     TEXT NOT NULL,
+  blockBatDau INTEGER NOT NULL DEFAULT 1,
+  ngayBatDau  TEXT NOT NULL DEFAULT '',   -- '' = theo lịch nhóm
+  lua         TEXT NOT NULL DEFAULT '',   -- '' = theo tuổi
+  lyDo        TEXT NOT NULL DEFAULT '',
+  active      INTEGER NOT NULL DEFAULT 1,
+  nguoiDat    TEXT,
+  datLuc      TEXT,
+  capNhatLuc  TEXT,
+  PRIMARY KEY (studentId, classId)
+);
+
+-- KẾ HOẠCH BLOCK CỦA MỘT BÉ: một bé, một làn lộ trình (lứa chụp lúc tạo), một
+-- block. Mục tiêu KHÔNG lưu ở đây — trước khi duyệt là TẤT CẢ mục tiêu đang
+-- dùng của các tuần thuộc block (cô không bỏ được); lúc duyệt chụp vào
+-- `kehoachbe_block_ban`. `ghiChu` gia đình đọc khi đã duyệt; `oLop` / `oNha`
+-- là việc làm tiếp của phần nhìn lại cuối block (QUY TẮC 5).
+CREATE TABLE IF NOT EXISTS kehoachbe_block_ke (
+  id            TEXT PRIMARY KEY,
+  studentId     TEXT NOT NULL,
+  classId       TEXT NOT NULL,
+  lua           TEXT NOT NULL,
+  soBlock       INTEGER NOT NULL,
+  tuNgay        TEXT NOT NULL DEFAULT '',
+  denNgay       TEXT NOT NULL DEFAULT '',
+  trangThai     TEXT NOT NULL DEFAULT 'nhap',
+  ghiChu        TEXT NOT NULL DEFAULT '',
+  oLop          TEXT NOT NULL DEFAULT '',
+  oNha          TEXT NOT NULL DEFAULT '',
+  coLap         TEXT,
+  lapLuc        TEXT,
+  guiLuc        TEXT,
+  nguoiDuyet    TEXT,
+  duyetLuc      TEXT,
+  yKienDuyet    TEXT NOT NULL DEFAULT '',
+  nhinLaiLuc    TEXT,
+  baoGiaDinhLuc TEXT,
+  capNhatLuc    TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS kehoachbe_block_ke_mot ON kehoachbe_block_ke(studentId, lua, soBlock);
+CREATE INDEX IF NOT EXISTS kehoachbe_block_ke_nhom ON kehoachbe_block_ke(classId, soBlock);
+CREATE INDEX IF NOT EXISTS kehoachbe_block_ke_trang_thai ON kehoachbe_block_ke(trangThai, guiLuc);
+
+-- BẢN ĐÃ DUYỆT: liên kết tuần – mục tiêu của block chụp lúc duyệt. Sau khi
+-- duyệt chỉ THÊM (văn phòng xếp thêm mục vào tuần của block chưa qua); lộ trình
+-- bỏ một mục thì bản đã duyệt vẫn giữ. Gia đình và lịch sử đọc bảng này.
+CREATE TABLE IF NOT EXISTS kehoachbe_block_ban (
+  keBlockId  TEXT NOT NULL,
+  tuanId     TEXT NOT NULL,
+  baiHocId   TEXT NOT NULL,
+  linhVucCon TEXT NOT NULL,
+  tenMon     TEXT NOT NULL DEFAULT '',
+  nhanTuan   TEXT NOT NULL DEFAULT '',
+  thuTuTuan  INTEGER NOT NULL DEFAULT 0,
+  loai       TEXT NOT NULL DEFAULT '',
+  thuTu      INTEGER NOT NULL DEFAULT 0,
+  active     INTEGER NOT NULL DEFAULT 1,
+  capNhatLuc TEXT,
+  PRIMARY KEY (keBlockId, tuanId, baiHocId)
+);
+CREATE INDEX IF NOT EXISTS kehoachbe_block_ban_mot ON kehoachbe_block_ban(keBlockId, active);
+
+-- NHÌN LẠI CUỐI BLOCK TỪNG MỤC TIÊU — nhận định của cô (lớp 2: cô + quản lý),
+-- KHÔNG đi ra gia đình. `mucDo` là mã của bộ mức chung (lib/nhan-danh-gia.js).
+CREATE TABLE IF NOT EXISTS kehoachbe_block_nhin_lai (
+  keBlockId  TEXT NOT NULL,
+  baiHocId   TEXT NOT NULL,
+  mucDo      TEXT NOT NULL DEFAULT '',
+  tiepTuc    TEXT NOT NULL DEFAULT '',   -- '' | cung-co | mo-rong (ở block sau)
+  nhanXet    TEXT NOT NULL DEFAULT '',
+  nguoiGhi   TEXT,
+  capNhatLuc TEXT,
+  PRIMARY KEY (keBlockId, baiHocId)
+);
