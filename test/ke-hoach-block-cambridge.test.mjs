@@ -769,6 +769,17 @@ try {
   check('kho chung: hiện lại mục tiêu lộ trình 3Mx.1.2 khi Block 1 đã 120 → 400, mục tiêu vẫn ẩn, Block 1 vẫn 120',
     lap120b.status === 200 && quaKho.status === 400 && ((await loTrinh()).mucTieu || {})[id12]?.active === false
       && (await kyVong('5-6', 1)).size === 120, quaKho.data);
+
+  // =========================================================================
+  console.log('\n[I] Lịch riêng: chọn block mà chưa chọn ngày');
+  const khongNgay = await lichBe(GVNN, { studentId: 's4', blockBatDau: 2 });
+  check('lịch riêng chỉ có "Block 2", không có ngày bắt đầu → 400 "Chọn ngày bé bắt đầu block này", không ghi dòng nào',
+    khongNgay.status === 400 && /^Chọn ngày bé bắt đầu block này/.test(khongNgay.data?.error || '')
+      && dem("SELECT COUNT(*) AS n FROM kehoachbe_block_lich_be WHERE studentId = 's4'") === 0, khongNgay.data);
+  const ngayRong = await lichBe(GVNN, { studentId: 's4', blockBatDau: 2, ngayBatDau: '' });
+  check('ngày bắt đầu gửi rỗng → 400 cùng câu', ngayRong.status === 400 && /^Chọn ngày bé bắt đầu block này/.test(ngayRong.data?.error || ''), ngayRong.data);
+  const boKhongCo = await lichBe(GVNN, { studentId: 's4', boRieng: true });
+  check('"Về lịch của nhóm" khi chưa có lịch riêng → 200 (không đòi ngày)', boKhongCo.status === 200, boKhongCo.data);
 } finally {
   sv.dung();
   donThuMucTam(DIR);

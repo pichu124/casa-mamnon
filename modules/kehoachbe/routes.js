@@ -4212,6 +4212,9 @@ module.exports = (app, { db, modules }) => {
     if (!Number.isInteger(blockBatDau) || blockBatDau < 1 || blockBatDau > toiDa) {
       return res.status(400).json({ error: `Block chỉ từ 1 đến ${toiDa}` });
     }
+    // "Bé đang học Block n" mà không có "từ ngày …" thì lịch riêng không áp —
+    // lưu vào là cô tưởng đã sửa mà màn hình không đổi gì.
+    if (coTruong(b, 'blockBatDau') && !ngayBatDau) return res.status(400).json({ error: 'Chọn ngày bé bắt đầu block này' });
     const lyDo = b.lyDo === undefined ? goc.lyDo : chuoi(b.lyDo, TOI_DA_LY_DO);
     db.tx(() => {
       db.run(`INSERT INTO kehoachbe_block_lich_be
