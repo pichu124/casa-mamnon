@@ -843,14 +843,19 @@ try {
   console.log('\n[K] Năm học: kế hoạch block năm trước không chặn năm nay');
   const namHocCua = (d) => { const y = Number(d.slice(0, 4)); return Number(d.slice(5, 7)) >= 8 ? `${y}-${y + 1}` : `${y - 1}-${y}`; };
   const NAM_CU = cong(D0, -371);   // 53 tuần trước — chắc chắn năm học trước
+  // Năm học là của NHÓM LỚP (cột `year`, đổi khi chuyển năm học): nhóm c3 đóng
+  // vai nhóm của năm học trước.
+  const NAM_NAY = csdl(DIR, c => c.prepare("SELECT year FROM classes WHERE id = 'c1'").get().year);
+  const NAM_TRUOC = `${Number(NAM_NAY.slice(0, 4)) - 1}-${NAM_NAY.slice(0, 4)}`;
   const chuyenNhom = (sid, classId) => req('PUT', `/api/admin/students/${sid}`, { cookie: QL, body: { classId } });
+  const namC3 = await req('PUT', '/api/admin/classes/c3', { cookie: QL, body: { year: NAM_TRUOC } });
   const khai3 = await req('PUT', '/api/admin/classes/c3/lua-tuoi', { cookie: QL, body: { lua: 'mau-giao' } });
   const sang3 = await chuyenNhom('s5', 'c3');
   const lich3 = await req('PUT', `${BL}/lich`, { cookie: QL, body: { classId: 'c3', ngayBatDau: NAM_CU } });
   const s5Cu = await xemBlock('s5', QL);
-  check('chuẩn bị: s5 ở nhóm năm trước (khai mẫu giáo, Block 1 bắt đầu 53 tuần trước), lứa 3–4, năm học của lịch đó',
-    khai3.status === 200 && sang3.status === 200 && lich3.status === 200 && s5Cu.data.lua === '3-4'
-      && s5Cu.data.namHoc === namHocCua(NAM_CU), [s5Cu.data?.lua, s5Cu.data?.namHoc]);
+  check('chuẩn bị: s5 ở nhóm năm trước (năm học trước, khai mẫu giáo, Block 1 bắt đầu 53 tuần trước), lứa 3–4, năm học của nhóm đó',
+    /^\d{4}-\d{4}$/.test(NAM_NAY) && namC3.status === 200 && khai3.status === 200 && sang3.status === 200 && lich3.status === 200
+      && s5Cu.data.lua === '3-4' && s5Cu.data.namHoc === NAM_TRUOC, [s5Cu.data?.lua, s5Cu.data?.namHoc, NAM_NAY]);
   await luuBlock(QL2, { studentId: 's5', soBlock: 1, ghiChu: 'Năm trước (thử)' });
   await guiDuyet(QL2, { studentId: 's5', soBlock: 1 });
   const KE_CU = (await xemBlock('s5', QL, '&soBlock=1')).data?.ke?.id;
@@ -860,21 +865,21 @@ try {
   const KE_CU2 = (await xemBlock('s5', QL, '&soBlock=2')).data?.ke?.id;
   check('năm trước: Block 1 đã duyệt, Block 2 chờ duyệt; dòng mang năm học của lịch năm trước',
     dCu.status === 200 && keDb(KE_CU)?.trangThai === 'da-duyet' && keDb(KE_CU2)?.trangThai === 'cho-duyet'
-      && keDb(KE_CU).namHoc === namHocCua(NAM_CU) && keDb(KE_CU2).namHoc === namHocCua(NAM_CU), [keDb(KE_CU), keDb(KE_CU2)]);
+      && keDb(KE_CU).namHoc === NAM_TRUOC && keDb(KE_CU2).namHoc === NAM_TRUOC, [keDb(KE_CU), keDb(KE_CU2)]);
 
   const ve1 = await chuyenNhom('s5', 'c1');
   const s5Moi = await xemBlock('s5', GVNN, '&soBlock=1');
   check('sang nhóm năm nay (cùng lứa 3–4): GET Block 1 → chưa có kế hoạch năm nay (không trả kế hoạch năm trước)',
-    ve1.status === 200 && s5Moi.status === 200 && s5Moi.data.lua === '3-4' && s5Moi.data.namHoc === namHocCua(D0)
+    ve1.status === 200 && s5Moi.status === 200 && s5Moi.data.lua === '3-4' && s5Moi.data.namHoc === NAM_NAY
       && s5Moi.data.ke === null && !s5Moi.data.cacBlock.some(c => c.ke), [s5Moi.data?.ke, s5Moi.data?.namHoc]);
   check('kế hoạch năm trước vẫn trong danh sách đã lập (lịch sử), kèm năm học',
-    s5Moi.data.cacKe.some(k => k.id === KE_CU && k.namHoc === namHocCua(NAM_CU) && k.trangThai === 'da-duyet'), s5Moi.data.cacKe);
+    s5Moi.data.cacKe.some(k => k.id === KE_CU && k.namHoc === NAM_TRUOC && k.trangThai === 'da-duyet'), s5Moi.data.cacKe);
   const luuMoi = await luuBlock(GVNN, { studentId: 's5', soBlock: 1, ghiChu: 'Năm nay (thử)' });
   const KE_MOI = luuMoi.data?.ke?.id;
   const guiMoi = await guiDuyet(GVNN, { studentId: 's5', soBlock: 1 });
   check('lưu / gửi duyệt Block 1 năm nay → 200, kế hoạch MỚI; kế hoạch năm trước không đổi',
     luuMoi.status === 200 && KE_MOI && KE_MOI !== KE_CU && guiMoi.status === 200 && guiMoi.data.daGui === 1
-      && keDb(KE_MOI).namHoc === namHocCua(D0) && keDb(KE_CU).trangThai === 'da-duyet' && keDb(KE_CU).ghiChu === 'Năm trước (thử)',
+      && keDb(KE_MOI).namHoc === NAM_NAY && keDb(KE_CU).trangThai === 'da-duyet' && keDb(KE_CU).ghiChu === 'Năm trước (thử)',
     [luuMoi.data, guiMoi.data]);
   const the1 = await req('GET', `${BL}/lich?classId=c1`, { cookie: GVNN });
   const hangS5 = (the1.data?.be || []).find(b => b.studentId === 's5');
@@ -883,9 +888,10 @@ try {
   const cdNam = await req('GET', `${BL}/cho-duyet`, { cookie: QL });
   const cdS5 = (cdNam.data?.nhom || []).flatMap(n => n.ds).filter(d => d.studentId === 's5');
   check('màn duyệt: chỉ kế hoạch năm nay của s5 (Block 1), kèm năm học; bản chờ của năm trước không lẫn vào',
-    cdS5.length === 1 && cdS5[0].id === KE_MOI && cdS5[0].namHoc === namHocCua(D0), cdS5);
+    cdS5.length === 1 && cdS5[0].id === KE_MOI && cdS5[0].namHoc === NAM_NAY, cdS5);
 
   // Đổi nhóm giữa năm học (nhóm khác, cùng năm) → tìm lại đúng kế hoạch đang dở.
+  await req('PUT', '/api/admin/classes/c3', { cookie: QL, body: { year: NAM_NAY } });
   await req('PUT', `${BL}/lich`, { cookie: QL, body: { classId: 'c3', ngayBatDau: D0 } });
   await chuyenNhom('s5', 'c3');
   const giuaNam = await xemBlock('s5', QL, '&soBlock=1');
@@ -895,11 +901,48 @@ try {
   await req('PUT', `${BL}/lich`, { cookie: QL, body: { classId: 'c3', ngayBatDau: D0b } });
   const sauSua = await xemBlock('s5', QL, '&soBlock=1');
   check('sửa ngày bắt đầu Block 1 trong cùng năm học → vẫn đúng kế hoạch đó',
-    sauSua.data?.ke?.id === KE_MOI && sauSua.data.namHoc === namHocCua(D0), sauSua.data?.ke);
+    sauSua.data?.ke?.id === KE_MOI && sauSua.data.namHoc === NAM_NAY, sauSua.data?.ke);
   check('chỉ mục duy nhất theo năm học; tên chỉ mục cũ không còn được tạo',
     dem("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND name = 'kehoachbe_block_kh_mot'") === 0
       && dem("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND name = 'kehoachbe_block_kh_nam' AND sql LIKE '%namHoc%'") === 1);
   await chuyenNhom('s5', 'c1');
+
+  // =========================================================================
+  console.log('\n[M] Năm học theo nhóm lớp: dời ngày Block 1 qua mốc 01/08 không làm mất kế hoạch');
+  const namC2 = csdl(DIR, c => c.prepare("SELECT year FROM classes WHERE id = 'c2'").get().year);
+  const Y = namC2.slice(0, 4);
+  const beC2 = csdl(DIR, c => c.prepare("SELECT id FROM students WHERE classId = 'c2' AND active = 1 ORDER BY id").all().map(r => r.id));
+  // Lứa giữ cố định (lịch riêng chỉ có lứa) — đổi ngày không làm bé đổi làn.
+  for (const sid of beC2) await lichBe(QL, { studentId: sid, lua: '4-5', lyDo: 'Giữ lứa cho bài thử (thử)' });
+  const datA = await req('PUT', `${BL}/lich`, { cookie: QL, body: { classId: 'c2', ngayBatDau: `${Y}-08-03` } });
+  const guiA = await guiDuyet(QL2, { classId: 'c2' });
+  const truocM = {};
+  for (const sid of beC2) truocM[sid] = (await xemBlock(sid, QL)).data;
+  const keM = (sid) => truocM[sid]?.ke?.id;
+  const dM = await duyet(QL, [keM(beC2[0])]);
+  const choC2 = async () => new Set(((await req('GET', `${BL}/cho-duyet`, { cookie: QL })).data?.nhom || [])
+    .flatMap(n => n.ds).filter(d => beC2.includes(d.studentId)).map(d => d.id));
+  const cho0 = await choC2();
+  const huy0 = await huyHieu(QL);
+  check(`chuẩn bị: nhóm c2 (năm học ${namC2}) Block 1 từ 03/08; ${beC2.length} bé gửi duyệt, một bản đã duyệt, còn lại chờ duyệt`,
+    beC2.length >= 2 && datA.status === 200 && guiA.data?.daGui === beC2.length && dM.status === 200
+      && beC2.every(sid => keM(sid) && truocM[sid].namHoc === namC2) && cho0.size === beC2.length - 1, [guiA.data, cho0.size]);
+  const datB = await req('PUT', `${BL}/lich`, { cookie: QL, body: { classId: 'c2', ngayBatDau: `${Y}-07-27` } });
+  const sauM = {};
+  for (const sid of beC2) sauM[sid] = (await xemBlock(sid, QL, `&soBlock=${truocM[sid].block.soBlock}`)).data;
+  check('dời Block 1 sang 27/07 (qua mốc 01/08) → mỗi bé vẫn đúng kế hoạch cũ, cùng năm học của nhóm',
+    datB.status === 200 && beC2.every(sid => sauM[sid]?.ke?.id === keM(sid) && sauM[sid].namHoc === namC2),
+    beC2.map(sid => [sauM[sid]?.ke?.id, keM(sid), sauM[sid]?.namHoc]));
+  const cho1 = await choC2();
+  check('bản chờ duyệt vẫn ở màn Duyệt, số trên huy hiệu không đổi',
+    cho1.size === cho0.size && [...cho0].every(id => cho1.has(id)) && await huyHieu(QL) === huy0, [cho1.size, cho0.size, huy0]);
+  const guiB = await guiDuyet(QL2, { classId: 'c2' });
+  const trung = csdl(DIR, c => c.prepare(`SELECT COUNT(*) AS n FROM (SELECT studentId FROM kehoachbe_block_kh
+      WHERE studentId IN (${beC2.map(() => '?').join(',')}) GROUP BY studentId, lua, soBlock HAVING COUNT(*) > 1)`).get(...beC2).n);
+  const namKhac = csdl(DIR, c => c.prepare(`SELECT COUNT(*) AS n FROM kehoachbe_block_kh
+      WHERE studentId IN (${beC2.map(() => '?').join(',')}) AND namHoc <> ?`).get(...beC2, namC2).n);
+  check('gửi duyệt cả nhóm lần nữa → 200, không sinh bản thứ hai cho cùng block, mọi bản mang năm học của nhóm',
+    guiB.status === 200 && trung === 0 && namKhac === 0, [guiB.data, trung, namKhac]);
 } finally {
   sv.dung();
   donThuMucTam(DIR);

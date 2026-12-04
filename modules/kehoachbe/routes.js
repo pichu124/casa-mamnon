@@ -784,16 +784,23 @@ function cacBlockCua(hl, soBlockToiDa, homNay) {
   }
   return ra;
 }
-// Năm học của lịch block ('2026-2027'), suy từ ngày bắt đầu Block 1 với mốc
-// 01/08 — cùng mốc đầu năm học của app (`dauNamHoc`, lib/lich-su-lop.js). Sửa
-// ngày bắt đầu trong cùng năm học thì năm học không đổi.
+// Năm học suy từ một ngày ('2026-2027') với mốc 01/08 — cùng mốc đầu năm học
+// của app (`dauNamHoc`, lib/lich-su-lop.js). Chỉ dùng khi nhóm lớp không ghi
+// năm học (xem `namHocTheoLich`).
 function namHocCua(ngayBatDau) {
   const y = Number(ngayBatDau.slice(0, 4));
   return Number(ngayBatDau.slice(5, 7)) >= 8 ? `${y}-${y + 1}` : `${y - 1}-${y}`;
 }
-// Năm học của bé: Block 1 của lịch nhóm (mốc năm học); chỉ có lịch riêng thì
-// ngày Block 1 suy ngược từ "Block n từ ngày …"; chưa có lịch thì hôm nay.
-function namHocTheoLich(lich, rieng, homNay) {
+// Năm học của bé = năm học của NHÓM LỚP bé đang học (cột `year` — chuyển năm
+// học là tạo nhóm mới mang năm mới, routes/schoolyear.js). Không suy từ ngày
+// bắt đầu Block 1: văn phòng dời ngày đó qua 01/08 thì mọi kế hoạch đã lập sẽ
+// bị coi là của năm khác — cô thấy "Chưa lập", bản chờ duyệt biến khỏi màn
+// Duyệt, gửi lại là sinh bản thứ hai. Nhóm không ghi năm học (dữ liệu rất cũ)
+// mới suy từ ngày: Block 1 của lịch nhóm; chỉ có lịch riêng thì ngày Block 1
+// suy ngược từ "Block n từ ngày …"; chưa có lịch thì hôm nay.
+function namHocTheoLich(lop, lich, rieng, homNay) {
+  const nam = String((lop && lop.year) || '').trim();
+  if (/^\d{4}-\d{4}$/.test(nam)) return nam;
   if (lich) return namHocCua(lich.ngayBatDau);
   const hl = lichHieuLuc(null, rieng);
   return namHocCua(hl ? congNgay(hl.ngayBatDau, -(hl.blockBatDau - 1) * 7 * hl.soTuanBlock) : homNay);
@@ -3881,11 +3888,12 @@ module.exports = (app, { db, modules }) => {
     const soBlockToiDa = soBlockToiDaCua(bo, l.lua);
     const hl = lichHieuLuc(lich, rieng);
     const cacBlock = l.lua ? cacBlockCua(hl, soBlockToiDa, homNay) : [];
-    return { lich, rieng, ...l, namHoc: namHocTheoLich(lich, rieng, homNay), soBlockToiDa, hl, cacBlock,
+    return { lich, rieng, ...l, namHoc: namHocTheoLich(db.findClass(be.classId), lich, rieng, homNay), soBlockToiDa, hl, cacBlock,
       hienTai: cacBlock.find(b => b.hienTai) || null };
   }
   // Chỉ năm học của bé (không cần lộ trình) — cho huy hiệu, màn duyệt, nối bản.
-  const namHocCuaBe = (be) => namHocTheoLich(lichNhom(be.classId), lichRiengCua(be.id, be.classId), ngay.homNay());
+  const namHocCuaBe = (be) => namHocTheoLich(db.findClass(be.classId), lichNhom(be.classId),
+    lichRiengCua(be.id, be.classId), ngay.homNay());
   // Giữ các kế hoạch thuộc năm học HIỆN TẠI của bé — kế hoạch năm trước là
   // lịch sử, không còn việc gì chờ ai.
   function chiNamNay(ds) {
