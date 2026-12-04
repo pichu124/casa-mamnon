@@ -2094,6 +2094,39 @@ module.exports = (app, { db, modules }) => {
       'SELECT soBlock FROM kehoachbe_lotrinh_cung_co WHERE lua = ? AND linhVucCon = ?', [lua, linhVucCon])
       .filter(r => cacBlock.has(r.soBlock)).length;
     const soCungCoMoi = cacBlock.size * 2 - daGiu;
+    // Trần 120 mục tiêu cho MỘT block (Đ276), tính trên cả ba môn của lứa:
+    // tệp làm block nào vượt trần thì chặn ngay từ xem trước. Lúc lưu cả lô,
+    // tệp sau thấy phần tệp trước vừa ghi nên tổng của cả lô cũng bị chặn.
+    const bo = boLoTrinh();
+    const tuanDangDung = new Set(bo.tuan.map(t => t.id));
+    const mucDangDung = new Set(bo.mucTieu.map(m => m.baiHocId));
+    const themVaoBlock = new Map();
+    for (const t of kq.tuan) {
+      const id = tuanCu.get(t.tuanChung) || null;
+      if (id && !tuanDangDung.has(id)) continue;
+      const blk = id ? bo.block.get(id) : t.soBlock;
+      for (const mu of t.muc) {
+        if (!idCuaMa.has(mu.ma)) continue;
+        const baiHocId = idCuaMa.get(mu.ma);
+        if (baiHocId && !mucDangDung.has(baiHocId)) continue;
+        if (id && baiHocId && db.first('kehoachbe_lotrinh_tuan_muc',
+          'SELECT tuanId FROM kehoachbe_lotrinh_tuan_muc WHERE tuanId = ? AND baiHocId = ?', [id, baiHocId])) continue;
+        if (!themVaoBlock.has(blk)) themVaoBlock.set(blk, new Set());
+        themVaoBlock.get(blk).add(baiHocId || `moi|${mu.ma}`);
+      }
+    }
+    for (const [blk, them] of themVaoBlock) {
+      const truoc = new Set();
+      for (const t of bo.tuan) {
+        if (t.lua !== lua || bo.block.get(t.id) !== blk) continue;
+        for (const l of bo.lienKet.get(t.id) || []) truoc.add(l.baiHocId);
+      }
+      const sau = new Set([...truoc, ...them]);
+      if (sau.size > TOI_DA_MUC_BLOCK && sau.size > truoc.size) {
+        canhBao.push({ hang: null, chan: true,
+          loi: `Block ${blk} của lứa ${tenLuaDu(lua)} sẽ có ${sau.size} mục tiêu, quá ${TOI_DA_MUC_BLOCK} — bỏ bớt trong tệp hoặc ở tuần khác trước.` });
+      }
+    }
     for (const t of kq.tuan) {
       let tuanId = tuanCu.get(t.tuanChung) || null;
       if (!tuanId) {
@@ -2109,8 +2142,11 @@ module.exports = (app, { db, modules }) => {
           });
           // Tuần củng cố / tuần chèn của block TRƯỚC đứng sau tuần đó thì tuần
           // mới của block sau đứng sau chúng, không chen vào giữa block cũ.
+          // Block HIỆU LỰC: tuần chèn đời Đ275 (soBlock NULL) cũng thuộc block
+          // trước — chen vào trước nó là lặng lẽ đổi block của nó.
+          const blockLan = blockHieuLuc(lan);
           while (sau >= 0 && sau + 1 < lan.length && lan[sau + 1].tuanChung == null
-            && lan[sau + 1].soBlock != null && lan[sau + 1].soBlock < t.soBlock) sau++;
+            && blockLan.get(lan[sau + 1].id) < t.soBlock) sau++;
           lan.splice(sau + 1, 0, { id: tuanId, soBlock: t.soBlock, tuanChung: t.tuanChung });
         }
       }

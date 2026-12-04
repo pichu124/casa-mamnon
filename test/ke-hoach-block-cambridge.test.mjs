@@ -721,6 +721,54 @@ try {
   const nhanNk = fs.readFileSync(path.join(GOC, 'public', 'js', 'views', 'admin-nhat-ky.js'), 'utf8');
   check('8 mã có nhãn tiếng Việt ở màn Nhật ký thao tác', MA_NHAT_KY.every(a => new RegExp(`'${a}': '[^']+'`).test(nhanNk)),
     MA_NHAT_KY.filter(a => !nhanNk.includes(`'${a}'`)));
+
+  // =========================================================================
+  console.log('\n[H] Nạp lại làn có tuần chèn đời Đ275; trần 120 khi nạp tệp và khi sửa ở kho chung');
+  // Làn ESL 3–4 kiểu Đ275: Block 1 từ tệp + tuần "Ôn tập" chèn sau Block 1 ·
+  // Tuần 5 (soBlock NULL). Nạp tệp 5 tuần → củng cố Block 1 đứng sau "Ôn tập".
+  csdl(DIR, c => {
+    const them = c.prepare(`INSERT INTO kehoachbe_lotrinh_tuan (id, lua, linhVucCon, thuTu, ten, soBlock, soTuan, tuanChung, active, nguoiTao, taoLuc, capNhatLuc)
+                            VALUES (?, '3-4', 'cam-giao-tiep', ?, ?, ?, ?, ?, 1, NULL, ?, ?)`);
+    [1, 2, 3, 4, 5].forEach(t => them.run(`khlt_h_${t}`, t * 10, '', 1, t, t, LUC_CU, LUC_CU));
+    them.run('khlt_h_ot', 60, 'Ôn tập', null, null, null, LUC_CU, LUC_CU);
+  });
+  const ESL_34 = (n) => tep(1, 'ESL', tuanDen(n, w => [[`1EL.${w}`, `Wave hello in style ${w} (made up)`]]));
+  const h1 = await nap([ESL_34(5)]);
+  let lanH = await lanCua('3-4', 'cam-giao-tiep');
+  check('chuẩn bị: làn ESL 3–4 có tuần "Ôn tập" đời Đ275 sau Block 1 · Tuần 5, rồi hai tuần củng cố Block 1',
+    h1.status === 200 && nhan(lanH).slice(4).join('|') === 'Block 1 · Tuần 5|Ôn tập|Củng cố 1|Củng cố 2', [h1.data, nhan(lanH)]);
+  const h2 = await nap([ESL_34(10)]);
+  lanH = await lanCua('3-4', 'cam-giao-tiep');
+  check('nạp lại tệp 10 tuần: Block 2 · Tuần 1 đứng SAU "Ôn tập" và hai tuần củng cố của Block 1',
+    h2.status === 200 && nhan(lanH).slice(4, 9).join('|') === 'Block 1 · Tuần 5|Ôn tập|Củng cố 1|Củng cố 2|Block 2 · Tuần 1', nhan(lanH));
+  check('tuần "Ôn tập" đời Đ275 vẫn thuộc Block 1 (không bị lặng lẽ đổi block), cột soBlock vẫn NULL',
+    lanH.tuan.find(t => t.id === 'khlt_h_ot')?.soBlockHieuLuc === 1 && soBlockCot('khlt_h_ot') === null, lanH.tuan.find(t => t.id === 'khlt_h_ot'));
+
+  // Block 1 của lứa 5–6 đang đúng 120 mục tiêu (từ [A5]).
+  const ky56 = await kyVong('5-6', 1);
+  check('chuẩn bị: Block 1 lứa 5–6 đang có 120 mục tiêu khác nhau', ky56.size === 120, ky56.size);
+  const KP_56_B1 = tep(3, 'KP', [[1, [['3KX.1', 'Look closely at a snail shell (made up)']]]]);
+  const xemTran = await req('POST', `${LT}/nap-excel`, { cookie: QL, body: { tep: [KP_56_B1] } });
+  const canhTran = (xemTran.data?.tep?.[0]?.canhBao || []).find(c => c.chan && /Block 1 của lứa 5–6 tuổi/.test(c.loi || ''));
+  check('xem trước tệp thêm 1 mục tiêu mới vào Block 1 lứa 5–6 (đã 120) → cảnh báo chặn ngay ở xem trước',
+    xemTran.status === 200 && !!canhTran && /120/.test(canhTran.loi), xemTran.data?.tep?.[0]?.canhBao);
+  const luuTran = await nap([KP_56_B1]);
+  check('lưu tệp đó → 400, không có mục tiêu 3KX.1, Block 1 vẫn 120',
+    luuTran.status === 400 && dem("SELECT COUNT(*) AS n FROM kehoachbe_lotrinh_muctieu WHERE ma = '3KX.1'") === 0
+      && (await kyVong('5-6', 1)).size === 120, luuTran.data);
+  const KP_56_B2 = tep(3, 'KP', [[6, [['3KX.6', 'Notice puddles drying in the sun (made up)']]]]);
+  const xemB2 = await req('POST', `${LT}/nap-excel`, { cookie: QL, body: { tep: [KP_56_B2] } });
+  const luuB2 = await nap([KP_56_B2]);
+  check('đối chứng: tệp chỉ thêm vào Block 2 lứa 5–6 → xem trước không chặn, lưu 200',
+    xemB2.status === 200 && !(xemB2.data?.tep?.[0]?.canhBao || []).some(c => c.chan) && luuB2.status === 200, [xemB2.data?.tep?.[0]?.canhBao, luuB2.data]);
+  // Đường sửa bài của kho chung không hiện lại được mục tiêu lộ trình (đường
+  // đó không biết block, không biết trần 120).
+  await suaMucTieu(id12, { active: false });
+  const lap120b = await themMuc(cc2.id, { ten: 'Line up shells by size (made up)' });
+  const quaKho = await req('PUT', `/api/kehoachbe/bai-hoc/${id12}`, { cookie: QL, body: { active: true } });
+  check('kho chung: hiện lại mục tiêu lộ trình 3Mx.1.2 khi Block 1 đã 120 → 400, mục tiêu vẫn ẩn, Block 1 vẫn 120',
+    lap120b.status === 200 && quaKho.status === 400 && ((await loTrinh()).mucTieu || {})[id12]?.active === false
+      && (await kyVong('5-6', 1)).size === 120, quaKho.data);
 } finally {
   sv.dung();
   donThuMucTam(DIR);
