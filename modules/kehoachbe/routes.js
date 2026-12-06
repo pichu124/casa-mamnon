@@ -3345,8 +3345,9 @@ module.exports = (app, { db, modules }) => {
             AND (guiLuc IS NOT NULL OR id IN (SELECT keId FROM kehoachbe_ke_ct WHERE guiLuc IS NOT NULL))`, [tu, den])
       : db.all('kehoachbe_ke',
         "SELECT * FROM kehoachbe_ke WHERE thang BETWEEN ? AND ? AND trangThai = 'cho-duyet'", [tu, den]);
-    // Quyền hỏi MỘT LƯỢT cho cả danh sách (Đ261f), cùng luật `canAccessStudent`.
-    const duocXem = db.beDuocXemTrong(req.user, keGoc.map(k => k.studentId));
+    // Quyền với từng bé, mỗi bé hỏi một lần dù có nhiều tháng kế hoạch.
+    const duocXem = new Set([...new Set(keGoc.map(k => k.studentId))]
+      .filter(id => db.canAccessStudent(req.user, id)));
     for (const k of keGoc) {
       if (!duocXem.has(k.studentId)) continue;
       const tt = trangThaiCt(k);
@@ -4497,8 +4498,9 @@ module.exports = (app, { db, modules }) => {
     damBaoCungCo();
     const ds = chiNamNay(db.all('kehoachbe_block_kh',
       "SELECT * FROM kehoachbe_block_kh WHERE trangThai = 'cho-duyet' ORDER BY guiLuc LIMIT 1000"));
-    // Quyền hỏi MỘT LƯỢT cho cả danh sách, cùng luật `canAccessStudent`.
-    const duocXem = db.beDuocXemTrong(req.user, ds.map(k => k.studentId));
+    // Quyền với từng bé, mỗi bé hỏi một lần dù có nhiều block chờ duyệt.
+    const duocXem = new Set([...new Set(ds.map(k => k.studentId))]
+      .filter(id => db.canAccessStudent(req.user, id)));
     const song = boTapSong(boLoTrinh());
     const nhom = new Map();
     let tong = 0;
