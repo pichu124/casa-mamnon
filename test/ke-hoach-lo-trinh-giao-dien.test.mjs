@@ -16,9 +16,11 @@
 //       mã, câu, nhãn loại "Focus" (Đ276: như tệp gốc); 3–4 tuổi › Let's Explore có
 //       "Chưa xếp tuần". Không chữ / nền đỏ-cam, không "%", không tràn ngang.
 //   [3] Kế hoạch tháng của bé 4–5 tuổi (Đ276: lối tháng cũ cho bản đã lập,
-//       mở bằng nút "Xem kế hoạch tháng Cambridge đã lập"): chip Maths theo thứ tự tuần, có mã;
-//       "Chọn nhanh cả tuần…" → đúng N chip thành "Dạy mới", chip đã có nhãn
-//       giữ nguyên; Lưu nháp → máy chủ đọc lại đúng các mục.
+//       mở bằng nút "Xem kế hoạch tháng Cambridge đã lập"): chip Maths theo thứ tự tuần, có mã.
+//       Đ277: máy chủ không nhận mục Cambridge mới vào kế hoạch tháng của lứa đã
+//       có lộ trình → lối này chỉ hoàn tất phần đã lập: chỉ chip đã tích, không
+//       "Chọn nhanh cả tuần…", ô "Việc khác" đã có chữ chỉ đọc; Lưu nháp giữ đủ
+//       mục cũ (bỏ phần thử "Chọn nhanh cả tuần" của Đ275 — lối đó không còn).
 //   Đ276: mỗi block có thêm 2 tuần củng cố ở cuối → làn 30 tuần tệp thành 42
 //       tuần, "Block 2 · Tuần 1" là tuần số 8.
 //   [4] Sửa sau khi nạp (các đường /lo-trinh/tuan… của đơn vị 2): chèn tuần
@@ -26,12 +28,13 @@
 //       đó, bỏ một mục khỏi tuần 1 → tải lại vẫn đúng.
 //   [5] Sửa sau Đ275: bấm đúp "Lưu tuần mới" / ↓ chỉ gửi một lần (ở [4] và
 //       [5]); tên tuần 80 ký tự không làm ô "Thêm vào tuần…" tràn khổ 390px;
-//       xem trước nhiều tệp có dòng "Tổng:" (ở [1]); chọn nhanh nhiều tuần
-//       liền chỉ còn một thông báo (ở [3]).
+//       xem trước nhiều tệp có dòng "Tổng:" (ở [1]). (Phép "chọn nhanh nhiều
+//       tuần liền chỉ còn một thông báo" ở [3] bỏ từ Đ277 — ô chọn tuần không còn.)
 //   Cuối mỗi khổ: không lỗi JavaScript.
 //
 // Phần máy chủ có `test/ke-hoach-lo-trinh-cambridge.test.mjs`.
 import { chromium } from 'playwright';
+import Database from 'better-sqlite3';
 import { createRequire } from 'module';
 import path from 'path';
 import {
@@ -275,11 +278,27 @@ async function chayKho(nhan, viewport, mobile, cong) {
     check('đối chứng — khoá loTrinh: tuần 1 có 2 mục, tuần 2 chung 1 mục với tuần 1',
       t1 && t2 && t1.ids.length === 2 && t2.ids.filter(x => t1.ids.includes(x)).length === 1, lanKe.tuan.slice(0, 2));
     // Đ276: có lộ trình thì tab Cambridge lập theo block; lối tháng cũ còn cho
-    // bản đang dở. Dựng một bản nháp Cambridge tháng (chỉ dòng "Việc khác",
-    // không tích bài nào) rồi bấm "Xem kế hoạch tháng Cambridge đã lập".
+    // bản đang dở. Đ277: máy chủ không nhận mục Cambridge MỚI vào kế hoạch
+    // tháng của bé lứa đã có lộ trình (app cũ gọi thử → 400), nên bản tháng cũ
+    // được ghi thẳng vào bảng như dữ liệu đã lập trước: dòng "Việc khác" và hai
+    // mục tiêu của Block 1 · Tuần 1 đã tích "Dạy mới".
     const nhapThang = await req('PUT', '/api/kehoachbe', { cookie: GV, body: { classId: 'c1', thang: THANG, chuongTrinh: 'nuoc-ngoai',
       danhSach: [{ studentId: be.studentId, capNhatLucGoc: null, muc: [{ gocLinhVuc: 'cambridge', noiDung: 'Hát bài chào buổi sáng (thử)' }], baiHoc: [] }] } });
-    check('(dựng cảnh) bản nháp Cambridge tháng của bé, chưa tích bài nào → 200', nhapThang.status === 200, nhapThang.data);
+    check('(dựng cảnh) app cũ thêm việc Cambridge tháng mới cho bé 4–5 → 400 (Đ277)', nhapThang.status === 400, nhapThang.data);
+    {
+      const c = new Database(path.join(DIR, 'school.db'));
+      try {
+        const luc = new Date().toISOString();
+        const daCo = c.prepare('SELECT id FROM kehoachbe_ke WHERE studentId = ? AND thang = ?').get(be.studentId, THANG);
+        check('(dựng cảnh) bé chưa có kế hoạch tháng này', !daCo, daCo);
+        c.prepare(`INSERT INTO kehoachbe_ke (id, studentId, classId, thang, trangThai, lapLuc, yKienDuyet, capNhatLuc)
+                   VALUES ('khb_lt_cu', ?, 'c1', ?, 'nhap', ?, '', ?)`).run(be.studentId, THANG, luc, luc);
+        c.prepare(`INSERT INTO kehoachbe_muc (id, keId, gocLinhVuc, noiDung, capNhatLuc)
+                   VALUES ('khm_lt_cu', 'khb_lt_cu', 'cambridge', 'Hát bài chào buổi sáng (thử)', ?)`).run(luc);
+        t1.ids.forEach((id, i) => c.prepare(`INSERT INTO kehoachbe_muc_bai (id, keId, baiHocId, nhan, capNhatLuc)
+                   VALUES (?, 'khb_lt_cu', ?, 'hoc-moi', ?)`).run(`khmb_lt_cu_${i}`, id, luc));
+      } finally { c.close(); }
+    }
     await dangNhap('giaovien', '123456');
     await page.goto(`${sv.BASE}/#/kehoachbe`, { waitUntil: 'networkidle' });
     await page.reload({ waitUntil: 'networkidle' });
@@ -291,53 +310,33 @@ async function chayKho(nhan, viewport, mobile, cong) {
     await page.selectOption('#kb-be', be.studentId);
     await page.waitForTimeout(600);
     const khoi = page.locator('.kb-vung[data-goc="cambridge"] details.kb-khoi', { has: page.locator('summary', { hasText: /^Maths/ }) });
-    check('khối Maths của bé có đúng 6 chip mục tiêu', await khoi.locator('.kb-bai').count() === 6, await khoi.locator('.kb-bai').count());
+    // Đ277: lối tháng cũ chỉ hoàn tất phần đã lập — chỉ chip của mục đã tích,
+    // không bày 6 mục tiêu để tích thêm, không "Chọn nhanh cả tuần".
+    check('khối Maths của bé chỉ có chip của 2 mục đã tích (Đ277)', await khoi.locator('.kb-bai').count() === t1.ids.length, await khoi.locator('.kb-bai').count());
     const thuTuChip = await khoi.locator('.kb-bai').evaluateAll(els => els.map(e => e.dataset.bai));
-    check('chip xếp theo thứ tự lộ trình tuần', thuTuChip.join() === mt.map(b => b.id).join(), { thuTuChip, mt: mt.map(b => b.maMucTieu) });
+    const mtDaTich = mt.filter(b => t1.ids.includes(b.id));
+    check('chip xếp theo thứ tự lộ trình tuần', thuTuChip.join() === mtDaTich.map(b => b.id).join(), { thuTuChip, mt: mtDaTich.map(b => b.maMucTieu) });
     const chuChip = await khoi.locator('.kb-bai').allInnerTexts();
-    check('chip của cô hiện "mã · câu", bắt đầu bằng 2Mn.02', chuChip[0].trim() === '2Mn.02 · Count objects in group 2 (synthetic)'
+    check('chip của cô hiện "mã · câu · nhãn", bắt đầu bằng 2Mn.02', /^2Mn\.02 · Count objects in group 2 \(synthetic\) · Dạy mới$/.test(chuChip[0].trim())
       && chuChip.every(x => /^2Mn\.0\d · Count objects/.test(x.trim())), chuChip);
     if (!(await khoi.evaluate(x => x.open))) await khoi.locator(':scope > summary').click();
     await page.waitForTimeout(250);
-    const chon = khoi.locator('select.kb-chon-tuan');
-    const opt = await chon.locator('option').allTextContents();
-    check('ô "Chọn nhanh cả tuần…" liệt kê 42 tuần theo thứ tự',
-      opt.length === 43 && opt[0] === 'Chọn nhanh cả tuần…' && opt[1] === '1. Block 1 · Tuần 1' && opt[8] === '8. Block 2 · Tuần 1', opt.slice(0, 9));
-    const nhanChip = () => khoi.locator('.kb-bai').evaluateAll(els => Object.fromEntries(els.map(e => [e.dataset.bai, e.dataset.nhan || ''])));
-    await chon.selectOption(t1.id);
-    await page.waitForTimeout(300);
-    let nh = await nhanChip();
-    const hocMoi = Object.keys(nh).filter(id => nh[id] === 'hoc-moi');
-    check(`chọn "Block 1 · Tuần 1": đúng ${t1.ids.length} chip thành "Dạy mới"`,
-      hocMoi.length === t1.ids.length && t1.ids.every(id => nh[id] === 'hoc-moi'), nh);
-    check('chip vừa tích đọc "… · Dạy mới", vẫn giữ mã',
-      /^2Mn\.02 · .* · Dạy mới$/.test((await khoi.locator(`.kb-bai[data-bai="${t1.ids[0]}"]`).innerText()).trim()));
-    check('ô chọn tuần trở về rỗng', await chon.inputValue() === '');
-    // Chip chung của tuần 1 và tuần 2: bấm thêm một lần → "Ôn tập"; chọn tuần
-    // 2 KHÔNG được đè nhãn đó.
-    const chung = t2.ids.find(x => t1.ids.includes(x));
-    const moiT2 = t2.ids.find(x => !t1.ids.includes(x));
-    await khoi.locator(`.kb-bai[data-bai="${chung}"]`).click();
-    await chon.selectOption(t2.id);
-    await page.waitForTimeout(300);
-    nh = await nhanChip();
-    check('chọn tuần 2: chỉ chip chưa tích thành "Dạy mới", chip đã là "Ôn tập" giữ nguyên',
-      nh[chung] === 'on-tap' && nh[moiT2] === 'hoc-moi' && Object.values(nh).filter(Boolean).length === 3, nh);
-    // Chọn lại tuần 1 (đã tích hết, không đổi chip): ba lần chọn liền nhau chỉ
-    // còn một thông báo — của lần sau cùng — không xếp thành cột dài.
-    await chon.selectOption(t1.id);
-    await page.waitForTimeout(300);
-    const baoChon = await page.locator('#toast-zone .toast').evaluateAll(els => els.map(e => e.textContent)
-      .filter(x => /^Đã tích \d+ mục tiêu|đã được tích từ trước$/.test(x)));
-    check('chọn nhanh nhiều tuần liền: chỉ còn MỘT thông báo, của lần chọn sau cùng',
-      baoChon.length === 1 && baoChon[0] === `Mục tiêu của ${t1.nhan} đã được tích từ trước`, baoChon);
+    check('lối tháng cũ: không có ô "Chọn nhanh cả tuần…" (Đ277)', await page.locator('.kb-vung[data-goc="cambridge"] select.kb-chon-tuan').count() === 0);
+    check('lối tháng cũ: ô "Việc khác" đã có chữ chỉ đọc, giữ chữ cũ (Đ277)',
+      await page.locator(`.kb-o[data-be="${be.studentId}"][data-goc="cambridge"]`).evaluate(el => el.readOnly && el.value === 'Hát bài chào buổi sáng (thử)'));
+    // Bấm một chip đã tích → "Ôn tập"; Lưu nháp giữ đủ hai mục cũ với nhãn mới.
+    const [dau, sau] = t1.ids;
+    await khoi.locator(`.kb-bai[data-bai="${dau}"]`).click();
+    await page.waitForTimeout(200);
     await page.click('#kb-luu');
     await page.waitForTimeout(1500);
     const ke = (((await nhomApi()).danhSach || []).find(x => x.studentId === be.studentId) || {}).ke || {};
     const camLuu = (ke.baiHoc || []).filter(b => b.gocLinhVuc === 'cambridge');
-    const mong = { ...Object.fromEntries(t1.ids.map(id => [id, 'hoc-moi'])), [chung]: 'on-tap', [moiT2]: 'hoc-moi' };
-    check('Lưu nháp → máy chủ có đúng 3 mục Cambridge với đúng nhãn',
-      camLuu.length === 3 && camLuu.every(b => mong[b.baiHocId] === b.nhan), camLuu);
+    const mong = { [dau]: 'on-tap', [sau]: 'hoc-moi' };
+    check('Lưu nháp → máy chủ giữ đúng 2 mục Cambridge cũ, nhãn đã đổi',
+      camLuu.length === 2 && camLuu.every(b => mong[b.baiHocId] === b.nhan), camLuu);
+    check('Lưu nháp → dòng "Việc khác" cũ còn nguyên',
+      (ke.muc || []).some(m => m.gocLinhVuc === 'cambridge' && m.noiDung === 'Hát bài chào buổi sáng (thử)'), ke.muc);
     check('tên lưu là câu tiếng Anh, không kèm mã (gia đình không thấy mã)',
       camLuu.every(b => !/^2Mn/.test(b.ten) && /^Count objects in group \d \(synthetic\)$/.test(b.ten)), camLuu.map(b => b.ten));
     check(`màn lập khổ ${viewport.width}px không tràn ngang`, await tran() <= 1, `tràn ${await tran()}px`);
