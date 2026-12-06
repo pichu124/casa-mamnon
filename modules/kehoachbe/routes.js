@@ -4605,7 +4605,9 @@ module.exports = (app, { db, modules }) => {
   });
 
   // MỞ LẠI kế hoạch đã duyệt cho cô sửa (về nháp) — chỉ quản lý, có lý do. Bản
-  // chụp giữ nguyên tới lần duyệt sau.
+  // chụp giữ nguyên tới lần duyệt sau, và lời nhắn đã duyệt chép sang
+  // `kehoachbe_block_ban_ghi_chu`: trong lúc cô sửa, gia đình vẫn đọc đúng bản
+  // đã duyệt lần trước ở Hành trình (Đ277).
   app.post('/api/kehoachbe/block/mo-lai', requireRole('teacher', 'admin'), (req, res) => {
     if (req.user.role !== 'admin') return res.status(403).json({ error: 'Chỉ quản lý mở lại được kế hoạch đã duyệt' });
     const b = req.body || {};
@@ -4617,7 +4619,13 @@ module.exports = (app, { db, modules }) => {
     if (k.trangThai !== 'da-duyet') return res.status(400).json({ error: 'Chỉ mở lại được kế hoạch đã duyệt' });
     const lyDo = chuoi(b.lyDo, TOI_DA_LY_DO);
     if (!lyDo) return res.status(400).json({ error: 'Mở lại thì ghi giúp cô một dòng vì sao nhé' });
-    db.update('kehoachbe_block_kh', k.id, { trangThai: 'nhap', guiLuc: null, yKienDuyet: lyDo, capNhatLuc: new Date().toISOString() });
+    const luc = new Date().toISOString();
+    db.tx(() => {
+      db.run(`INSERT INTO kehoachbe_block_ban_ghi_chu (keBlockId, ghiChu, chepLuc) VALUES (?, ?, ?)
+                ON CONFLICT (keBlockId) DO UPDATE SET ghiChu = excluded.ghiChu, chepLuc = excluded.chepLuc`,
+      [k.id, k.ghiChu || '', luc]);
+      db.update('kehoachbe_block_kh', k.id, { trangThai: 'nhap', guiLuc: null, yKienDuyet: lyDo, capNhatLuc: luc });
+    });
     db.audit(req.user.id, 'kehoachbe-mo-lai-block', k.studentId, { id: k.id, soBlock: k.soBlock, lyDo });
     res.json({ ok: true, ke: keChoManHinh(timKeBlock(k.id)) });
   });

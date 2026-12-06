@@ -410,6 +410,17 @@ CREATE TABLE IF NOT EXISTS kehoachbe_block_ban (
 );
 CREATE INDEX IF NOT EXISTS kehoachbe_block_ban_mot ON kehoachbe_block_ban(keBlockId, active);
 
+-- LỜI NHẮN CỦA BẢN ĐÃ DUYỆT (Đ277): chép lúc "Mở lại", khi `ghiChu` còn đúng
+-- là chữ đã duyệt (đã duyệt thì lời nhắn khoá). Trong lúc kế hoạch về nháp /
+-- chờ duyệt / trả lại, gia đình đọc dòng này cùng `kehoachbe_block_ban` — không
+-- đọc chữ cô đang sửa. Duyệt lại thì gia đình đọc lại `kehoachbe_block_kh`;
+-- lần mở lại sau ghi đè dòng này.
+CREATE TABLE IF NOT EXISTS kehoachbe_block_ban_ghi_chu (
+  keBlockId TEXT PRIMARY KEY,
+  ghiChu    TEXT NOT NULL DEFAULT '',
+  chepLuc   TEXT
+);
+
 -- NHÌN LẠI CUỐI BLOCK TỪNG MỤC TIÊU — nhận định của cô (lớp 2: cô + quản lý),
 -- KHÔNG đi ra gia đình. `mucDo` là mã của bộ mức chung (lib/nhan-danh-gia.js).
 CREATE TABLE IF NOT EXISTS kehoachbe_block_nhin_lai (
