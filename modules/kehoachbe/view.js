@@ -596,7 +596,11 @@ App.views.kehoachbe = {
       </div>`).join('');
     if (!this.coMucCon(goc, lvc)) return khoi.map(hang).join('');
     const lua = goc === 'cambridge' ? this.luaLoTrinh(be) : '';
+    // Lối kế hoạch tháng Cambridge cũ (Đ277) chỉ hoàn tất phần đã lập: không
+    // có "Chọn nhanh cả tuần" — chọn tuần là thêm mục mới, máy chủ không nhận.
+    const chiPhanCu = goc === 'cambridge' && this._ct === 'nuoc-ngoai' && this._camThang && this.coLoTrinhCam();
     const chonTuan = (k) => {
+      if (chiPhanCu) return '';
       const lan = lua && k.ma ? this.lanCuaKe(lua, k.ma) : null;
       if (!lan || !lan.tuan.length) return '';
       return `
@@ -684,7 +688,8 @@ App.views.kehoachbe = {
     // Đ277: kế hoạch tháng Cambridge lập trước Đ276 (lối "Xem kế hoạch tháng
     // Cambridge đã lập") chỉ hoàn tất phần ĐÃ CÓ — máy chủ từ chối thêm mục
     // Cambridge mới cho bé thuộc lứa đã có lộ trình block. Màn không mời tích
-    // bài mới, không tích sẵn gợi ý, không mở ô "Việc khác" còn trống.
+    // bài mới, không tích sẵn gợi ý, không mở ô "Việc khác" còn trống; ô đã
+    // có chữ chỉ đọc (máy chủ coi chữ đã sửa là mục mới — vòng rà Đ277).
     const chiPhanCu = ct === 'nuoc-ngoai' && this._camThang && this.coLoTrinhCam();
     const oGoc = (g) => {
       const m = muc.find(y => y.gocLinhVuc === g.ma);
@@ -722,7 +727,7 @@ App.views.kehoachbe = {
           ${ds.length ? `<div style="margin-bottom:6px">${this.veKhoiChon(x.studentId, g.ma, ds, x.studentId, nhanSan)}</div>`
             : (chiPhanCu ? '' : '<div class="muted small" style="margin-bottom:6px">Kho chưa có bài cho lứa này — văn phòng thêm ở mục Kho bài học.</div>')}
           ${chiPhanCu && !gt ? '' : `<input class="kb-o" data-be="${UI.esc(x.studentId)}" data-goc="${UI.esc(g.ma)}"
-            value="${UI.esc(gt)}" placeholder="Việc khác — gia đình sẽ đọc dòng này khi đã duyệt">`}
+            value="${UI.esc(gt)}" placeholder="Việc khác — gia đình sẽ đọc dòng này khi đã duyệt"${chiPhanCu ? ' readonly' : ''}>`}
           ${chiPhanCu ? '<div class="muted small">Chỉ hoàn tất phần đã lập. Mục tiêu Cambridge mới lập ở kế hoạch theo block.</div>' : ''}
         </div>`;
     };
