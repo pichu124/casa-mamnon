@@ -1210,14 +1210,25 @@ module.exports = (app, { db, modules }) => {
              JOIN kehoachbe_baihoc b ON b.id = bn.baiHocId
             WHERE bn.keBlockId = ? AND bn.active = 1
             ORDER BY bn.thuTuTuan, bn.thuTu, bn.rowid`, [k.id]);
+        // Thứ tự tuần của từng môn trong bản chụp. Môn nào CÒN ĐỦ mọi tuần đã
+        // chụp trong làn sống thì đếm theo làn sống (tính cả tuần trống chèn
+        // giữa block); thiếu dù một tuần (văn phòng ẩn / xoá / dời sau khi
+        // duyệt) thì đếm CẢ MÔN theo bản chụp — trộn hai cách đếm làm hai tuần
+        // trùng ngày và tuần sau bị kéo sớm (vòng rà Đ277).
         const tuanCuaMon = new Map();
-        const mon = [];
         for (const r of hang) {
           if (!tuanCuaMon.has(r.linhVucCon)) tuanCuaMon.set(r.linhVucCon, []);
           const tuan = tuanCuaMon.get(r.linhVucCon);
           if (!tuan.includes(r.tuanId)) tuan.push(r.tuanId);
-          const song = tuanSong(k.lua, r.linhVucCon, k.soBlock).indexOf(r.tuanId);
-          const i = song >= 0 ? song : tuan.indexOf(r.tuanId);
+        }
+        const thuTuMon = new Map();
+        for (const [lvc, tuan] of tuanCuaMon) {
+          const song = tuanSong(k.lua, lvc, k.soBlock);
+          thuTuMon.set(lvc, tuan.every(id => song.includes(id)) ? song : tuan);
+        }
+        const mon = [];
+        for (const r of hang) {
+          const i = thuTuMon.get(r.linhVucCon).indexOf(r.tuanId);
           if (!r.ten || congNgay(k.tuNgay, i * 7).slice(0, 7) !== thang) continue;
           let m = mon.find(x => x.linhVucCon === r.linhVucCon);
           if (!m) mon.push(m = { linhVucCon: r.linhVucCon, ten: r.tenMon || 'Cambridge', da: new Set(), muc: [] });

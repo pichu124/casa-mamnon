@@ -18,6 +18,7 @@
 //   [4b] Tuần trống chèn giữa block (kể cả tuần soBlock trống đời Đ275):
 //       thứ tự tuần đếm theo làn sống, tuần sau nó vẫn rơi đúng tháng; bảng lộ
 //       trình vắng thì đếm trên bản chụp.
+//   [4d] Văn phòng ẩn một tuần sau khi duyệt → cả môn đếm theo bản chụp.
 //   [4c] Kế hoạch đang "Mở lại" (nháp / chờ duyệt) còn bản chụp → vẫn điền từ
 //       bản chụp, không lấy chữ nháp.
 //   [5] Bảng bản chụp thiếu, phân hệ Kế hoạch tắt → mở báo cáo vẫn 201, không
@@ -283,6 +284,28 @@ try {
   check('bảng lộ trình vắng → vẫn điền, đếm trên bản chụp (Củng cố 1 về 30/11)',
     duPhong.status === 201 && oCua(duPhong.data.ban, 'Cambridge — mục tiêu').chu === `${KY_VONG_S4_11}\n• ${CAU_CUNG_CO}`,
     oCua(duPhong.data.ban, 'Cambridge — mục tiêu').chu);
+
+  // =========================================================================
+  console.log('\n[4d] Văn phòng ẩn một tuần sau khi duyệt: cả môn đếm theo bản chụp, không trộn hai cách đếm');
+  // Ẩn Block 2 · Tuần 1 làn Maths SAU khi s4 đã duyệt. Trộn hai cách đếm (tuần
+  // ẩn theo bản chụp, tuần còn lại theo làn sống) thì Tuần 2 tụt về 26/10 —
+  // cùng ngày với Tuần 1 — và lọt vào báo cáo tháng 10. Đếm cả môn theo bản
+  // chụp thì tháng 10 chỉ có Tuần 1 như lúc duyệt.
+  const lanToan = (((await req('GET', LT, { cookie: QL })).data || {}).lan || [])
+    .find(l => l.lua === '4-5' && l.linhVucCon === 'cam-toan') || { tuan: [] };
+  const b2t1Toan = lanToan.tuan.find(t => t.nhan === 'Block 2 · Tuần 1') || {};
+  check('chuẩn bị: tìm thấy Block 2 · Tuần 1 làn Maths', !!b2t1Toan.id, lanToan.tuan.map(t => t.nhan).slice(0, 8));
+  const mau4 = await req('POST', '/api/baocaohoctap/mau', { cookie: QL, body: {
+    loai: 'thang', ten: 'Báo cáo tháng (U4, tuần ẩn)', tuThang: 0, denThang: 72,
+    dong: [{ nhom: 'III. TIẾNG ANH', tieuDe: 'Cambridge — mục tiêu', kieu: 'chu', gocLinhVuc: 'cambridge' }] } });
+  csdl(c => c.prepare('UPDATE kehoachbe_lotrinh_tuan SET active = 0 WHERE id = ?').run(b2t1Toan.id));
+  const anT10 = await moBan('s4', '2026-10-01', '2026-10-31', mau4.data?.mau?.id);
+  csdl(c => c.prepare('UPDATE kehoachbe_lotrinh_tuan SET active = 1 WHERE id = ?').run(b2t1Toan.id));
+  const KY_VONG_AN_10 = ['Mục tiêu Cambridge trong tháng của con (Block 2 · 26/10–13/12):',
+    'Communication and Language:', `• ${ESL(6)}`, 'Maths:', `• ${TOAN(6)}`, "Let's Explore:", `• ${KP(6)}`].join('\n');
+  check('tuần Maths bị ẩn sau duyệt: tháng 10 chỉ Tuần 1 (Tuần 2 không tụt về 26/10)',
+    anT10.status === 201 && oCua(anT10.data.ban, 'Cambridge — mục tiêu').chu === KY_VONG_AN_10,
+    `\n--- có:\n${oCua(anT10.data.ban, 'Cambridge — mục tiêu').chu}\n--- cần:\n${KY_VONG_AN_10}`);
 
   // =========================================================================
   console.log('\n[4c] Kế hoạch đang "Mở lại": báo cáo vẫn điền từ bản chụp lần duyệt trước');
