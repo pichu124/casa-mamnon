@@ -16,6 +16,11 @@
 //   [4] Phụ huynh nhà khác → 403.
 //   [5] Bảng của Kế hoạch thiếu, hoặc phân hệ Kế hoạch tắt → `keHoachBlock`
 //       null, Hành trình vẫn 200 (Nguyên tắc số 1).
+//   [6] Kỳ nghỉ hè: block sắp tới của năm học mới đứng trước block đã qua.
+//   [7] "Mở lại" (Đ277): trong lúc nháp / chờ duyệt / trả lại, gia đình vẫn
+//       đọc đúng bản đã duyệt lần trước (mục tiêu và lời nhắn cũ, không chữ
+//       nháp, không lộ trình sống); duyệt lại → bản mới; kế hoạch chưa từng
+//       duyệt vẫn vắng; nhà khác 403.
 //
 // Phần trình duyệt (390px) ở test/hanh-trinh-block-cambridge-giao-dien.test.mjs.
 //
@@ -245,6 +250,120 @@ try {
   const cungNam = (await hanhTrinh(PH3, 's4')).data?.keHoachBlock;
   check('đối chứng: hai block cùng năm học → block đã bắt đầu gần nhất (Block 6) vẫn là thẻ chính',
     cungNam?.tenBlock === 'Block 6', cungNam?.tenBlock);
+
+  // =========================================================================
+  console.log('\n[7] "Mở lại": gia đình vẫn đọc đúng bản đã duyệt lần trước cho tới khi duyệt lại');
+  // Chủ dự án 06/12 (Đ277, "2A"): mở lại để cô sửa không làm kế hoạch biến
+  // khỏi màn gia đình. Trong lúc nháp / chờ duyệt / trả lại, gia đình đọc bản
+  // chụp và lời nhắn của lần duyệt trước — không đọc lộ trình sống, không đọc
+  // chữ cô đang sửa. Duyệt lại thì bản mới thay vào.
+  const GHI_CU_B2 = 'Con thích hát bài chào, cô và con tập thêm ở góc âm nhạc (thử)';
+  const GHI_CU_B1 = 'Block 1: con làm quen với lớp (thử)';
+  const NHAP_B2 = 'NHAP-DANG-SUA-BLOCK-HAI (thử)';
+  const NHAP_B1 = 'NHAP-DANG-SUA-BLOCK-MOT (thử)';
+  const LY_DO = 'LY-DO-MO-LAI-NOI-BO (thử)';
+  const traLai = (id) => req('POST', `${BL}/duyet`, { cookie: QL, body: { ids: [id], quyetDinh: 'tra-lai', yKienDuyet: 'Y-KIEN-TRA-LAI (thử)' } });
+  const truoc = (await hanhTrinh(PH2)).data?.keHoachBlock;
+  const monCu = JSON.stringify(truoc?.mon);
+  const monCuB1 = JSON.stringify(truoc?.khac?.[0]?.mon);
+  check('chuẩn bị: gia đình đang thấy Block 2 (lời nhắn cũ) và Block 1 trong các block khác',
+    truoc?.tenBlock === 'Block 2' && truoc.ghiChu === GHI_CU_B2 && truoc.khac?.[0]?.ghiChu === GHI_CU_B1, [truoc?.tenBlock, truoc?.ghiChu]);
+
+  // Văn phòng sửa lộ trình của Block 2 TRƯỚC khi mở lại cũng được, nhưng làm
+  // trong lúc mở lại thì mới thử được "không đọc lộ trình sống".
+  const mo2 = await req('POST', `${BL}/mo-lai`, { cookie: QL, body: { id: KE2, lyDo: LY_DO } });
+  const mo1 = await req('POST', `${BL}/mo-lai`, { cookie: QL, body: { id: KE1, lyDo: LY_DO } });
+  const sua2 = await luu(2, NHAP_B2);
+  const sua1 = await luu(1, NHAP_B1);
+  const lt = (await req('GET', '/api/kehoachbe/lo-trinh?tatCa=1', { cookie: QL })).data || {};
+  const idMa = (ma) => Object.keys(lt.mucTieu || {}).find(id => lt.mucTieu[id].ma === ma);
+  const lan = (con) => (lt.lan || []).find(l => l.lua === '4-5' && l.linhVucCon === con) || { tuan: [] };
+  const toanB2T1 = lan('cam-toan').tuan.find(t => t.nhan === 'Block 2 · Tuần 1');
+  const kpB2T1 = lan('cam-kham-pha').tuan.find(t => t.nhan === 'Block 2 · Tuần 1');
+  const CAU_BO = 'Count pebbles in a row, set 6 (made up)';
+  const bo = await req('POST', `/api/kehoachbe/lo-trinh/tuan/${toanB2T1?.id}/bo-muc`, { cookie: QL, body: { baiHocId: idMa('2Mn.6') } });
+  const them = await req('POST', `/api/kehoachbe/lo-trinh/tuan/${kpB2T1?.id}/muc`, { cookie: QL, body: { baiHocId: idMa('2KX.90') } });
+  check('chuẩn bị: quản lý mở lại Block 2 và Block 1, cô sửa lời nhắn cả hai; văn phòng bỏ 2Mn.6 và xếp mục "Chưa xếp tuần" vào Block 2',
+    mo2.status === 200 && mo1.status === 200 && sua2.status === 200 && sua2.data.ke.trangThai === 'nhap'
+      && sua1.status === 200 && bo.status === 200 && them.status === 200 && monCu.includes(CAU_BO),
+    [mo2.data, mo1.data, sua2.data, sua1.data, bo.data, them.data]);
+
+  const kiemBanCu = (kb2, nhan) => {
+    check(`${nhan}: gia đình vẫn thấy Block 2 với lời nhắn CŨ`,
+      kb2?.tenBlock === 'Block 2' && kb2.ghiChu === GHI_CU_B2, [kb2?.tenBlock, kb2?.ghiChu]);
+    check(`${nhan}: mục tiêu đúng bản đã duyệt lần trước (2Mn.6 còn, mục mới xếp vào lộ trình chưa vào)`,
+      JSON.stringify(kb2?.mon) === monCu && !JSON.stringify(kb2).includes(CAU_CHUA_XEP), kb2?.mon);
+    check(`${nhan}: Block 1 (đã qua) vẫn trong các block khác với lời nhắn CŨ, mục tiêu như cũ`,
+      (kb2?.khac || []).map(b => b.tenBlock).join() === 'Block 1' && kb2.khac[0].ghiChu === GHI_CU_B1
+        && JSON.stringify(kb2.khac[0].mon) === monCuB1, kb2?.khac?.map(b => [b.tenBlock, b.ghiChu]));
+  };
+  const kiemKhongLo = (data, nhan) => {
+    const chu = JSON.stringify(data);
+    check(`${nhan}: không lộ chữ nháp, lý do mở lại, ý kiến trả lại, mã mục tiêu, nhãn loại, khoá cấm`,
+      !/NHAP-DANG-SUA|LY-DO-MO-LAI|Y-KIEN-TRA-LAI|BAN-NHAP-BLOCK-BA/.test(chu) && !MA_MAU.test(chu)
+        && !/\b(Focus|Ongoing|Partial)\b/.test(chu) && khoaCam(data?.keHoachBlock).length === 0,
+      (chu.match(/NHAP-DANG-SUA|LY-DO-MO-LAI|Y-KIEN-TRA-LAI|BAN-NHAP-BLOCK-BA/) || [])[0]);
+  };
+
+  ht = await hanhTrinh(PH2);
+  check('mở lại (nháp) → Hành trình 200', ht.status === 200, ht.data);
+  kiemBanCu(ht.data?.keHoachBlock, 'nháp sau mở lại');
+  kiemKhongLo(ht.data, 'nháp sau mở lại');
+  const nhaKhacMo = await hanhTrinh(PH1);
+  check('nháp sau mở lại: phụ huynh nhà khác → 403, không lộ kế hoạch',
+    nhaKhacMo.status === 403 && !JSON.stringify(nhaKhacMo.data).includes('made up'), nhaKhacMo.data);
+
+  const gui2 = await gui(2);
+  ht = await hanhTrinh(PH2);
+  check('cô gửi duyệt lại Block 2 → chờ duyệt', gui2.data?.daGui === 1, gui2.data);
+  kiemBanCu(ht.data?.keHoachBlock, 'chờ duyệt lại');
+  kiemKhongLo(ht.data, 'chờ duyệt lại');
+
+  const tl2 = await traLai(KE2);
+  ht = await hanhTrinh(PH2);
+  check('quản lý trả lại Block 2 → 200', tl2.status === 200, tl2.data);
+  kiemBanCu(ht.data?.keHoachBlock, 'bị trả lại');
+  kiemKhongLo(ht.data, 'bị trả lại');
+
+  // Kế hoạch CHƯA TỪNG duyệt vẫn vắng, ở cả nháp lẫn chờ duyệt.
+  const gui3 = await gui(3);
+  ht = await hanhTrinh(PH2);
+  check('Block 3 chưa từng duyệt, đang chờ duyệt → vẫn vắng khỏi màn gia đình',
+    gui3.data?.daGui === 1 && !(ht.data?.keHoachBlock?.khac || []).some(b => b.tenBlock === 'Block 3')
+      && ht.data?.keHoachBlock?.tenBlock === 'Block 2', ht.data?.keHoachBlock?.khac?.map(b => b.tenBlock));
+
+  // Duyệt lại → bản mới thay vào.
+  await gui(2);
+  await gui(1);
+  const dl2 = await duyet(KE2);
+  const dl1 = await duyet(KE1);
+  ht = await hanhTrinh(PH2);
+  const sau = ht.data?.keHoachBlock;
+  const coThayMoi = (await req('GET', `${BL}?studentId=${SID}&soBlock=2`, { cookie: GVNN })).data?.block;
+  const kyVongMoi = (coThayMoi?.mon || []).map(m => ({ ten: m.ten,
+    muc: [...new Map(m.tuan.flatMap(t => t.muc).map(x => [x.baiHocId, x.ten])).values()] })).filter(m => m.muc.length);
+  check('duyệt lại Block 2 và Block 1 → 200', dl2.status === 200 && dl1.status === 200, [dl2.data, dl1.data]);
+  check('sau khi duyệt lại: gia đình thấy lời nhắn MỚI của Block 2',
+    sau?.tenBlock === 'Block 2' && sau.ghiChu === NHAP_B2, [sau?.tenBlock, sau?.ghiChu]);
+  check('sau khi duyệt lại: mục tiêu là bản chụp MỚI (2Mn.6 đã bỏ thì vắng, mục mới xếp vào thì có), đúng bằng bản cô thấy',
+    JSON.stringify(sau?.mon) === JSON.stringify(kyVongMoi) && !JSON.stringify(sau?.mon).includes(CAU_BO)
+      && JSON.stringify(sau?.mon).includes(CAU_CHUA_XEP), [sau?.mon, kyVongMoi]);
+  check('sau khi duyệt lại: Block 1 (đã qua) lời nhắn mới, mục tiêu đứng yên như bản cũ (luật lịch sử)',
+    sau?.khac?.[0]?.tenBlock === 'Block 1' && sau.khac[0].ghiChu === NHAP_B1 && JSON.stringify(sau.khac[0].mon) === monCuB1,
+    sau?.khac?.map(b => [b.tenBlock, b.ghiChu]));
+  check('sau khi duyệt lại: Block 3 chưa từng duyệt vẫn vắng',
+    !(sau?.khac || []).some(b => b.tenBlock === 'Block 3') && !JSON.stringify(ht.data).includes('BAN-NHAP-BLOCK-BA'));
+
+  // Kế hoạch mở lại TRƯỚC Đ277 không có dòng lời nhắn đã chép: gia đình vẫn
+  // thấy mục tiêu đã duyệt, lời nhắn trống — không bao giờ lấy chữ nháp.
+  const moLan2 = await req('POST', `${BL}/mo-lai`, { cookie: QL, body: { id: KE2, lyDo: LY_DO } });
+  csdl(c => c.prepare('DELETE FROM kehoachbe_block_ban_ghi_chu WHERE keBlockId = ?').run(KE2));
+  const suaLan2 = await luu(2, 'NHAP-DANG-SUA-LAN-HAI (thử)');
+  ht = await hanhTrinh(PH2);
+  check('mở lại mà chưa có lời nhắn đã chép (dữ liệu trước Đ277) → mục tiêu bản đã duyệt, lời nhắn trống, không lộ chữ nháp',
+    moLan2.status === 200 && suaLan2.status === 200 && ht.data?.keHoachBlock?.tenBlock === 'Block 2'
+      && ht.data.keHoachBlock.ghiChu === '' && JSON.stringify(ht.data.keHoachBlock.mon) === JSON.stringify(sau?.mon)
+      && !JSON.stringify(ht.data).includes('NHAP-DANG-SUA-LAN-HAI'), ht.data?.keHoachBlock?.ghiChu);
 } finally {
   await sv.dungHan();
   donThuMucTam(DIR);

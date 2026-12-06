@@ -473,6 +473,14 @@ module.exports = (app, { db, modules }) => {
   // sống: văn phòng bỏ một mục khỏi lộ trình thì gia đình không thấy mục biến
   // mất khỏi kế hoạch đã duyệt.
   //
+  // "MỞ LẠI" KHÔNG LÀM KẾ HOẠCH BIẾN MẤT (Đ277, chủ dự án 06/12 "2A"): kế
+  // hoạch về nháp / chờ duyệt / trả lại mà đã có bản chụp (chỉ lần duyệt mới
+  // chụp) thì gia đình vẫn đọc ĐÚNG bản đã duyệt lần trước — bản chụp như trên,
+  // lời nhắn đọc từ `kehoachbe_block_ban_ghi_chu` (chép lúc mở lại), KHÔNG đọc
+  // `ghiChu` sống vì đó là chữ cô đang sửa. Chưa chép được (mở lại từ trước
+  // Đ277) thì lời nhắn trống, không bao giờ lấy chữ nháp. Duyệt lại thì bản
+  // mới thay vào. Kế hoạch chưa từng duyệt không có bản chụp nên vẫn vắng.
+  //
   // Block nào: block đang học (khoảng ngày chứa hôm nay); không có thì block
   // đã bắt đầu gần nhất — trừ kỳ nghỉ hè: block sắp tới thuộc năm học MỚI hơn
   // thì đứng trước block đã qua của năm học trước; không có nữa thì block sắp
@@ -486,8 +494,12 @@ module.exports = (app, { db, modules }) => {
     if (!modules || typeof modules.dangBat !== 'function' || !modules.dangBat('kehoachbe')) return null;
     try {
       const ds = db.all('kehoachbe_block_kh',
-        `SELECT id, namHoc, soBlock, tuNgay, denNgay, ghiChu FROM kehoachbe_block_kh
-          WHERE studentId = ? AND trangThai = 'da-duyet'`, [be.id]);
+        `SELECT k.id AS id, k.namHoc AS namHoc, k.soBlock AS soBlock, k.tuNgay AS tuNgay, k.denNgay AS denNgay,
+                CASE WHEN k.trangThai = 'da-duyet' THEN k.ghiChu ELSE COALESCE(g.ghiChu, '') END AS ghiChu
+           FROM kehoachbe_block_kh k
+           LEFT JOIN kehoachbe_block_ban_ghi_chu g ON g.keBlockId = k.id
+          WHERE k.studentId = ? AND (k.trangThai = 'da-duyet'
+             OR EXISTS (SELECT 1 FROM kehoachbe_block_ban bn WHERE bn.keBlockId = k.id AND bn.active = 1))`, [be.id]);
       if (!ds.length) return null;
       const hom = homNay();
       const dangHoc = k => !!k.tuNgay && k.tuNgay <= hom && (!k.denNgay || k.denNgay >= hom);
