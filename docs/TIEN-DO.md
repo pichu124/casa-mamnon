@@ -78,10 +78,16 @@ Chủ dự án trả lời bảy việc còn mở của Đ276: *"1 chưa · 2A �
 **Cổng cuối (06/12):** `CHECK_FULL=1 ./scripts/check.sh` 230 tệp / 13.083 phép, 0 đỏ; giao diện: 18 bài liên quan (Kế
 hoạch của bé, Hành trình, Báo cáo học tập, Nhật ký) 0 đỏ — chưa chạy lại cả 90 tệp (đợt này không đổi `public/`).
 
+**Bài đối chiếu (chủ dự án duyệt 06/12, sau cổng trên):** `test/doi-chieu-tuan-block.test.mjs` (15 phép, trong
+`npm test`) cắt nguyên văn hai bản luật "tuần nào thuộc block nào" — kehoachbe `blockHieuLuc`, baocaohoctap
+`tuanCuaBlock` — chạy trong `vm` và so trên 11 kiểu làn (tuần chèn giữa / ranh / đầu / cuối, tuần ẩn, làn không số,
+block không theo thứ tự, làn rỗng); có đối chứng sửa giả. Đã thử ngược: sửa thật bản báo cáo → đỏ. Đổi tên / dời
+hàm cũng đỏ. Cổng đầy đủ chạy lại sau khi thêm bài: 231 tệp / 13.098 phép, 0 đỏ.
+
 **Còn mở:** (1) màn "Chờ duyệt" của quản lý hỏi quyền từng bé (mất một phần tối ưu Đ261f: 866 → ~1.148 truy vấn với
-300 bé) — muốn nhanh lại thì chủ dự án duyệt thêm hàm lô `beDuocXemTrong` vào bộ canh (là NỚI, chưa làm); (2) luật
-"tuần nào thuộc block nào" có hai bản chép (kehoachbe `blockHieuLuc`, baocaohoctap `tuanCuaBlock`) — chưa có bài đối
-chiếu; (3) ngày tuần của báo cáo đi theo làn sống — văn phòng chèn / dời tuần sau duyệt thì tuần có thể đổi tháng;
+300 bé) — chủ dự án chốt 06/12: để nguyên; (2) ~~luật "tuần nào thuộc block nào" có hai bản chép~~ — có bài đối
+chiếu (trên); (3) ngày tuần của báo cáo đi theo làn sống — văn phòng chèn / dời tuần sau duyệt thì tuần có thể đổi
+tháng — chủ dự án chốt 06/12: để nguyên (đúng với việc dạy thật);
 (4) bộ canh quyền vẫn cắt "thân" đường theo mốc kế tiếp, không theo ngoặc (đã ghi trong bài); (5) việc còn mở (4)
 và (6) của Đ276 vẫn còn — (1), (2), (3), (5), (7) đã xong ở đợt này.
 
