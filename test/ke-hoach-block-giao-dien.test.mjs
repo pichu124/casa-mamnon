@@ -525,6 +525,12 @@ async function chay(nhan, viewport, mobile, cong0) {
       && (await page.locator('.kb-o[data-be="s5"]').inputValue()) === 'Nghe và làm theo hai chỉ dẫn (thử)', await vungThang.count());
     check('lối tháng cũ: dải "Cambridge nay lập theo block", không có "Đường tắt cho cả nhóm"',
       /Cambridge nay lập theo block/.test(await chuCua('#kb-cam-thang-the')) && await page.locator('#kb-chep, #kb-ca-nhom').count() === 0);
+    // Đ277: máy chủ không nhận mục Cambridge MỚI vào kế hoạch tháng của bé lứa
+    // đã có lộ trình — màn cũng không mời tích bài mới (s5 chưa tích bài nào).
+    check('lối tháng cũ: không có nút bài để tích thêm, có lời "Mục tiêu Cambridge mới lập ở kế hoạch theo block" (Đ277)',
+      await page.locator('.kb-vung[data-goc="cambridge"] .kb-bai').count() === 0
+        && /Mục tiêu Cambridge mới lập ở kế hoạch theo block/.test(await chuCua('.kb-vung[data-goc="cambridge"]')),
+      await page.locator('.kb-vung[data-goc="cambridge"] .kb-bai').count());
     await page.click('#kb-cam-block');
     await page.waitForSelector('#kb-blk-lich', { timeout: 10000 });
     check('"Về kế hoạch Cambridge theo block" → lại màn block', await page.locator('#kb-blk').count() === 1 && await page.locator('.kb-vung').count() === 0);

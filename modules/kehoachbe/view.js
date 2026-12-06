@@ -681,10 +681,17 @@ App.views.kehoachbe = {
       return g ? (g.nhan || 'on-tap') : '';
     };
 
+    // Đ277: kế hoạch tháng Cambridge lập trước Đ276 (lối "Xem kế hoạch tháng
+    // Cambridge đã lập") chỉ hoàn tất phần ĐÃ CÓ — máy chủ từ chối thêm mục
+    // Cambridge mới cho bé thuộc lứa đã có lộ trình block. Màn không mời tích
+    // bài mới, không tích sẵn gợi ý, không mở ô "Việc khác" còn trống.
+    const chiPhanCu = ct === 'nuoc-ngoai' && this._camThang && this.coLoTrinhCam();
     const oGoc = (g) => {
       const m = muc.find(y => y.gocLinhVuc === g.ma);
       const gt = m ? m.noiDung : '';
-      const ds = this.baiChoBe(g.ma, x, baiDaTich.concat(goiYCt));
+      const ds = chiPhanCu
+        ? this.baiChoBe(g.ma, x, baiDaTich).filter(b => baiDaTich.some(t => t.baiHocId === b.id))
+        : this.baiChoBe(g.ma, x, baiDaTich.concat(goiYCt));
       if (khoa) {
         const bg = baiDaTich.filter(b => b.gocLinhVuc === g.ma);
         if (!gt && !bg.length) return `<div class="kb-vung" data-goc="${UI.esc(g.ma)}"></div>`;
@@ -713,9 +720,10 @@ App.views.kehoachbe = {
           <label>${UI.esc(g.ten)}${x.lua ? ` <span class="muted" style="font-weight:400">· ${
             x.lua === '0-3' ? 'bài cho nhóm nhà trẻ' : `bài cho lứa ${UI.esc(x.lua.replace('-', '–'))} tuổi`}</span>` : ''}</label>
           ${ds.length ? `<div style="margin-bottom:6px">${this.veKhoiChon(x.studentId, g.ma, ds, x.studentId, nhanSan)}</div>`
-            : '<div class="muted small" style="margin-bottom:6px">Kho chưa có bài cho lứa này — văn phòng thêm ở mục Kho bài học.</div>'}
-          <input class="kb-o" data-be="${UI.esc(x.studentId)}" data-goc="${UI.esc(g.ma)}"
-            value="${UI.esc(gt)}" placeholder="Việc khác — gia đình sẽ đọc dòng này khi đã duyệt">
+            : (chiPhanCu ? '' : '<div class="muted small" style="margin-bottom:6px">Kho chưa có bài cho lứa này — văn phòng thêm ở mục Kho bài học.</div>')}
+          ${chiPhanCu && !gt ? '' : `<input class="kb-o" data-be="${UI.esc(x.studentId)}" data-goc="${UI.esc(g.ma)}"
+            value="${UI.esc(gt)}" placeholder="Việc khác — gia đình sẽ đọc dòng này khi đã duyệt">`}
+          ${chiPhanCu ? '<div class="muted small">Chỉ hoàn tất phần đã lập. Mục tiêu Cambridge mới lập ở kế hoạch theo block.</div>' : ''}
         </div>`;
     };
     // Đề xuất của ĐÚNG phần này; máy chủ đời cũ chưa có khoá theo phần thì
