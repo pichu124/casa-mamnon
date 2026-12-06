@@ -71,10 +71,12 @@ Chủ dự án trả lời bảy việc còn mở của Đ276: *"1 chưa · 2A �
 - Kiểm chứng trên app thật (9 tệp thật): ĐẠT cả 4 kịch bản. Vòng rà: không chặn; 2 góp ý đã sửa (tuần ẩn sau duyệt ở
   báo cáo, ô chữ cũ sửa được ở lối tháng cũ).
 - Bài mới: `ke-hoach-thang-chan-cambridge` (37), `bao-cao-cambridge-block` (45); bổ sung `hanh-trinh-block-cambridge`
-  [7], `ke-hoach-block-giao-dien` [7], `quyen-du-lieu-be` [6]. Sửa theo luật mới (không bỏ phép kiểm):
-  `ke-hoach-lo-trinh-cambridge`, `ke-hoach-block-cambridge`.
+  [7], `ke-hoach-block-giao-dien` [7], `quyen-du-lieu-be` [6]. Sửa theo luật mới: `ke-hoach-lo-trinh-cambridge`,
+  `ke-hoach-block-cambridge` (không bỏ phép kiểm), `ke-hoach-lo-trinh-giao-dien` [3] — bỏ phần thử "Chọn nhanh cả
+  tuần" ở kế hoạch tháng (Đ275): lối đó không còn đường nào tới được sau khi chặn Cambridge theo tháng.
 
-**Cổng cuối (06/12):** GATE_FULL_277; GATE_GD_277.
+**Cổng cuối (06/12):** `CHECK_FULL=1 ./scripts/check.sh` 230 tệp / 13.083 phép, 0 đỏ; giao diện: 18 bài liên quan (Kế
+hoạch của bé, Hành trình, Báo cáo học tập, Nhật ký) 0 đỏ — chưa chạy lại cả 90 tệp (đợt này không đổi `public/`).
 
 **Còn mở:** (1) màn "Chờ duyệt" của quản lý hỏi quyền từng bé (mất một phần tối ưu Đ261f: 866 → ~1.148 truy vấn với
 300 bé) — muốn nhanh lại thì chủ dự án duyệt thêm hàm lô `beDuocXemTrong` vào bộ canh (là NỚI, chưa làm); (2) luật
