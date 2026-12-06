@@ -41,7 +41,8 @@
 //       → 403.
 //   [E] Không đường nào, không trường nào bỏ được mục tiêu; mã mới không ghi
 //       vào bảng của kế hoạch tháng.
-//   [F] Kế hoạch tháng phần Cambridge (app cũ) vẫn lưu / đọc như trước.
+//   [F] Kế hoạch tháng phần Cambridge (app cũ): bản đã lập trước vẫn lưu / đọc /
+//       gửi duyệt như trước; thêm mục Cambridge mới → 400 (Đ277).
 //   [G] Huy hiệu quản lý / cô; tin gia đình đúng MỘT lần qua hai lần duyệt;
 //       mọi thao tác có dòng nhật ký đúng mã.
 import {
@@ -677,16 +678,37 @@ try {
       && !/db\.(insert|update)\('kehoachbe_(ke|muc|muc_bai|ke_ct|bai_muc_do)'/.test(khoi));
 
   // =========================================================================
-  console.log('\n[F] Kế hoạch tháng phần Cambridge (app cũ) vẫn chạy như trước');
+  // Từ Đ277 (chủ dự án 06/12, "3 chặn"): bé lứa đã nạp lộ trình không thêm
+  // được mục Cambridge MỚI vào kế hoạch tháng; kế hoạch tháng đã lập trước vẫn
+  // lưu và gửi duyệt được. Bài canh riêng: test/ke-hoach-thang-chan-cambridge.test.mjs.
+  console.log('\n[F] Kế hoạch tháng phần Cambridge (app cũ): bản đã lập trước vẫn chạy, thêm mới bị chặn');
   const thang = homNay.slice(0, 7);
   const idMn = Object.keys(mt45).find(id => mt45[id].ma === '2Mn.01');
   const soBlockKe = dem('SELECT COUNT(*) AS n FROM kehoachbe_block_kh');
-  const luuThang = await req('PUT', '/api/kehoachbe', { cookie: GVNN, body: { classId: 'c1', thang, chuongTrinh: 'nuoc-ngoai',
-    danhSach: [{ studentId: 's1', baiHoc: [{ baiHocId: idMn, nhan: 'hoc-moi' }] }] } });
+  const luuThangVoi = (nhan) => req('PUT', '/api/kehoachbe', { cookie: GVNN, body: { classId: 'c1', thang, chuongTrinh: 'nuoc-ngoai',
+    danhSach: [{ studentId: 's1', baiHoc: [{ baiHocId: idMn, nhan }] }] } });
+  const themMoi = await luuThangVoi('hoc-moi');
+  check('PUT /api/kehoachbe thêm mục tiêu Cambridge MỚI cho bé lứa đã nạp lộ trình → 400 "lập theo block"; kế hoạch block không bị đụng',
+    themMoi.status === 400 && /theo block/.test(themMoi.data?.error || '') && dem('SELECT COUNT(*) AS n FROM kehoachbe_block_kh') === soBlockKe,
+    themMoi.data);
+  // Kế hoạch tháng Cambridge lập TRƯỚC khi trường nạp lộ trình: ghi thẳng vào
+  // bảng như dữ liệu cũ đang có trên máy.
+  csdl(DIR, c => {
+    const luc = new Date().toISOString();
+    let ke = c.prepare('SELECT id FROM kehoachbe_ke WHERE studentId = ? AND thang = ?').get('s1', thang);
+    if (!ke) {
+      c.prepare(`INSERT INTO kehoachbe_ke (id, studentId, classId, thang, trangThai, coLap, lapLuc, yKienDuyet, capNhatLuc)
+                 VALUES ('khb_cu_f', 's1', 'c1', ?, 'nhap', 't5', ?, '', ?)`).run(thang, luc, luc);
+      ke = { id: 'khb_cu_f' };
+    }
+    c.prepare(`INSERT INTO kehoachbe_muc_bai (id, keId, baiHocId, nhan, capNhatLuc) VALUES ('khmb_cu_f', ?, ?, 'hoc-moi', ?)`)
+      .run(ke.id, idMn, luc);
+  });
+  const luuThang = await luuThangVoi('on-tap');
   const docThang = (((await req('GET', `/api/kehoachbe?classId=c1&thang=${thang}`, { cookie: GVNN })).data || {}).danhSach || [])
     .find(b => b.studentId === 's1');
-  check('PUT /api/kehoachbe phần Cambridge tháng → 200, lưu 1 bé; GET đọc lại đúng bài, phần Cambridge nháp',
-    luuThang.status === 200 && luuThang.data.daLuu === 1 && (docThang?.ke?.baiHoc || []).some(b => b.baiHocId === idMn)
+  check('PUT /api/kehoachbe phần Cambridge tháng giữ bài đã có (đổi nhãn) → 200, lưu 1 bé; GET đọc lại đúng bài, phần Cambridge nháp',
+    luuThang.status === 200 && luuThang.data.daLuu === 1 && (docThang?.ke?.baiHoc || []).some(b => b.baiHocId === idMn && b.nhan === 'on-tap')
       && docThang.ke.chuongTrinh['nuoc-ngoai'].trangThai === 'nhap', [luuThang.data, docThang?.ke?.baiHoc]);
   const guiThang = await req('POST', '/api/kehoachbe/gui-duyet', { cookie: GVNN, body: { classId: 'c1', thang, chuongTrinh: 'nuoc-ngoai', studentId: 's1' } });
   check('gửi duyệt tháng phần Cambridge vẫn chạy; kế hoạch block không bị đụng',

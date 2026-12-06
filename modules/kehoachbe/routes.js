@@ -1232,7 +1232,10 @@ module.exports = (app, { db, modules }) => {
   //
   // `ctBe` (03/12): chương trình bé này học được — bài MỚI của phần khác (nhà
   // trẻ với Cambridge) bị từ chối; bài đã tích từ trước thì giữ được.
-  function docBaiHoc(x, res, ct = null, { tat = null, daTich = null, ctBe = null, tenBe = '' } = {}) {
+  //
+  // `camBlock` (06/12): bé đã lập Cambridge theo block — `ctBe` đã bỏ Cambridge,
+  // lời báo nói đúng lý do đó.
+  function docBaiHoc(x, res, ct = null, { tat = null, daTich = null, ctBe = null, tenBe = '', camBlock = false } = {}) {
     if (!x || !Array.isArray(x.baiHoc)) return null;
     const ra = [];
     const daCo = new Set();
@@ -1248,7 +1251,8 @@ module.exports = (app, { db, modules }) => {
       }
       const ctBai = chuongTrinhCuaGoc(bai.gocLinhVuc);
       if (ctBe && !ctBe.includes(ctBai) && !(daTich && daTich.has(id))) {
-        res.status(400).json({ error: `${tenNhomKhongHoc(ctBai)} nên bài "${bai.ten}" không thêm cho bé ${tenBe} được` });
+        res.status(400).json({ error: camBlock && ctBai === 'nuoc-ngoai' ? LOI_CAM_BLOCK
+          : `${tenNhomKhongHoc(ctBai)} nên bài "${bai.ten}" không thêm cho bé ${tenBe} được` });
         return undefined;
       }
       if (tat && tat.size && !(daTich && daTich.has(id)) && tat.has(conCuaBai(id))) {
@@ -1274,7 +1278,7 @@ module.exports = (app, { db, modules }) => {
 
   // Đọc mục chữ ("Việc khác") từ thân yêu cầu; `ct` = chỉ góc của chương trình
   // đó. Lỗi thì đã trả 400 và trả về undefined.
-  function docMuc(x, res, ct = null, { ctBe = null, mucCu = [], tenBe = '' } = {}) {
+  function docMuc(x, res, ct = null, { ctBe = null, mucCu = [], tenBe = '', camBlock = false } = {}) {
     const gocCt = ct ? gocCuaCt(ct) : null;
     const muc = [];
     for (const m of ((x || {}).muc || [])) {
@@ -1288,7 +1292,8 @@ module.exports = (app, { db, modules }) => {
       if (!noiDung) continue;   // ô trống là ô cô chưa định làm gì ở góc đó
       const ctMuc = chuongTrinhCuaGoc(goc);
       if (ctBe && !ctBe.includes(ctMuc) && !mucCu.some(o => o.gocLinhVuc === goc && o.noiDung === noiDung)) {
-        res.status(400).json({ error: `${tenNhomKhongHoc(ctMuc)} nên không thêm việc mới cho bé ${tenBe} được` });
+        res.status(400).json({ error: camBlock && ctMuc === 'nuoc-ngoai' ? LOI_CAM_BLOCK
+          : `${tenNhomKhongHoc(ctMuc)} nên không thêm việc mới cho bé ${tenBe} được` });
         return undefined;
       }
       muc.push({ gocLinhVuc: goc, noiDung });
@@ -2708,6 +2713,7 @@ module.exports = (app, { db, modules }) => {
     const xungDot = [];
     const tatNhom = tatCuaNhom(classId);
     const khaiLua = luaNhom.khaiCua(db, classId);
+    const luaCo = luaCoLoTrinh(classId);
     for (const x of ds) {
       const be = db.findStudent(chuoi((x || {}).studentId, 40));
       if (!be) return res.status(404).json({ error: 'Danh sách có bé không tồn tại' });
@@ -2769,15 +2775,15 @@ module.exports = (app, { db, modules }) => {
       // hoạch cho cả nhóm.
       if (db.beNgungHoSoHocTap(be.id)) { boQua.push(be.name); continue; }
 
-      const ctBe = ctCuaLua(luaKhoCuaBe(be.dob, thang, khaiLua));
+      const { ctBe, camBlock } = ctGhiThang(be, thang, khaiLua, luaCo);
       const hepCt = ctBe.length < MA_CT.length;
-      const muc = docMuc(x, res, ct, { ctBe: hepCt ? ctBe : null, mucCu: hepCt && cu ? mucCuaKe(cu.id) : [], tenBe: be.name });
+      const muc = docMuc(x, res, ct, { ctBe: hepCt ? ctBe : null, mucCu: hepCt && cu ? mucCuaKe(cu.id) : [], tenBe: be.name, camBlock });
       if (muc === undefined) return;
       // Bài tích chọn (đợt 2). `null` = màn hình không gửi trường này = không
       // đụng tới bài đã tích — bản app cũ trong điện thoại vẫn lưu ô chữ được.
       const baiHoc = docBaiHoc(x, res, ct, {
         tat: tatNhom, daTich: (tatNhom.size || hepCt) && cu ? new Set(baiCuaKe(cu.id).map(o => o.baiHocId)) : null,
-        ctBe: hepCt ? ctBe : null, tenBe: be.name,
+        ctBe: hepCt ? ctBe : null, tenBe: be.name, camBlock,
       });
       if (baiHoc === undefined) return;
       sach.push({ be, cu, muc, baiHoc });
@@ -2908,6 +2914,10 @@ module.exports = (app, { db, modules }) => {
     // Bé nhà trẻ chỉ nhận phần của chương trình bé học (03/12) — không còn gì
     // thì bỏ qua, kể tên riêng.
     const boQuaNhaTre = [];
+    // Bé đã lập Cambridge theo block (06/12): bỏ phần Cambridge, phần khác vẫn
+    // đặt — kể tên riêng.
+    const boQuaCamBlock = [];
+    const luaCo = luaCoLoTrinh(classId);
     const khaiLua = luaNhom.khaiCua(db, classId);
     const tinBai = thongTinBai(baiHoc.map(x => x.baiHocId));
     db.tx(() => {
@@ -2916,8 +2926,15 @@ module.exports = (app, { db, modules }) => {
       for (const be of beCuaNhom(classId)) {
         if (ngung.has(be.id)) { boQuaNgungHoSo.push(be.name); continue; }
         const ctBe = ctCuaLua(luaKhoCuaBe(be.dob, thang, khaiLua));
-        const mucBe = muc.filter(m => ctBe.includes(chuongTrinhCuaGoc(m.gocLinhVuc)));
-        const baiBe = baiHoc.filter(x => ctBe.includes(chuongTrinhCuaGoc((tinBai.get(x.baiHocId) || {}).gocLinhVuc)));
+        let mucBe = muc.filter(m => ctBe.includes(chuongTrinhCuaGoc(m.gocLinhVuc)));
+        const gocBai = (x) => (tinBai.get(x.baiHocId) || {}).gocLinhVuc;
+        let baiBe = baiHoc.filter(x => ctBe.includes(chuongTrinhCuaGoc(gocBai(x))));
+        if ((mucBe.some(m => laGocCam(m.gocLinhVuc)) || baiBe.some(x => laGocCam(gocBai(x)))) && camTheoBlock(be, luaCo)) {
+          boQuaCamBlock.push(be.name);
+          mucBe = mucBe.filter(m => !laGocCam(m.gocLinhVuc));
+          baiBe = baiBe.filter(x => !laGocCam(gocBai(x)));
+          if (!mucBe.length && !baiBe.length) continue;
+        }
         if (!mucBe.length && !baiBe.length) { boQuaNhaTre.push(be.name); continue; }
         let k = db.first('kehoachbe_ke',
           'SELECT * FROM kehoachbe_ke WHERE studentId = ? AND thang = ?', [be.id, thang]);
@@ -2972,8 +2989,11 @@ module.exports = (app, { db, modules }) => {
         daDat += 1;
       }
     });
+    // Cả lượt chỉ có Cambridge (app cũ ở tab Cambridge): không ghi dòng nào,
+    // nói lý do thay vì báo "đã đặt cho 0 bé".
+    if (!daDat && boQuaCamBlock.length) return res.status(400).json({ error: LOI_CAM_BLOCK });
     db.audit(req.user.id, 'kehoachbe-dat-ca-nhom', classId, { thang, daDat, soMuc: muc.length, soBai: baiHoc.length });
-    res.json({ ok: true, daDat, boQua, boQuaNgungHoSo, boQuaNhaTre });
+    res.json({ ok: true, daDat, boQua, boQuaNgungHoSo, boQuaNhaTre, boQuaCamBlock });
   });
 
   // CHÉP THÁNG TRƯỚC — đường tắt số hai.
@@ -3011,6 +3031,9 @@ module.exports = (app, { db, modules }) => {
     // Môn cơ sở đang tắt thì không chép sang tháng mới (góp ý 18/11).
     const tatChep = tatCuaNhom(classId);
     const khaiChep = luaNhom.khaiCua(db, classId);
+    // Bé đã lập Cambridge theo block (06/12): không chép phần Cambridge.
+    const luaCoChep = luaCoLoTrinh(classId);
+    const boQuaCamBlockChep = [];
     const luc = new Date().toISOString();
     let daChep = 0;
     let boQua = 0;
@@ -3050,6 +3073,11 @@ module.exports = (app, { db, modules }) => {
         if (ct) bai = bai.filter(m => chuongTrinhCuaGoc(m.gocLinhVuc) === ct);
         if (chiTiepTuc) bai = bai.filter(laTiep);
         else bai = [...bai.filter(laTiep), ...bai.filter(m => !laTiep(m))];
+        if ((muc.some(m => laGocCam(m.gocLinhVuc)) || bai.some(m => laGocCam(m.gocLinhVuc))) && camTheoBlock(be, luaCoChep)) {
+          boQuaCamBlockChep.push(be.name);
+          muc = muc.filter(m => !laGocCam(m.gocLinhVuc));
+          bai = bai.filter(m => !laGocCam(m.gocLinhVuc));
+        }
         if (!muc.length && !bai.length) continue;
 
         let id = nay && nay.id;
@@ -3085,8 +3113,9 @@ module.exports = (app, { db, modules }) => {
         daChep += 1;
       }
     });
+    if (!daChep && boQuaCamBlockChep.length) return res.status(400).json({ error: LOI_CAM_BLOCK });
     db.audit(req.user.id, 'kehoachbe-chep-thang', classId, { thang, tuThang: truoc, daChep });
-    res.json({ ok: true, thang, tuThang: truoc, daChep, boQua, boQuaNgungHoSo: boQuaNgungHoSoChep });
+    res.json({ ok: true, thang, tuThang: truoc, daChep, boQua, boQuaNgungHoSo: boQuaNgungHoSoChep, boQuaCamBlock: boQuaCamBlockChep });
   });
 
   // =========================================================================
@@ -3608,10 +3637,10 @@ module.exports = (app, { db, modules }) => {
       if (!ctDx) return res.status(400).json({ error: 'Bản sửa cần ghi rõ phần chương trình nào' });
       const daTich = new Set(baiCuaKe(k.id).map(o => o.baiHocId));
       const beDx = db.findStudent(k.studentId) || {};
-      const ctBe = ctCuaLua(luaKhoCuaBe(beDx.dob, k.thang, luaNhom.khaiCua(db, k.classId)));
-      const bai = docBaiHoc(b.ban, res, ctDx, { tat: tatCuaNhom(k.classId), daTich, ctBe, tenBe: beDx.name || '' });
+      const { ctBe, camBlock } = ctGhiThang(beDx, k.thang, luaNhom.khaiCua(db, k.classId), luaCoLoTrinh(k.classId));
+      const bai = docBaiHoc(b.ban, res, ctDx, { tat: tatCuaNhom(k.classId), daTich, ctBe, tenBe: beDx.name || '', camBlock });
       if (bai === undefined) return;
-      const muc = docMuc(b.ban, res, ctDx, { ctBe, mucCu: mucCuaKe(k.id), tenBe: beDx.name || '' });
+      const muc = docMuc(b.ban, res, ctDx, { ctBe, mucCu: mucCuaKe(k.id), tenBe: beDx.name || '', camBlock });
       if (muc === undefined) return;
       if (!(bai || []).length && !muc.length) {
         return res.status(400).json({ error: 'Bản sửa cần còn ít nhất một bài hoặc một việc' });
@@ -3698,6 +3727,19 @@ module.exports = (app, { db, modules }) => {
       }
       if (ban.baiHoc.some(x => !db.first('kehoachbe_baihoc', 'SELECT id FROM kehoachbe_baihoc WHERE id = ?', [x.baiHocId]))) {
         return res.status(400).json({ error: 'Có bài học trong bản sửa không còn trong danh mục — cô gửi lại đề xuất nhé' });
+      }
+      // Bản sửa phần Cambridge gửi từ trước khi bé chuyển sang lập theo block
+      // (06/12): còn bài / việc Cambridge MỚI thì không thay vào kế hoạch tháng.
+      const beDx = db.findStudent(k.studentId);
+      if (ban.chuongTrinh === 'nuoc-ngoai' && beDx && camTheoBlock(beDx, luaCoLoTrinh(k.classId))) {
+        const daTich = new Set(baiCuaKe(k.id).map(o => o.baiHocId));
+        const mucCu = mucCuaKe(k.id);
+        if (ban.baiHoc.some(x => !daTich.has(x.baiHocId))
+          || ban.muc.some(m => !mucCu.some(o => o.gocLinhVuc === m.gocLinhVuc && o.noiDung === m.noiDung))) {
+          return res.status(400).json({
+            error: 'Bản sửa này thêm mục Cambridge mới, mà Cambridge của bé nay lập theo block — anh/chị từ chối đề xuất và nhờ cô lập ở kế hoạch theo block nhé.',
+          });
+        }
       }
     }
     const luc = new Date().toISOString();
@@ -3873,6 +3915,33 @@ module.exports = (app, { db, modules }) => {
       lua = luaKhoCuaBe(be.dob, moc.slice(0, 7), khai);
     }
     return { lua: LUA_MAU_GIAO.includes(lua) ? lua : '', khongHoc: lua === '0-3', chuaRoLua: !lua };
+  }
+
+  // CAMBRIDGE NAY LẬP THEO BLOCK — KẾ HOẠCH THÁNG KHÔNG NHẬN MỤC CAMBRIDGE MỚI
+  // (chủ dự án 06/12, Đ277). Bản app cũ còn trong điện thoại vẫn có lối lập
+  // Cambridge theo tháng. Bé thuộc lứa đã nạp lộ trình — cùng khoá `loTrinh`
+  // mà màn hình dùng để chuyển tab Cambridge sang kế hoạch block — thì mọi
+  // đường ghi kế hoạch tháng chặn THÊM MỚI phần Cambridge; mục đã có giữ
+  // nguyên (cùng luật "chỉ chặn thêm mới" của nhà trẻ, 03/12). Lứa chưa nạp lộ
+  // trình thì như cũ.
+  const LOI_CAM_BLOCK = 'Cambridge nay lập theo block nên không thêm mục Cambridge mới vào kế hoạch tháng được. '
+    + 'Cô lập ở kế hoạch theo block — chưa thấy thì mở lại app để cập nhật bản mới.';
+  // Lứa đã có lộ trình Cambridge ở cơ sở của nhóm — tính MỘT lần mỗi yêu cầu.
+  const luaCoLoTrinh = (classId) => new Set(loTrinhChoKe(tatCuaNhom(classId)).map(l => l.lua));
+  const laGocCam = (goc) => chuongTrinhCuaGoc(goc) === 'nuoc-ngoai';
+  function camTheoBlock(be, luaCo) {
+    if (!luaCo.size) return false;
+    try {
+      const l = luaCambridgeCuaBe(be, lichNhom(be.classId), lichRiengCua(be.id, be.classId));
+      return !!l.lua && luaCo.has(l.lua);
+    } catch (_) { return false; }   // bảng lịch chưa có (máy cũ): như trước
+  }
+  // Chương trình kế hoạch THÁNG của bé nhận mục MỚI: theo lứa (nhà trẻ không
+  // có Cambridge), bỏ Cambridge khi bé đã lập theo block.
+  function ctGhiThang(be, thang, khai, luaCo) {
+    const ct = ctCuaLua(luaKhoCuaBe(be.dob, thang, khai));
+    const camBlock = camTheoBlock(be, luaCo);
+    return { ctBe: camBlock ? ct.filter(c => c !== 'nuoc-ngoai') : ct, camBlock };
   }
   // Số block của lứa = block lớn nhất trong các làn của lứa đó (cả nhóm: mọi
   // làn); chưa nạp lộ trình thì 6 như Cambridge.

@@ -22,6 +22,12 @@
 //   [F] Kế hoạch tháng: phần Cambridge tối đa 120 mục một bé một tháng (chủ dự
 //       án 03/12), phần khác vẫn 40; bé nhà trẻ không có Cambridge; môn cơ sở
 //       tắt thì làn đó vắng.
+//
+// Từ Đ277 (chủ dự án 06/12, "3 chặn") bé thuộc lứa đã nạp lộ trình lập
+// Cambridge theo block — kế hoạch tháng không nhận mục tiêu Cambridge MỚI cho
+// bé đó (bài canh riêng: test/ke-hoach-thang-chan-cambridge.test.mjs). Nên ở
+// [B] tích mục tiêu cho bé 4–5 nay phải 400, và trần 120 ở [F] thử trên bé
+// 5–6 tuổi — lứa chưa nạp lộ trình, vẫn lập Cambridge theo tháng như cũ.
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
   batPhanHe, HOM_NAY, GOC,
@@ -242,8 +248,8 @@ try {
   const ke45 = await req('PUT', '/api/kehoachbe', { cookie: QL, body: { classId: 'c1', thang: THANG, chuongTrinh: 'nuoc-ngoai',
     danhSach: [{ studentId: be45.studentId, muc: [], baiHoc: camMoi }] } });
   const doc45 = ((await nhom()).danhSach || []).find(x => x.studentId === be45.studentId)?.ke?.baiHoc || [];
-  check('tích 2 mục tiêu cho bé 4–5 → 200, đọc lại ra đúng câu mục tiêu',
-    ke45.status === 200 && camMoi.every(c => doc45.some(b => b.baiHocId === c.baiHocId && b.ten === mtM.find(m => m.id === c.baiHocId).ten)), doc45);
+  check('kế hoạch THÁNG tích 2 mục tiêu cho bé 4–5 (lứa đã nạp lộ trình) → 400 "lập theo block", không ghi (Đ277)',
+    ke45.status === 400 && /theo block/.test(ke45.data?.error || '') && !camMoi.some(c => doc45.some(b => b.baiHocId === c.baiHocId)), [ke45.data, doc45]);
 
   const truocLai = demBon();
   const xemLai = await nap({ tep: haiTep });
@@ -607,28 +613,35 @@ try {
   const esl = (dF.baiHoc || []).filter(b => b.laMucTieu && b.linhVucCon === 'cam-giao-tiep' && b.luaApDung.join(',') === '4-5')
     .sort((a, b) => a.thuTuLoTrinh - b.thuTuLoTrinh);
   check('màn lập thấy 130 mục tiêu ESL của lứa 4–5', esl.length === 130, esl.length);
-  const NN = (await login('giaovien.nn', '123456')).cookie;
-  const luuCam = (soBai, cookie = NN) => req('PUT', '/api/kehoachbe', { cookie, body: { classId: 'c1', thang: THANG, chuongTrinh: 'nuoc-ngoai',
-    danhSach: [{ studentId: be45.studentId, muc: [], baiHoc: esl.slice(0, soBai).map(b => ({ baiHocId: b.id, nhan: 'hoc-moi' })) }] } });
-  const docCam = async () => (((await nhom()).danhSach || []).find(x => x.studentId === be45.studentId)?.ke?.baiHoc || [])
+  const NN = (await login('giaovien.nn', '123456')).cookie;   // cô Cambridge của c1 và c2
+  // Bé 5–6 tuổi (s2, nhóm c2): lứa chưa nạp lộ trình nên vẫn lập Cambridge
+  // theo tháng (Đ277) — trần 120 thử trên bé này.
+  const BE56 = 's2';
+  const nhomC2 = async (thang = THANG) => (await req('GET', `/api/kehoachbe?classId=c2&thang=${thang}`, { cookie: NN })).data || {};
+  const luaBe56 = (await req('GET', `/api/kehoachbe/block?studentId=${BE56}`, { cookie: QL })).data?.lua;
+  check('chuẩn bị: bé s2 học Cambridge lứa 5–6 — lứa chưa nạp lộ trình', luaBe56 === '5-6'
+    && !((await nhomC2()).loTrinh || []).some(l => l.lua === '5-6'), luaBe56);
+  const luuCam = (soBai, cookie = NN) => req('PUT', '/api/kehoachbe', { cookie, body: { classId: 'c2', thang: THANG, chuongTrinh: 'nuoc-ngoai',
+    danhSach: [{ studentId: BE56, muc: [], baiHoc: esl.slice(0, soBai).map(b => ({ baiHocId: b.id, nhan: 'hoc-moi' })) }] } });
+  const docCam = async () => (((await nhomC2()).danhSach || []).find(x => x.studentId === BE56)?.ke?.baiHoc || [])
     .filter(b => b.gocLinhVuc === 'cambridge');
   const c60 = await luuCam(60);
   const sau60 = await docCam();
-  check('cô Cambridge lưu 60 mục tiêu (hơn 40) cho bé 4–5 → 200, đọc lại đủ 60 câu đúng',
+  check('cô Cambridge lưu 60 mục tiêu (hơn 40) cho bé 5–6 → 200, đọc lại đủ 60 câu đúng',
     c60.status === 200 && sau60.length === 60 && esl.slice(0, 60).every(b => sau60.some(x => x.baiHocId === b.id && x.ten === b.ten)), [c60.data, sau60.length]);
   const c120 = await luuCam(120);
   check('đúng 120 mục tiêu → 200', c120.status === 200 && (await docCam()).length === 120, c120.data);
   const c121 = await luuCam(121);
   check('121 mục tiêu → 400 "tối đa 120 bài Cambridge", kế hoạch giữ 120',
     c121.status === 400 && /tối đa 120 bài Cambridge/.test(c121.data?.error || '') && (await docCam()).length === 120, c121.data);
-  const caNhom121 = await req('POST', '/api/kehoachbe/dat-ca-nhom', { cookie: NN, body: { classId: 'c1', thang: THANG, chuongTrinh: 'nuoc-ngoai',
+  const caNhom121 = await req('POST', '/api/kehoachbe/dat-ca-nhom', { cookie: NN, body: { classId: 'c2', thang: THANG, chuongTrinh: 'nuoc-ngoai',
     muc: [], baiHoc: esl.slice(0, 121).map(b => ({ baiHocId: b.id, nhan: 'hoc-moi' })) } });
   check('đặt cả nhóm 121 mục tiêu Cambridge → 400 cùng trần 120', caNhom121.status === 400 && /120/.test(caNhom121.data?.error || ''), caNhom121.data);
   const [nam, thg] = THANG.split('-').map(Number);
   const THANG_SAU = thg === 12 ? `${nam + 1}-01` : `${nam}-${String(thg + 1).padStart(2, '0')}`;
-  const chep = await req('POST', '/api/kehoachbe/chep-thang-truoc', { cookie: NN, body: { classId: 'c1', thang: THANG_SAU, chuongTrinh: 'nuoc-ngoai' } });
-  const sauChep = ((((await req('GET', `/api/kehoachbe?classId=c1&thang=${THANG_SAU}`, { cookie: NN })).data || {}).danhSach || [])
-    .find(x => x.studentId === be45.studentId)?.ke?.baiHoc || []).filter(b => b.gocLinhVuc === 'cambridge');
+  const chep = await req('POST', '/api/kehoachbe/chep-thang-truoc', { cookie: NN, body: { classId: 'c2', thang: THANG_SAU, chuongTrinh: 'nuoc-ngoai' } });
+  const sauChep = (((await nhomC2(THANG_SAU)).danhSach || [])
+    .find(x => x.studentId === BE56)?.ke?.baiHoc || []).filter(b => b.gocLinhVuc === 'cambridge');
   check('chép tháng trước sang tháng sau: đủ 120 mục tiêu Cambridge (không bị cắt còn 40)',
     chep.status === 200 && sauChep.length === 120, [chep.data, sauChep.length]);
 

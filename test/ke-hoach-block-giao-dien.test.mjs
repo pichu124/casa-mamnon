@@ -493,9 +493,22 @@ async function chay(nhan, viewport, mobile, cong0) {
 
     // =======================================================================
     console.log('\n[7] Kế hoạch tháng Cambridge cũ: nút "#kb-cam-thang-cu" chỉ cho bé có bản đó');
+    // Bản tháng lập TRƯỚC khi trường nạp lộ trình — ghi thẳng vào bảng như dữ
+    // liệu cũ trên máy: từ Đ277 máy chủ không nhận mục Cambridge MỚI vào kế
+    // hoạch tháng cho bé lứa đã nạp lộ trình (s5, 3–4 tuổi).
     const nhapThang = await req('PUT', '/api/kehoachbe', { cookie: NN, body: { classId: 'c1', thang: THANG, chuongTrinh: 'nuoc-ngoai',
-      danhSach: [{ studentId: 's5', capNhatLucGoc: null, muc: [{ gocLinhVuc: 'cambridge', noiDung: 'Nghe và làm theo hai chỉ dẫn (thử)' }], baiHoc: [] }] } });
-    check('(dựng cảnh) app cũ vẫn lưu được phần Cambridge tháng cho s5 → 200', nhapThang.status === 200, nhapThang.data);
+      danhSach: [{ studentId: 's5', capNhatLucGoc: null, muc: [{ gocLinhVuc: 'cambridge', noiDung: 'Việc Cambridge mới (thử)' }], baiHoc: [] }] } });
+    check('(dựng cảnh) app cũ thêm việc Cambridge tháng mới cho s5 → 400 (Đ277)', nhapThang.status === 400, nhapThang.data);
+    {
+      const c = new Database(path.join(DIR, 'school.db'));
+      try {
+        const luc = new Date().toISOString();
+        c.prepare(`INSERT INTO kehoachbe_ke (id, studentId, classId, thang, trangThai, coLap, lapLuc, yKienDuyet, capNhatLuc)
+                   VALUES ('khb_cu_s5', 's5', 'c1', ?, 'nhap', 't5', ?, '', ?)`).run(THANG, luc, luc);
+        c.prepare(`INSERT INTO kehoachbe_muc (id, keId, gocLinhVuc, noiDung, capNhatLuc)
+                   VALUES ('khm_cu_s5', 'khb_cu_s5', 'cambridge', 'Nghe và làm theo hai chỉ dẫn (thử)', ?)`).run(luc);
+      } finally { c.close(); }
+    }
     await dangNhap('giaovien.nn', '123456');
     await moKeHoach();
     await page.waitForSelector('#kb-blk-lich', { timeout: 10000 });
