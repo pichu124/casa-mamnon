@@ -16,6 +16,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Phản hồi trường 03/12 (Đ272–Đ274): thực đơn đúng mẫu, Kế hoạch của bé theo lứa, giao diện theo website** → khung “Đ272–Đ274” ngay dưới đây
 - **Lộ trình Cambridge theo Block / Tuần (Đ275): nạp 9 tệp, chèn tuần ôn tập / kiểm tra** → khung “Đ275” ngay dưới đây
 - **Kế hoạch Cambridge theo block (Đ276): lịch block nhóm / bé, đủ 100% mục tiêu, nhìn lại cuối block, gia đình xem** → khung “Đ276” ngay dưới đây
+- **Bốn việc chủ dự án chốt sau Đ276 (Đ277): "Mở lại" giữ bản đã duyệt, chặn Cambridge theo tháng, báo cáo tháng điền Cambridge, siết bộ canh quyền** → khung “Đ277” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -42,6 +43,45 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > `dontra_*` và ảnh trong `uploads/` của máy đã chạy bản cũ không bị đụng tới, vẫn
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
+
+### Đ277 — bốn việc chủ dự án chốt sau Đ276 (06/12/2026)
+
+Chủ dự án trả lời bảy việc còn mở của Đ276: *"1 chưa · 2A · 3 chặn · 4A · 5 sửa"* (6 và 7 người làm tự lo).
+
+- **(1) Bảng thử trưa 04/12** — chưa từng chạy trên máy của trường: không chép gì.
+- **(2A) Quản lý "Mở lại" kế hoạch block đã duyệt → gia đình vẫn thấy bản đã duyệt lần trước** cho tới khi duyệt lại
+  (bản chụp mục tiêu sẵn có; lời nhắn đã duyệt chép sang bảng mới `kehoachbe_block_ban_ghi_chu` lúc mở lại). Không
+  lộ chữ nháp, lý do mở lại, mã mục tiêu; kế hoạch chưa từng duyệt vẫn không hiện. Kế hoạch đã mở lại trước bản này
+  (chỉ máy thử) → lời nhắn trống. Cô / quản lý xem Hành trình lúc mở lại cũng thấy bản gia đình đang thấy.
+- **(3) Máy chủ chặn THÊM MỚI mục Cambridge vào kế hoạch tháng** cho bé thuộc lứa đã nạp lộ trình block — đủ 5 đường
+  ghi (lưu, đề xuất sửa, duyệt đề xuất, "Chép tháng trước", "Đặt cả nhóm"); câu báo "Cambridge nay lập theo block …
+  mở lại app để cập nhật bản mới". Mục Cambridge cũ vẫn đọc, lưu, gửi duyệt; lứa chưa nạp như cũ; Montessori / Thể
+  chất không đổi; "Chép" / "Đặt cả nhóm" bỏ êm phần Cambridge (khoá `boQuaCamBlock`). Lối "Xem kế hoạch tháng
+  Cambridge đã lập" ở bản mới chỉ hoàn tất phần đã có: không bày bài mới, không "Chọn nhanh cả tuần", ô "Việc khác"
+  đã có chữ chỉ đọc.
+- **(4A) Báo cáo học tập tháng: ô Cambridge còn trống điền sẵn mục tiêu của các tuần rơi vào tháng**, lấy từ kế hoạch
+  block đã duyệt (bản chụp; kể cả lúc đang "Mở lại"), câu tiếng Anh gom theo môn, không mã / mức độ / %. Tuần tính
+  theo làn lộ trình sống (đếm cả tuần trống chèn giữa block); làn thiếu tuần đã chụp thì cả môn đếm theo bản chụp.
+  Ô dài cắt ở ranh giới dòng (2000 ký tự). "Mời chữ" cũng có gợi ý này. Kế hoạch tháng có mục Cambridge cũ → như cũ.
+- **(5) SIẾT `test/quyen-du-lieu-be.test.mjs`** (chủ dự án duyệt): bỏ ghi chú trước khi quét, chỉ tính LỜI GỌI thật
+  của hàm canh. Bản cũ còn hở rộng hơn đã biết (biến một hai chữ, tên trùng tiền tố cũng được tính). Ba đường thật đỏ
+  sau khi siết — không đường nào thiếu quyền thật: hai màn "Chờ duyệt" nay gọi thẳng `canAccessStudent` từng bé; một
+  khối nhatky đổi chỗ. GOC_CANH vẫn 11 tên, MIEN rỗng; thêm 6 phép thử ngược (bản cũ trượt cả).
+- **(6)** Hướng dẫn thử 6.26: tắt môn theo cơ sở nay xem ở kế hoạch block.
+- Kiểm chứng trên app thật (9 tệp thật): ĐẠT cả 4 kịch bản. Vòng rà: không chặn; 2 góp ý đã sửa (tuần ẩn sau duyệt ở
+  báo cáo, ô chữ cũ sửa được ở lối tháng cũ).
+- Bài mới: `ke-hoach-thang-chan-cambridge` (37), `bao-cao-cambridge-block` (45); bổ sung `hanh-trinh-block-cambridge`
+  [7], `ke-hoach-block-giao-dien` [7], `quyen-du-lieu-be` [6]. Sửa theo luật mới (không bỏ phép kiểm):
+  `ke-hoach-lo-trinh-cambridge`, `ke-hoach-block-cambridge`.
+
+**Cổng cuối (06/12):** GATE_FULL_277; GATE_GD_277.
+
+**Còn mở:** (1) màn "Chờ duyệt" của quản lý hỏi quyền từng bé (mất một phần tối ưu Đ261f: 866 → ~1.148 truy vấn với
+300 bé) — muốn nhanh lại thì chủ dự án duyệt thêm hàm lô `beDuocXemTrong` vào bộ canh (là NỚI, chưa làm); (2) luật
+"tuần nào thuộc block nào" có hai bản chép (kehoachbe `blockHieuLuc`, baocaohoctap `tuanCuaBlock`) — chưa có bài đối
+chiếu; (3) ngày tuần của báo cáo đi theo làn sống — văn phòng chèn / dời tuần sau duyệt thì tuần có thể đổi tháng;
+(4) bộ canh quyền vẫn cắt "thân" đường theo mốc kế tiếp, không theo ngoặc (đã ghi trong bài); (5) việc còn mở (4)
+và (6) của Đ276 vẫn còn — (1), (2), (3), (5), (7) đã xong ở đợt này.
 
 ### Đ276 — kế hoạch Cambridge theo block cho từng bé (04/12/2026)
 
