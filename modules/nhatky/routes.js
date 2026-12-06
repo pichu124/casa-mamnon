@@ -560,27 +560,6 @@ module.exports = (app, { db, modules }) => {
     });
   });
 
-  // NHẬT KÝ NGÀY CÓ DÙNG VỚI NGƯỜI NÀY KHÔNG.
-  //
-  // Nhà trường 07/09: "Nhật ký ngày sẽ được tự động bỏ đi với các bạn không
-  // phải lớp nhà trẻ." Trang chủ hỏi đường này trước khi vẽ ô (module.json
-  // khai `dieuKienHien`), nên cô nhóm Lá không thấy một ô mà cô không dùng.
-  //
-  // Hỏi ĐÚNG MỘT CÂU với chỗ khác: `coSoNhaTre` — lời khai của nhóm trước,
-  // ngày sinh sau (Đ193, việc 8). Trước đợt này đường đây đi thẳng vào
-  // `laNhaTre`, nên trường khai nhóm là mẫu giáo mà ô vẫn nằm trên trang chủ
-  // của gia đình, hoặc ngược lại — cô thấy ô mà mở ra không có bé nào.
-  //   • cô: ít nhất một bé có sổ nhà trẻ trong (các) nhóm cô phụ trách;
-  //   • gia đình: ít nhất một con có sổ nhà trẻ;
-  //   • văn phòng: luôn hiện — văn phòng nhìn cả trường, có nhóm nhà trẻ.
-  // Chỉ ẨN Ô, không chặn API: đường /api/nhatky vẫn trả lời cho mọi người có
-  // quyền, để dữ liệu đã ghi không bao giờ thành "không đọc được".
-  app.get('/api/nhatky/pham-vi', (req, res) => {
-    if (req.user.role === 'admin') return res.json({ hien: true });
-    const ds = db.studentsOf(req.user) || [];
-    res.json({ hien: ds.some(b => coSoNhaTre(b)) });
-  });
-
   // BỮA ĂN THEO CƠ SỞ (góp ý 18/11, Đ260g) — "Với bữa sữa chiều thì ở 1 cơ sở
   // sẽ không có. Có cách nào bỏ đi không, 2 cơ sở kia thì có bữa này."
   //
@@ -620,6 +599,27 @@ module.exports = (app, { db, modules }) => {
     db.audit(req.user.id, 'nhatky-bua-coso', cs.id, { bua, tat: body.tat });
     const sau = buaTatCua(cs.id);
     res.json({ ok: true, campusId: cs.id, tat: MA_BUA.filter(ma => sau.has(ma)) });
+  });
+
+  // NHẬT KÝ NGÀY CÓ DÙNG VỚI NGƯỜI NÀY KHÔNG.
+  //
+  // Nhà trường 07/09: "Nhật ký ngày sẽ được tự động bỏ đi với các bạn không
+  // phải lớp nhà trẻ." Trang chủ hỏi đường này trước khi vẽ ô (module.json
+  // khai `dieuKienHien`), nên cô nhóm Lá không thấy một ô mà cô không dùng.
+  //
+  // Hỏi ĐÚNG MỘT CÂU với chỗ khác: `coSoNhaTre` — lời khai của nhóm trước,
+  // ngày sinh sau (Đ193, việc 8). Trước đợt này đường đây đi thẳng vào
+  // `laNhaTre`, nên trường khai nhóm là mẫu giáo mà ô vẫn nằm trên trang chủ
+  // của gia đình, hoặc ngược lại — cô thấy ô mà mở ra không có bé nào.
+  //   • cô: ít nhất một bé có sổ nhà trẻ trong (các) nhóm cô phụ trách;
+  //   • gia đình: ít nhất một con có sổ nhà trẻ;
+  //   • văn phòng: luôn hiện — văn phòng nhìn cả trường, có nhóm nhà trẻ.
+  // Chỉ ẨN Ô, không chặn API: đường /api/nhatky vẫn trả lời cho mọi người có
+  // quyền, để dữ liệu đã ghi không bao giờ thành "không đọc được".
+  app.get('/api/nhatky/pham-vi', (req, res) => {
+    if (req.user.role === 'admin') return res.json({ hien: true });
+    const ds = db.studentsOf(req.user) || [];
+    res.json({ hien: ds.some(b => coSoNhaTre(b)) });
   });
 
   // Một bản ghi thực đơn → đúng ba ô ăn của nhật ký (hình dạng đời cũ, màn gia
