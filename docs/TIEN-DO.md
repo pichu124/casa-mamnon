@@ -84,6 +84,11 @@ hoạch của bé, Hành trình, Báo cáo học tập, Nhật ký) 0 đỏ — 
 block không theo thứ tự, làn rỗng); có đối chứng sửa giả. Đã thử ngược: sửa thật bản báo cáo → đỏ. Đổi tên / dời
 hàm cũng đỏ. Cổng đầy đủ chạy lại sau khi thêm bài: 231 tệp / 13.098 phép, 0 đỏ.
 
+**Hướng dẫn thử đã chép lên bản chính (06/12):** mọi bản sửa ở kho trước (26/11 → 06/12) đã chép lên hai tài liệu
+trên claude.ai (bản đầy đủ: 224 dòng, thêm 6.28–6.30 với ô chọn Kết quả; bản thử nhanh: A13, B6, C4, C14). Xuất lại
+và so từng dòng với `docs/HUONG-DAN-KIEM-THU.md`, `docs/HUONG-DAN-THU-NHANH.md`: khớp hết, chỉ khác tên người viết
+ở dòng ngày (tên người không lưu vào kho). Bảng mật khẩu trên bản chính vẫn để trống.
+
 **Còn mở:** (1) màn "Chờ duyệt" của quản lý hỏi quyền từng bé (mất một phần tối ưu Đ261f: 866 → ~1.148 truy vấn với
 300 bé) — chủ dự án chốt 06/12: để nguyên; (2) ~~luật "tuần nào thuộc block nào" có hai bản chép~~ — có bài đối
 chiếu (trên); (3) ngày tuần của báo cáo đi theo làn sống — văn phòng chèn / dời tuần sau duyệt thì tuần có thể đổi

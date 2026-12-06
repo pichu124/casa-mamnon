@@ -18,7 +18,7 @@
 > được bản chính thì đừng sửa riêng tệp này: ghi việc cần sửa vào `docs/VIEC-DANG-DO.md` và
 > báo chủ dự án.
 >
-> **Chép từ bản chính lần cuối: 25/11/2026.** Bản 26/11 (Đ261g, thêm mục “Thử 15 phút trước khi dùng thật”; rồi Đ261z sửa T8, A5, A19, B6, C4, D4 và bảng “Ưu tiên” theo các bản vá Đ261a–f) sửa ở kho TRƯỚC, chờ chép lên bản chính trên claude.ai. Bản 01/12 (Đ264z) sửa ở kho TRƯỚC, chờ chép lên bản chính. Bản 04/12 (Đ276: A13, C14) cũng sửa ở kho TRƯỚC, chờ chép lên bản chính.
+> **Chép từ bản chính lần cuối: 06/12/2026.** Các bản 26/11 (Đ261g, thêm mục “Thử 15 phút trước khi dùng thật”; Đ261z), 01/12 (Đ264z) và 04/12 (Đ276: A13, C14) sửa ở kho trước, đã chép lên bản chính trên claude.ai ngày 06/12/2026; hai bên khớp từng chữ (trừ tên người viết ở dòng ngày).
 
 # Hướng dẫn thử nhanh app CASA Mầm non
 
