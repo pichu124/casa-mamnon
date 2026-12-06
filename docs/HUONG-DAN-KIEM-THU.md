@@ -27,7 +27,7 @@
 > báo chủ dự án. Hai bản đã từng lệch nhau một lần (bản trên claude.ai nằm lại ở 16/10 trong
 > khi đợt Đ239 chỉ sửa tệp này).
 >
-> **Chép từ bản chính lần cuối: 25/11/2026.** Bản 26/11 (Đ261g, rồi Đ261z theo các bản vá Đ261a–f) sửa ở kho TRƯỚC, chờ chép lên bản chính trên claude.ai. Bản 01/12 (Đ264z) sửa ở kho TRƯỚC, chờ chép lên bản chính. Các bản 03/12 (Đ272–Đ275), 04/12 (Đ276) và 06/12 (Đ277) cũng sửa ở kho TRƯỚC, chờ chép lên bản chính. Mã từng việc của các đợt Đ241–Đ260 ghi ở
+> **Chép từ bản chính lần cuối: 06/12/2026.** Các bản 26/11 (Đ261g, Đ261z), 01/12 (Đ264z), 03/12 (Đ272–Đ275), 04/12 (Đ276) và 06/12 (Đ277) sửa ở kho trước, đã chép lên bản chính trên claude.ai ngày 06/12/2026; hai bên khớp từng chữ (trừ tên người viết ở dòng ngày). Mã từng việc của các đợt Đ241–Đ260 ghi ở
 > `docs/TIEN-DO.md`; chi tiết từng góp ý của trường ở `docs/PHAN-HOI-TRUONG-2010.md` (đợt 20/10) và mục Đ260 của `docs/TIEN-DO.md` (đợt 18/11).
 >
 > **Không bao giờ điền mật khẩu vào bản này.** Kho mã không chứa mật khẩu hay dữ liệu thật
