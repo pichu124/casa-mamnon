@@ -1116,13 +1116,18 @@ module.exports = (app, { db, modules }) => {
   // câu tiếng Anh theo môn, KHÔNG mã, KHÔNG loại, KHÔNG nhìn lại (mức độ, nhận
   // xét, việc làm tiếp là lớp 2 — QUY TẮC 4: không điểm, không mức ở đây).
   //
+  // "MỞ LẠI" (Đ277, cùng luật Hành trình): kế hoạch về nháp / chờ duyệt / trả
+  // lại mà còn bản chụp của lần duyệt trước thì vẫn đọc bản chụp ấy. Chưa
+  // từng duyệt thì không có bản chụp nên không điền.
+  //
   // TUẦN NÀO RƠI VÀO THÁNG NÀO: tuần thứ i (đếm từ 1) của một môn trong block
   // bắt đầu ngày `tuNgay` của kế hoạch + (i − 1) × 7; tuần thuộc tháng chứa
   // ngày bắt đầu ấy. `tuNgay` là ngày bắt đầu block theo lịch của bé (lịch
-  // riêng thắng lịch nhóm), Kế hoạch của bé ghi sẵn vào kế hoạch. Thứ tự tuần
-  // đếm trên các tuần CÓ MỤC trong bản chụp (theo `thuTuTuan`) — tính lại
-  // bằng chính dữ liệu, không gọi sang phân hệ kia (cùng lý do đầu tệp). Tuần
-  // củng cố có mục thì được tính như mọi tuần.
+  // riêng thắng lịch nhóm), Kế hoạch của bé ghi sẵn vào kế hoạch. Thứ tự i
+  // đếm trên LÀN SỐNG (`tuanCuaBlock`) — kể cả tuần không mục tiêu văn phòng
+  // chèn giữa block ("Kiểm tra", "Ôn tập"). Tuần của bản chụp không còn trong
+  // làn (đã ẩn / xoá) hoặc máy chưa có bảng lộ trình thì đếm trên các tuần có
+  // mục của bản chụp (theo `thuTuTuan`). Tuần củng cố được tính như mọi tuần.
   //
   // Trả chữ để điền ('' nếu không có gì). Tắt Kế hoạch của bé hay máy cũ chưa
   // có bảng block → '', không lỗi.
@@ -1134,6 +1139,42 @@ module.exports = (app, { db, modules }) => {
     x.setUTCDate(x.getUTCDate() + n);
     return x.toISOString().slice(0, 10);
   }
+  // Các tuần ĐANG DÙNG của một làn lộ trình, theo block: Map soBlock → [tuanId]
+  // theo thứ tự. Block của tuần chép đúng luật `blockHieuLuc`
+  // (modules/kehoachbe/routes.js), tính trên CẢ làn kể cả tuần ẩn như
+  // `boLoTrinh` bên đó: tuần có cột `soBlock` theo cột ấy; tuần chèn đời Đ275
+  // (cột trống) theo tuần đứng trước gần nhất có block, đứng đầu làn thì theo
+  // tuần đứng sau gần nhất, làn không tuần nào có block thì Block 1. Chép,
+  // không gọi sang — cùng lý do đầu tệp; sửa luật bên kia thì sửa cả ở đây.
+  function tuanCuaBlock(lua, linhVucCon) {
+    const lan = db.all('kehoachbe_lotrinh_tuan',
+      'SELECT id, soBlock, active FROM kehoachbe_lotrinh_tuan WHERE lua = ? AND linhVucCon = ? ORDER BY thuTu, rowid',
+      [lua, linhVucCon]);
+    const block = new Map();
+    let truoc = null;
+    const cho = [];
+    for (const t of lan) {
+      if (t.soBlock != null) {
+        for (const id of cho) block.set(id, truoc != null ? truoc : t.soBlock);
+        cho.length = 0;
+        truoc = t.soBlock;
+        block.set(t.id, t.soBlock);
+      } else if (truoc != null) {
+        block.set(t.id, truoc);
+      } else {
+        cho.push(t.id);
+      }
+    }
+    for (const id of cho) block.set(id, 1);
+    const ra = new Map();
+    for (const t of lan) {
+      if (!t.active) continue;
+      const b = block.get(t.id);
+      if (!ra.has(b)) ra.set(b, []);
+      ra.get(b).push(t.id);
+    }
+    return ra;
+  }
   function coCambridgeTheoThang(bai, muc) {
     return bai.some(m => m.gocLinhVuc === GOC_CAMBRIDGE) || muc.some(m => m.gocLinhVuc === GOC_CAMBRIDGE);
   }
@@ -1141,9 +1182,24 @@ module.exports = (app, { db, modules }) => {
     if (!modules.dangBat('kehoachbe')) return '';
     try {
       const ds = db.all('kehoachbe_block_kh',
-        `SELECT id, soBlock, tuNgay, denNgay FROM kehoachbe_block_kh
-          WHERE studentId = ? AND trangThai = 'da-duyet' AND tuNgay <> ''
-          ORDER BY tuNgay, soBlock`, [studentId]);
+        `SELECT k.id AS id, k.lua AS lua, k.soBlock AS soBlock, k.tuNgay AS tuNgay, k.denNgay AS denNgay
+           FROM kehoachbe_block_kh k
+          WHERE k.studentId = ? AND k.tuNgay <> '' AND (k.trangThai = 'da-duyet'
+             OR EXISTS (SELECT 1 FROM kehoachbe_block_ban bn WHERE bn.keBlockId = k.id AND bn.active = 1))
+          ORDER BY k.tuNgay, k.soBlock`, [studentId]);
+      const lanSong = new Map();
+      const tuanSong = (lua, con, soBlock) => {
+        const khoa = `${lua}|${con}`;
+        if (!lanSong.has(khoa)) {
+          try {
+            lanSong.set(khoa, tuanCuaBlock(lua, con));
+          } catch (err) {
+            if (!/no such table/i.test(String(err && err.message))) throw err;
+            lanSong.set(khoa, new Map());
+          }
+        }
+        return lanSong.get(khoa).get(soBlock) || [];
+      };
       const viTriMon = ma => (THU_TU_MON_CAMBRIDGE.includes(ma) ? THU_TU_MON_CAMBRIDGE.indexOf(ma) : THU_TU_MON_CAMBRIDGE.length);
       const doan = [];
       for (const k of ds) {
@@ -1160,7 +1216,9 @@ module.exports = (app, { db, modules }) => {
           if (!tuanCuaMon.has(r.linhVucCon)) tuanCuaMon.set(r.linhVucCon, []);
           const tuan = tuanCuaMon.get(r.linhVucCon);
           if (!tuan.includes(r.tuanId)) tuan.push(r.tuanId);
-          if (!r.ten || congNgay(k.tuNgay, tuan.indexOf(r.tuanId) * 7).slice(0, 7) !== thang) continue;
+          const song = tuanSong(k.lua, r.linhVucCon, k.soBlock).indexOf(r.tuanId);
+          const i = song >= 0 ? song : tuan.indexOf(r.tuanId);
+          if (!r.ten || congNgay(k.tuNgay, i * 7).slice(0, 7) !== thang) continue;
           let m = mon.find(x => x.linhVucCon === r.linhVucCon);
           if (!m) mon.push(m = { linhVucCon: r.linhVucCon, ten: r.tenMon || 'Cambridge', da: new Set(), muc: [] });
           if (m.da.has(r.baiHocId)) continue;

@@ -15,6 +15,11 @@
 //   [3] Kế hoạch tháng còn mục Cambridge cũ → như cũ, không chen bản block.
 //   [4] Màn "Mời chữ" (goi-y) có thêm gợi ý Cambridge từ block; bé có mục
 //       Cambridge theo tháng thì vẫn chỉ gợi ý theo tháng.
+//   [4b] Tuần trống chèn giữa block (kể cả tuần soBlock trống đời Đ275):
+//       thứ tự tuần đếm theo làn sống, tuần sau nó vẫn rơi đúng tháng; bảng lộ
+//       trình vắng thì đếm trên bản chụp.
+//   [4c] Kế hoạch đang "Mở lại" (nháp / chờ duyệt) còn bản chụp → vẫn điền từ
+//       bản chụp, không lấy chữ nháp.
 //   [5] Bảng bản chụp thiếu, phân hệ Kế hoạch tắt → mở báo cáo vẫn 201, không
 //       điền, không lỗi (Nguyên tắc số 1).
 //   [6] Tháng nhiều mục quá sức chứa của ô (2000 ký tự) → cắt ở ranh giới
@@ -236,6 +241,67 @@ try {
   const camGy1 = (gy1.data?.goiY || []).filter(g => g.gocLinhVuc === 'cambridge');
   check('s1 (có mục Cambridge theo tháng): chỉ gợi ý theo tháng như cũ',
     camGy1.length === 1 && camGy1[0].noiDung === 'CAM-THANG-CU: hát bài Hello (thử)' && !/made up/.test(JSON.stringify(gy1.data)), gy1.data);
+
+  // =========================================================================
+  console.log('\n[4b] Tuần trống chèn giữa block: các tuần sau nó vẫn rơi đúng tháng (đếm theo làn sống)');
+  // Văn phòng chèn "Kiểm tra giữa block" (không mục tiêu) trước Block 2 · Tuần 3
+  // của làn Let's Explore, TRƯỚC khi s4 được duyệt — bản chụp của s4 không có
+  // dòng nào của tuần trống ấy. Làn KP Block 2 thành: T1 26/10, T2 02/11,
+  // Kiểm tra 09/11, T3 16/11, T4 23/11, T5 30/11, Củng cố 1 07/12 (có mục).
+  const b2t3 = lanKP.tuan.find(t => t.nhan === 'Block 2 · Tuần 3') || {};
+  const chen = await req('POST', `${LT}/tuan`, { cookie: QL, body: { lua: '4-5', linhVucCon: 'cam-kham-pha', ten: 'Kiểm tra giữa block', truoc: b2t3.id } });
+  const KT = chen.data?.tuan?.id;
+  // Như tuần chèn đời Đ275 (cột soBlock trống): thuộc block của tuần đứng trước.
+  csdl(c => c.prepare('UPDATE kehoachbe_lotrinh_tuan SET soBlock = NULL WHERE id = ?').run(KT));
+  check('chuẩn bị: chèn một tuần trống (soBlock trống) trước Block 2 · Tuần 3 làn Let\'s Explore → 200',
+    chen.status === 200 && !!KT, chen.data);
+  const d4 = await lapDuyet('s4', 2);
+  check('chuẩn bị: Block 2 của s4 được duyệt sau khi chèn', d4.status === 200, d4.data);
+  const KY_VONG_S4_11 = [
+    'Mục tiêu Cambridge trong tháng của con (Block 2 · 26/10–13/12):',
+    'Communication and Language:', ...[7, 8, 9, 10].map(w => `• ${ESL(w)}`),
+    'Maths:', ...[7, 8, 9, 10].map(w => `• ${TOAN(w)}`),
+    "Let's Explore:", ...[7, 8, 9, 10].map(w => `• ${KP(w)}`),
+  ].join('\n');
+  const s4t11 = await moBan('s4', '2026-11-01', '2026-11-30');
+  check('s4 tháng 11: Let\'s Explore T2–T5 vẫn trong tháng 11, Củng cố 1 bị đẩy sang 07/12 nên vắng',
+    oCua(s4t11.data.ban, 'Cambridge — mục tiêu').chu === KY_VONG_S4_11,
+    `\n--- có:\n${oCua(s4t11.data.ban, 'Cambridge — mục tiêu').chu}\n--- cần:\n${KY_VONG_S4_11}`);
+  const s4t12 = await moBan('s4', '2026-12-01', '2026-12-31');
+  const KY_VONG_S4_12 = ['Mục tiêu Cambridge trong tháng của con (Block 2 · 26/10–13/12):', "Let's Explore:", `• ${CAU_CUNG_CO}`].join('\n');
+  check('s4 tháng 12: mục của Củng cố 1 (07/12) rơi vào tháng 12',
+    s4t12.status === 201 && oCua(s4t12.data.ban, 'Cambridge — mục tiêu').chu === KY_VONG_S4_12,
+    `\n--- có:\n${oCua(s4t12.data.ban, 'Cambridge — mục tiêu').chu}\n--- cần:\n${KY_VONG_S4_12}`);
+  // Bảng lộ trình vắng (máy cũ) → rơi về đếm trên bản chụp: Củng cố 1 là tuần
+  // có mục thứ sáu → 30/11, về tháng 11.
+  const mau3 = await req('POST', '/api/baocaohoctap/mau', { cookie: QL, body: {
+    loai: 'thang', ten: 'Báo cáo tháng (U4, dự phòng)', tuThang: 0, denThang: 72,
+    dong: [{ nhom: 'III. TIẾNG ANH', tieuDe: 'Cambridge — mục tiêu', kieu: 'chu', gocLinhVuc: 'cambridge' }] } });
+  csdl(c => c.prepare('ALTER TABLE kehoachbe_lotrinh_tuan RENAME TO kehoachbe_lotrinh_tuan_tam').run());
+  const duPhong = await moBan('s4', '2026-11-01', '2026-11-30', mau3.data?.mau?.id);
+  csdl(c => c.prepare('ALTER TABLE kehoachbe_lotrinh_tuan_tam RENAME TO kehoachbe_lotrinh_tuan').run());
+  check('bảng lộ trình vắng → vẫn điền, đếm trên bản chụp (Củng cố 1 về 30/11)',
+    duPhong.status === 201 && oCua(duPhong.data.ban, 'Cambridge — mục tiêu').chu === `${KY_VONG_S4_11}\n• ${CAU_CUNG_CO}`,
+    oCua(duPhong.data.ban, 'Cambridge — mục tiêu').chu);
+
+  // =========================================================================
+  console.log('\n[4c] Kế hoạch đang "Mở lại": báo cáo vẫn điền từ bản chụp lần duyệt trước');
+  const KE4 = (await req('GET', `${BL}?studentId=s4&soBlock=2`, { cookie: GVNN })).data?.ke?.id;
+  const mo = await req('POST', `${BL}/mo-lai`, { cookie: QL, body: { id: KE4, lyDo: 'Xếp nhầm một mục (thử)' } });
+  const sua = await luu('s4', 2, 'CHU-NHAP-SAU-MO-LAI (thử)');
+  check('chuẩn bị: mở lại Block 2 của s4, cô sửa lời nhắn (về nháp)',
+    mo.status === 200 && sua.status === 200 && sua.data?.ke?.trangThai === 'nhap', [mo.data, sua.data?.ke?.trangThai]);
+  const s4t10 = await moBan('s4', '2026-10-01', '2026-10-31');
+  const KY_VONG_S4_10 = ['Mục tiêu Cambridge trong tháng của con (Block 2 · 26/10–13/12):',
+    'Communication and Language:', `• ${ESL(6)}`, 'Maths:', `• ${TOAN(6)}`, "Let's Explore:", `• ${KP(6)}`].join('\n');
+  check('s4 tháng 10 (kế hoạch đang nháp sau mở lại): điền đúng tuần 1 Block 2 từ bản chụp, không chữ nháp',
+    s4t10.status === 201 && oCua(s4t10.data.ban, 'Cambridge — mục tiêu').chu === KY_VONG_S4_10
+      && !JSON.stringify(s4t10.data.ban).includes('CHU-NHAP-SAU-MO-LAI'),
+    `\n--- có:\n${oCua(s4t10.data.ban, 'Cambridge — mục tiêu').chu}\n--- cần:\n${KY_VONG_S4_10}`);
+  const gui4 = await gui('s4', 2);
+  const s4t10b = await moBan('s4', '2026-10-01', '2026-10-31', mau3.data?.mau?.id);
+  check('đang chờ duyệt lại: vẫn điền từ bản chụp',
+    gui4.data?.daGui === 1 && oCua(s4t10b.data.ban, 'Cambridge — mục tiêu').chu === KY_VONG_S4_10, [gui4.data, oCua(s4t10b.data.ban, 'Cambridge — mục tiêu').chu]);
 
   // =========================================================================
   console.log('\n[5] Bảng thiếu / phân hệ Kế hoạch tắt');
