@@ -25,13 +25,19 @@ import path from 'path';
 import { GOC } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
+// ĐỒNG HỒ CỐ ĐỊNH — thứ Tư giữa tuần. Bài này soạn thực đơn TUẦN SAU mà không
+// ghi lý do; từ khi có công bố theo lịch (Đ268), từ giờ tự công bố của thứ Sáu
+// tuần sau đã tới gia đình, nên chạy từ lúc đó tới hết Chủ nhật thì mọi lượt lưu bị
+// đòi lý do và bài đỏ theo lịch, không theo mã. Cố định giờ như thuc-don-mau.
+const GIO_THU = '2026-12-09T10:00';
+process.env.CASA_GIO_THU = GIO_THU;
 const DIR = thuMucTam('thuc-don');
 sinhDuLieu(DIR);
 const mk1 = taoQuanTri(DIR, 'Hiệu Trưởng', 'hieutruong');
 const mk3 = taoQuanTri(DIR, 'Quản lý CS1', 'quanlycs1');
 khoaVaoCoSo(DIR, 'quanlycs1', 'cs1');
 
-const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 3998), dir: DIR });
+const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 3998), dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
 const req = taoReq(sv.BASE);
 const login = taoLogin(req);
 

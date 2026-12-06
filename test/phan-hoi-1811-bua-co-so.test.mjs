@@ -20,6 +20,11 @@ import {
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
+// ĐỒNG HỒ CỐ ĐỊNH — thứ Tư giữa tuần: phép đối chứng cần thực đơn dùng chung
+// HÔM NAY có bữa sữa chiều; thứ Bảy, Chủ nhật không có thực đơn nên bài từng đỏ
+// theo lịch. Dữ liệu mẫu cũng sinh theo đồng hồ này.
+const GIO_THU = '2026-12-09T10:00';
+process.env.CASA_GIO_THU = GIO_THU;
 const DIR = thuMucTam('bua-co-so');
 sinhDuLieu(DIR);
 batPhanHe(DIR, ['nhatky']);
@@ -28,7 +33,7 @@ const mkQL2 = taoQuanTri(DIR, 'Quản Lý Cơ Sở Hai', 'quanly2');
 khoaVaoCoSo(DIR, 'quanly2', 'cs2');
 datChucVu(DIR, 'quanly2', 'quanly-coso');
 
-const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 5450), dir: DIR });
+const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 5450), dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
 const req = taoReq(sv.BASE);
 const login = taoLogin(req);
 
@@ -44,7 +49,7 @@ const GV_NT = (await login('giaovien4', '123456')).cookie;   // cô nhóm c4 Nh�
 const PH = (await login('phuhuynh', '123456')).cookie;       // mẹ s1 + s2 (nhóm c1)
 const PH_NT = (await login('ph.trang', '123456')).cookie;    // mẹ s9 (nhóm c4)
 
-const HOM_NAY = homNayVN();
+const HOM_NAY = GIO_THU.slice(0, 10);
 const lui = (n) => new Date(Date.parse(`${HOM_NAY}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
 const HOM_QUA = lui(1);
 const NGAY_KHAC = lui(3);
@@ -213,7 +218,10 @@ try {
   // =========================================================================
   console.log('\n[6] Thực đơn ngày đó có món cho bữa đã tắt thì bữa ấy vẫn hiện');
   {
-    const td = await req('PUT', `/api/menu/${NGAY_KHAC}`, { cookie: C1, body: { campusId: 'cs1', meals: [
+    // NGAY_KHAC là 3 ngày trước theo giờ thật: từ thứ Năm tới Chủ nhật nó rơi vào tuần
+    // đang chạy, tuần ấy đã công bố (Đ268) nên sửa phải kèm lý do. Gửi lý do luôn —
+    // tuần chưa công bố thì máy chủ bỏ qua nó.
+    const td = await req('PUT', `/api/menu/${NGAY_KHAC}`, { cookie: C1, body: { campusId: 'cs1', lyDo: 'bài thử bữa theo cơ sở', meals: [
       { type: 'lunch', label: 'Bữa trưa', time: '10:45', items: ['Cơm', 'Cá kho'] },
       { type: 'milk', label: 'Sữa chiều', time: '15:30', items: ['Sữa tươi 180ml'] },
     ] } });

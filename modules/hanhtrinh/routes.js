@@ -126,8 +126,8 @@ const MA_LINH_VUC = LINH_VUC.map(x => x[0]);
 // đối chiếu bản chép này với hai bản ở Kế hoạch và Báo cáo.
 const GOC_KE_HOACH = [
   ['toan', 'Toán'],
-  ['tieng-viet', 'Tiếng Việt'],
-  ['cambridge', 'Tiếng Anh (Cambridge)'],
+  ['tieng-viet', 'Ngôn ngữ'],
+  ['cambridge', 'Cambridge'],
   ['thuc-hanh-cuoc-song', 'Thực hành cuộc sống'],
   ['giac-quan', 'Giác quan'],
   ['van-hoa', 'Văn hoá'],
@@ -145,17 +145,17 @@ const CHUONG_TRINH_CUA_GOC = {
 function chuongTrinhCuaGoc(ma) {
   return CHUONG_TRINH_CUA_GOC[String(ma || '')] || 'chu-nhiem';
 }
-// MỤC CON CỦA KẾ HOẠCH (góp ý 18/11): Cambridge chia Communication and
-// Language / Maths / Let's Explore, Thể chất chia vận động thô / tinh. Chép
-// từ `LINH_VUC_CON` của Kế hoạch (mã, tên, góc cha), cùng lý do và cùng bài
-// đối chiếu với bản chép `GOC_KE_HOACH` ở trên.
+// MỤC CON CỦA KẾ HOẠCH (góp ý 18/11; chủ dự án đổi 03/12): Cambridge chia
+// Communication and Language / Maths / Let's Explore, Ngôn ngữ chia Tiếng
+// Việt / Tiếng Anh, Thể chất không chia. Chép từ `LINH_VUC_CON` của Kế hoạch
+// (mã, tên, góc cha), cùng lý do và cùng bài đối chiếu với bản chép
+// `GOC_KE_HOACH` ở trên.
 const LINH_VUC_CON_KH = [
   ['cam-giao-tiep', 'Communication and Language', 'cambridge'],
   ['cam-toan', 'Maths', 'cambridge'],
   ['cam-kham-pha', "Let's Explore", 'cambridge'],
-  ['tieng-anh', 'Tiếng Anh', 'cambridge'],
-  ['van-dong-tho', 'Vận động thô', 'the-chat'],
-  ['van-dong-tinh', 'Vận động tinh', 'the-chat'],
+  ['ngon-ngu-viet', 'Tiếng Việt', 'tieng-viet'],
+  ['ngon-ngu-anh', 'Tiếng Anh', 'tieng-viet'],
 ];
 
 const TOI_DA_MO_TA = 1000;
@@ -458,6 +458,96 @@ module.exports = (app, { db, modules }) => {
     }
   }
 
+  // ---- KẾ HOẠCH CAMBRIDGE THEO BLOCK CHO GIA ĐÌNH (Đ276) ----
+  //
+  // Chủ dự án 04/12: phần Cambridge lập theo block (~7 tuần), không theo
+  // tháng. Gia đình đọc kế hoạch block ĐÃ DUYỆT của con: tên block, khoảng
+  // ngày, lời nhắn của cô, câu tiếng Anh của từng mục tiêu theo môn.
+  //
+  // KHÔNG MÃ, KHÔNG LOẠI, KHÔNG NHÌN LẠI. Mã mục tiêu (2Mn.01…) và nhãn
+  // Focus/Ongoing/Partial là chữ nghề của cô; nhìn lại cuối block (mức độ,
+  // nhận xét, việc làm tiếp) là lớp 2 — không đọc bảng nhìn lại ở đây. Mục
+  // "Chưa xếp tuần" tự vắng: bản chụp lúc duyệt chỉ có mục đã xếp vào tuần.
+  //
+  // Đọc BẢN CHỤP (`kehoachbe_block_ban`, dòng đang dùng), không đọc lộ trình
+  // sống: văn phòng bỏ một mục khỏi lộ trình thì gia đình không thấy mục biến
+  // mất khỏi kế hoạch đã duyệt.
+  //
+  // "MỞ LẠI" KHÔNG LÀM KẾ HOẠCH BIẾN MẤT (Đ277, chủ dự án 06/12 "2A"): kế
+  // hoạch về nháp / chờ duyệt / trả lại mà đã có bản chụp (chỉ lần duyệt mới
+  // chụp) thì gia đình vẫn đọc ĐÚNG bản đã duyệt lần trước — bản chụp như trên,
+  // lời nhắn đọc từ `kehoachbe_block_ban_ghi_chu` (chép lúc mở lại), KHÔNG đọc
+  // `ghiChu` sống vì đó là chữ cô đang sửa. Chưa chép được (mở lại từ trước
+  // Đ277) thì lời nhắn trống, không bao giờ lấy chữ nháp. Duyệt lại thì bản
+  // mới thay vào. Kế hoạch chưa từng duyệt không có bản chụp nên vẫn vắng.
+  //
+  // Block nào: block đang học (khoảng ngày chứa hôm nay); không có thì block
+  // đã bắt đầu gần nhất — trừ kỳ nghỉ hè: block sắp tới thuộc năm học MỚI hơn
+  // thì đứng trước block đã qua của năm học trước; không có nữa thì block sắp
+  // tới gần nhất. Các block đã duyệt khác đi kèm trong `khac`, mới trước cũ
+  // sau — màn hình gập sẵn.
+  //
+  // Cùng luật với `dongThangNay`: phân hệ Kế hoạch tắt hoặc thiếu bảng thì
+  // trả null, không báo lỗi — phần còn lại của Hành trình vẫn đọc được.
+  const TOI_DA_BLOCK_KHAC = 12;
+  function dongBlockCambridge(be) {
+    if (!modules || typeof modules.dangBat !== 'function' || !modules.dangBat('kehoachbe')) return null;
+    try {
+      const ds = db.all('kehoachbe_block_kh',
+        `SELECT k.id AS id, k.namHoc AS namHoc, k.soBlock AS soBlock, k.tuNgay AS tuNgay, k.denNgay AS denNgay,
+                CASE WHEN k.trangThai = 'da-duyet' THEN k.ghiChu ELSE COALESCE(g.ghiChu, '') END AS ghiChu
+           FROM kehoachbe_block_kh k
+           LEFT JOIN kehoachbe_block_ban_ghi_chu g ON g.keBlockId = k.id
+          WHERE k.studentId = ? AND (k.trangThai = 'da-duyet'
+             OR EXISTS (SELECT 1 FROM kehoachbe_block_ban bn WHERE bn.keBlockId = k.id AND bn.active = 1))`, [be.id]);
+      if (!ds.length) return null;
+      const hom = homNay();
+      const dangHoc = k => !!k.tuNgay && k.tuNgay <= hom && (!k.denNgay || k.denNgay >= hom);
+      const daBatDau = k => !!k.tuNgay && k.tuNgay <= hom;
+      const sapToi = k => !!k.tuNgay && k.tuNgay > hom;
+      // Mới trước cũ sau theo ngày bắt đầu; kế hoạch chưa có ngày (nhóm chưa
+      // đặt lịch) xuống cuối, block lớn trước.
+      const moiTruoc = (a, b) => (b.tuNgay || '').localeCompare(a.tuNgay || '') || b.soBlock - a.soBlock;
+      const daQua = ds.filter(daBatDau).sort(moiTruoc)[0];
+      const sapToiNhat = ds.filter(sapToi).sort(moiTruoc).reverse()[0];
+      const namMoiHon = !!daQua && !!sapToiNhat && (sapToiNhat.namHoc || '') > (daQua.namHoc || '');
+      const chon = ds.filter(dangHoc).sort(moiTruoc)[0]
+        || (namMoiHon ? sapToiNhat : daQua)
+        || sapToiNhat
+        || ds.slice().sort(moiTruoc)[0];
+      const thuTuMon = LINH_VUC_CON_KH.map(([ma]) => ma);
+      const viTriMon = ma => (thuTuMon.includes(ma) ? thuTuMon.indexOf(ma) : thuTuMon.length);
+      // Dựng từng ô một: gói này đi thẳng ra màn gia đình, nên không trả hàng
+      // truy vấn (có `loai`) ra ngoài dù người sửa sau thêm cột vào SELECT.
+      const dung = (k) => {
+        const hang = db.all('kehoachbe_block_ban',
+          `SELECT bn.baiHocId AS baiHocId, bn.linhVucCon AS linhVucCon, bn.tenMon AS tenMon, b.ten AS ten
+             FROM kehoachbe_block_ban bn
+             JOIN kehoachbe_baihoc b ON b.id = bn.baiHocId
+            WHERE bn.keBlockId = ? AND bn.active = 1
+            ORDER BY bn.thuTuTuan, bn.thuTu, bn.rowid`, [k.id]);
+        const mon = [];
+        for (const r of hang) {
+          if (!r.ten) continue;
+          let m = mon.find(x => x.linhVucCon === r.linhVucCon);
+          if (!m) mon.push(m = { linhVucCon: r.linhVucCon, ten: r.tenMon || r.linhVucCon, da: new Set(), muc: [] });
+          if (m.da.has(r.baiHocId)) continue;
+          m.da.add(r.baiHocId);
+          m.muc.push(r.ten);
+        }
+        mon.sort((a, b) => viTriMon(a.linhVucCon) - viTriMon(b.linhVucCon));
+        return {
+          tenBlock: `Block ${k.soBlock}`, tuNgay: k.tuNgay || '', denNgay: k.denNgay || '',
+          ghiChu: k.ghiChu || '', mon: mon.map(m => ({ ten: m.ten, muc: m.muc })),
+        };
+      };
+      const khac = ds.filter(k => k !== chon).sort(moiTruoc).slice(0, TOI_DA_BLOCK_KHAC);
+      return { ...dung(chon), khac: khac.map(dung) };
+    } catch (_) {
+      return null;
+    }
+  }
+
   app.get('/api/hanhtrinh', (req, res) => {
     const studentId = chuoi(req.query.studentId, 40);
     if (!studentId) return res.status(400).json({ error: 'Cần chọn bé' });
@@ -550,6 +640,9 @@ module.exports = (app, { db, modules }) => {
       // theo ba chương trình mà không phải nhét thêm khoá vào từng bài (gói bài
       // gửi gia đình giữ đúng ba khoá: tên, góc, nhãn).
       gocKeHoach: GOC_KE_HOACH.map(([ma, ten]) => ({ ma, ten, chuongTrinh: chuongTrinhCuaGoc(ma) })),
+      // KẾ HOẠCH CAMBRIDGE THEO BLOCK ĐÃ DUYỆT (Đ276) — khoá THÊM BÊN CẠNH.
+      // Xem `dongBlockCambridge` để biết vì sao không có mã, loại, nhìn lại.
+      keHoachBlock: dongBlockCambridge(be),
       // THÊM MỘT KHOÁ BÊN CẠNH, KHÔNG ĐỔI KHOÁ CŨ.
       //
       // Điện thoại đang giữ bản app cũ vẫn đọc `chuDeTuan` như trước và không

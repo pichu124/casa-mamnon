@@ -81,6 +81,7 @@ App.views.menu = {
       this.ngay = dw === 0 ? 7 : dw;
     }
     if (params[0] === 'tuan') this.moTuTin(params[1]);
+    if (params[0] === 'ngay') this.moTuTinNgay(params[1]);
     this._dangSoanTuan = false;
     // Gia đình: một tuần, máy chủ chọn — chỉ ghi tên tuần, không nút chuyển.
     root.innerHTML = `
@@ -100,6 +101,7 @@ App.views.menu = {
   // Người soạn: ba thẻ, mỗi thẻ tự tải dữ liệu của mình (`taiLaiTab`).
   async renderQuanTri(root, params) {
     if (params[0] === 'tuan') this.moTuTin(params[1]);
+    if (params[0] === 'ngay') this.moTuTinNgay(params[1]);
     this._dangSoanTuan = false;
     const chon = this._tuanChon;
     const theTuan = this.tab !== 'tuan' ? '' : `
@@ -239,6 +241,13 @@ App.views.menu = {
         this.week = data.week;
         if (data.from !== this._tuanGiaDinh && data.from !== this.thuHaiNay()) this.ngay = 1;
         this._tuanGiaDinh = data.from;
+      }
+      // Mở từ tin điều chỉnh (Đ272): ngày của tin thắng ngày đang xem dở — nếu
+      // ngày ấy thuộc tuần đang mở; không thì xem tuần ấy như thường.
+      if (this._ngayTuTin) {
+        const d = this._ngayTuTin;
+        this._ngayTuTin = null;
+        if (this.ngayTrongTuan(data.from).includes(d)) this.ngay = this.thuSo(d);
       }
 
       const coSan = new Map(menus.map(m => [m.date, m]));
@@ -677,6 +686,8 @@ App.views.menu = {
       this._week = data.week;
       this._congBo = data.congBo || null;
       this._lichSu = data.lichSuDieuChinh || [];
+      this._khacMau = data.khacMau || {};
+      this._canLyDo = !!data.canLyDo;
       this.veCoSo();
       const ten = document.getElementById('mn-ten-tuan');
       if (ten) ten.textContent = this.tenTuan(data.from);
@@ -692,6 +703,9 @@ App.views.menu = {
       this.veNguon();
       this.veSoanTuan(zone, { cheDo: 'tuan' });
       this.veLichSu();
+      const tuTin = this._ngayTuTin && document.querySelector(`.o-ngay[data-ngay="${this._ngayTuTin}"]`);
+      this._ngayTuTin = null;
+      if (tuTin) tuTin.scrollIntoView({ block: 'start' });
     } catch (err) {
       zone.innerHTML = UI.emptyState('😥', err.message || 'Không tải được thực đơn');
     }
@@ -728,6 +742,56 @@ App.views.menu = {
     </div>`;
   },
 
+  // NGÀY TỚI ĐANG KHÁC THỰC ĐƠN MẪU (Đ272, phiếu thử 02/12 mục 1). Máy chủ chỉ
+  // đưa ngày từ hôm nay (`khacMau`); ngày đã qua không có nút. Chữ nhỏ màu trung
+  // tính: đây là thông tin cho văn phòng, không phải lỗi.
+  _khacMau: {},
+  ngayKhacMau() { return (this._tuan || []).map(ng => ng.date).filter(d => d && this._khacMau[d]); },
+
+  dongKhacMauNgay(date) {
+    const x = date && this._khacMau[date];
+    if (!x) return '';
+    return `<div class="muted small mn-khac-mau" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 6px">
+      <span>Khác thực đơn mẫu${x.mau && x.mau.ten ? ` (${UI.esc(x.mau.ten)})` : ''}</span>
+      <button type="button" class="btn sm outline" data-lay-lai="${UI.esc(date)}">Lấy lại theo mẫu</button>
+    </div>`;
+  },
+
+  dongKhacMauTuan() {
+    const n = this.ngayKhacMau().length;
+    if (!n) return '';
+    return `<div class="muted small mn-khac-mau-tuan" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;line-height:1.5;margin-bottom:8px">
+      <span>${n} ngày sắp tới đang khác thực đơn mẫu của tuần.</span>
+      <button type="button" class="btn sm outline" id="td-lay-lai-tuan">Lấy lại theo mẫu cả tuần</button>
+    </div>`;
+  },
+
+  // Tuần chưa công bố: lấy lại im lặng. Tuần đã công bố: cần lý do (ô dưới
+  // lưới), phụ huynh nhận tin điều chỉnh — cùng luật với "Lưu và gửi điều chỉnh".
+  async layLaiMau(dates) {
+    if (!dates.length || !this.boSoanNeuDongY()) return;
+    const daCongBo = this.daCongBo();
+    const oLyDo = document.getElementById('td-ly-do');
+    const lyDo = oLyDo ? oLyDo.value.trim() : '';
+    if (daCongBo && !lyDo) {
+      if (oLyDo) oLyDo.focus();
+      return UI.toast('Thực đơn tuần này đã công bố cho phụ huynh — ghi lý do điều chỉnh ở ô dưới lưới rồi bấm lại nhé', 'error');
+    }
+    const ngayChu = dates.map(d => this.tieuDeNgay(d)).join(', ');
+    let hoi = `Lấy lại theo thực đơn mẫu cho ${ngayChu}?\n\nMón đang có của ngày ấy được thay bằng món của thực đơn mẫu. Tuần này chưa công bố nên không báo ai.`;
+    if (daCongBo) hoi = `Lấy lại theo thực đơn mẫu cho ${ngayChu}?\n\nPhụ huynh sẽ nhận tin điều chỉnh kèm lý do.`;
+    else if (this.coTheCanLyDo()) hoi = `Lấy lại theo thực đơn mẫu cho ${ngayChu}?\n\nNgày nào cơ sở đã công bố đang ăn theo bản này thì phụ huynh cơ sở ấy nhận tin điều chỉnh kèm lý do.`;
+    if (!confirm(hoi)) return;
+    try {
+      const kq = await API.post('/api/menu/lay-lai-mau', {
+        campusId: this._coSo || '', ngay: dates, ...(lyDo ? { lyDo } : {}),
+      });
+      UI.toast(`Đã lấy lại theo thực đơn mẫu ${kq.daLay} ngày${kq.dieuChinh ? ' — đã gửi điều chỉnh cho phụ huynh' : ''}`, 'success');
+      this._dangSoanTuan = false;
+      await this.taiTuan();
+    } catch (err) { UI.toast(err.message, 'error'); }
+  },
+
   // TRẠNG THÁI CÔNG BỐ của tuần đang soạn (Đ268) — để người soạn biết gia đình
   // đã thấy tuần này chưa, và sửa bây giờ thì có báo ai không.
   gioNgay(iso) {
@@ -739,6 +803,9 @@ App.views.menu = {
 
   tuanDaQua() { return this.congNgay(this._from, 6) < UI.todayStr(); },
   daCongBo() { return !!(this._congBo && this._congBo.daCongBo); },
+  // Sửa tuần này có thể cần lý do: tuần đã công bố, hay (bản dùng chung) một cơ
+  // sở đã công bố đang ăn theo nó — máy chủ bắt lý do cho đúng ngày ấy.
+  coTheCanLyDo() { return this.daCongBo() || !!this._canLyDo; },
 
   dongCongBo() {
     const c = this._congBo;
@@ -786,11 +853,13 @@ App.views.menu = {
         ${mau ? 'Các tuần sắp tới đang dùng mẫu này đổi theo; tuần đã công bố và tuần đã qua giữ nguyên.'
     : 'Ngày nào để trống thì bỏ qua, không tạo ra một ngày trắng trên màn hình của gia đình.'}
       </div>
+      ${mau ? '' : this.dongKhacMauTuan()}
       <div class="luoi-tuan dang-soan luoi-5" style="--so-cot:${this._tuan.length}">
         ${this._tuan.map((ng, i) => this.theSoanNgay(ng, i, cheDo)).join('')}
       </div>
-      ${daCongBo ? `<div class="field mt-14" style="margin-bottom:0">
-          <label for="td-ly-do">Lý do điều chỉnh (bắt buộc — gửi kèm cho phụ huynh)</label>
+      ${!mau && this.coTheCanLyDo() ? `<div class="field mt-14" style="margin-bottom:0">
+          <label for="td-ly-do">${daCongBo ? 'Lý do điều chỉnh (bắt buộc — gửi kèm cho phụ huynh)'
+    : 'Lý do điều chỉnh (cần khi sửa ngày cơ sở đã công bố đang ăn theo bản này — gửi kèm cho phụ huynh cơ sở ấy)'}</label>
           <textarea id="td-ly-do" rows="2" maxlength="300" placeholder="VD: Nhà cung cấp hết cá, đổi sang thịt gà"></textarea>
         </div>` : ''}
       ${mau ? '' : '<div id="mn-hen" style="display:none"></div>'}
@@ -812,6 +881,8 @@ App.views.menu = {
     for (const b of zone.querySelectorAll('[data-chep-tu]')) {
       b.onclick = () => this.chepNgayTruoc(Number(b.dataset.chepTu));
     }
+    for (const b of zone.querySelectorAll('[data-lay-lai]')) b.onclick = () => this.layLaiMau([b.dataset.layLai]);
+    gan('td-lay-lai-tuan', () => this.layLaiMau(this.ngayKhacMau()));
     // Gõ dở mà rời đi (đổi tuần, đổi thẻ, đổi bếp) là hỏi trước.
     zone.querySelector('.luoi-tuan').addEventListener('input', () => { this._dangSoanTuan = true; });
   },
@@ -850,12 +921,13 @@ App.views.menu = {
   theSoanNgay(ng, i, cheDo) {
     const homNay = !!ng.date && ng.date === UI.todayStr();
     return `
-      <div class="card o-ngay"${homNay ? ' style="border:1.5px solid var(--primary)"' : ''}>
+      <div class="card o-ngay"${ng.date ? ` data-ngay="${UI.esc(ng.date)}"` : ''}${homNay ? ' style="border:1.5px solid var(--primary)"' : ''}>
         <div class="card-title o-ngay-dau">${UI.esc(ng.date ? this.tieuDeNgay(ng.date) : this.THU_MAU[ng.lech])}
           <span class="spacer"></span>
           ${i > 0 ? `<button class="head-action" data-chep-tu="${i}" title="Chép món của ngày liền trước">${UI.icon('plus', 15)}Giống hôm trước</button>` : ''}
         </div>
-        ${cheDo === 'mau' ? '' : `<div class="o-ngay-nhan">${homNay ? UI.badge('Hôm nay', 'blue') : ''}${ng.date ? this.nhanHocBu(ng.date) : ''}${this.nhanNguon(ng)}</div>`}
+        ${cheDo === 'mau' ? '' : `<div class="o-ngay-nhan">${homNay ? UI.badge('Hôm nay', 'blue') : ''}${ng.date ? this.nhanHocBu(ng.date) : ''}${this.nhanNguon(ng)}</div>
+          ${this.dongKhacMauNgay(ng.date)}`}
         ${ng.meals.map((bua, j) => `
           <div class="field o-bua">
             <label for="tt-mon-${i}-${j}" title="${UI.esc(bua.label || 'Bữa ăn')}">${UI.esc(this.MEAL_EMOJI[bua.type] || '🍽️')} ${UI.esc(bua.label || 'Bữa ăn')}</label>
@@ -1524,6 +1596,15 @@ App.views.menu = {
     }
     history.replaceState(null, '', '#/menu');
   },
+
+  // MỞ TỪ TIN ĐIỀU CHỈNH (Đ272, phiếu thử 02/12 mục 2): #/menu/ngay/<ngày>. Mở
+  // tuần như `moTuTin`, rồi chọn đúng ngày ấy khi tải xong (`load`; người soạn:
+  // cuộn tới thẻ ngày) — kể cả lúc trước đó đang xem một ngày khác.
+  moTuTinNgay(ngay) {
+    this._ngayTuTin = /^\d{4}-\d{2}-\d{2}$/.test(String(ngay || '')) ? String(ngay) : null;
+    this.moTuTin(ngay);
+  },
+  _ngayTuTin: null,
 
   // Mở thẻ tuần ở đúng một tuần (có thể xa hơn "Tuần sau") để sửa riêng.
   moTuan(thuHai) { return this.chonTuan(thuHai); },

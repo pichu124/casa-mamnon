@@ -12,21 +12,26 @@ import Database from 'better-sqlite3';
 import { chromium } from 'playwright';
 import {
   dungMayChu, thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, batPhanHe,
-  taoBoDem, taoReq, taoLogin, CHROMIUM, tatBannerMoiCai, HOM_NAY,
+  taoBoDem, taoReq, taoLogin, CHROMIUM, tatBannerMoiCai,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('phan-hoi-2010-ngay-nghi-trang-chu-gd');
+// Cố định đồng hồ vào một thứ Tư (máy chủ, dữ liệu mẫu và trình duyệt): chạy
+// bài vào thứ Bảy / Chủ nhật thì vốn không có ngày học, nút "Điểm danh" không
+// nhắc "còn N bé" và bài đỏ vì NGÀY CHẠY chứ không vì mã sai.
+const GIO_THU = '2026-12-09T10:00';
+process.env.CASA_GIO_THU = GIO_THU;
 sinhDuLieu(DIR);
 batPhanHe(DIR, ['xinphep', 'diemdanh']);
 const mkQT = taoQuanTri(DIR, 'Hiệu Trưởng', 'hieutruong');
-const NGAY = HOM_NAY();
+const NGAY = GIO_THU.slice(0, 10);
 {
   const c = new Database(path.join(DIR, 'school.db'));
   c.prepare('DELETE FROM attendance WHERE date = ?').run(NGAY);
   c.close();
 }
-const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 7212), dir: DIR });
+const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 7212), dir: DIR, env: { CASA_GIO_THU: GIO_THU } });
 const req = taoReq(sv.BASE);
 const login = taoLogin(req);
 const VP = await (async () => {
@@ -38,6 +43,7 @@ const VP = await (async () => {
 const browser = await chromium.launch({ executablePath: CHROMIUM });
 const loiJs = [];
 const ctx = await tatBannerMoiCai(await browser.newContext({ viewport: { width: 390, height: 844 } }));
+await ctx.clock.setSystemTime(new Date(`${GIO_THU}:00+07:00`));
 const page = await ctx.newPage();
 page.on('pageerror', e => loiJs.push(e.message));
 await page.goto(sv.BASE, { waitUntil: 'networkidle' });

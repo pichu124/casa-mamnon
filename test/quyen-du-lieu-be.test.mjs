@@ -25,7 +25,7 @@
 //
 //   1. Gom mọi tệp `routes/*.js` và `modules/*/routes.js`.
 //   2. Cắt từng tệp thành khối theo `app.get/post/put/delete/patch('/api/...')`.
-//   3. Khối nào có nhắc `studentId` hoặc `classId` thì PHẢI nhắc tới một hàm canh.
+//   3. Khối nào có nhắc `studentId` hoặc `classId` thì PHẢI GỌI một hàm canh.
 //
 // HAI KIỂU CANH ĐỀU ĐƯỢC TÍNH
 //
@@ -44,6 +44,28 @@
 // đang giữ đúng phần khó nhất (ảnh của nhóm đã đóng, ranh giới ngày của bé đã
 // chuyển lớp). Nên bài này dò LAN theo tên hàm nội bộ trong cùng tệp cho tới
 // khi không lan thêm được nữa.
+//
+// SIẾT CHẶT (06/12): CHỈ TÍNH LỜI GỌI THẬT, KHÔNG TÍNH GHI CHÚ HAY CHỮ SUÔNG.
+//
+// Bản trước so CHUỖI THÔ: `than.includes(c)`. Nên tên hàm canh nằm trong GHI
+// CHÚ cũng được tính, và vì `hamNoiBo` cắt thân hàm tới mốc kế tiếp, dòng chú
+// thích ngay TRÊN hàm sau rơi vào cuối thân hàm trước — hàm trước thành "hàm
+// canh" dù không gọi gì. Soát lại thấy còn tệ hơn: biến cục bộ một hai chữ
+// (`v`, `so`, `o`) được gán nhãn "hàm canh" rồi khớp bừa mọi thân đường dẫn
+// có chữ cái đó; `classIdsOfCampus`, `studentIdsOfRoute` được tính như
+// `classIdsOf`, `studentIdsOf`. Ba đường thật đã qua bộ canh chỉ nhờ ghi chú
+// hay chữ trùng như vậy (xem lời commit đi kèm).
+//
+// Nay: (1) bỏ mọi ghi chú `// …` và `/* … */` trước khi quét (`boGhiChu`, đi
+// qua đúng chuỗi '…' "…" `…` và regex literal — đã đối chiếu từng ký tự với
+// trình phân tích JavaScript thật trên mọi tệp được quét); (2) chỉ tính khi
+// có LỜI GỌI `ten(` hoặc `.ten(` (`goiHam`). Phần "có đụng tới bé" vẫn xét
+// trên mã THÔ, kể cả ghi chú, nên không đường nào thoát khỏi diện bị soi.
+//
+// Như đợt 30/08: đây là SIẾT CHẶT, không phải nới. Không phép kiểm nào bị bỏ,
+// không tên nào được thêm vào `GOC_CANH`, `MIEN` vẫn rỗng. Mục [6] là phép thử
+// ngược cho chính chỗ hở này.
+//
 // BÀI NÀY BẮT ĐƯỢC GÌ, VÀ KHÔNG BẮT ĐƯỢC GÌ
 //
 // Bắt được: một đường dẫn MỚI đọc dữ liệu của bé mà quên hẳn phần hỏi quyền —
@@ -51,10 +73,14 @@
 // dòng `canAccessStudent` khỏi `GET /api/attendance` là mục [2] đỏ ngay.
 //
 // KHÔNG bắt được: một đường có NHIỀU nhánh mà chỉ MỘT nhánh mất chốt. Bộ canh
-// hỏi ở mức "thân đường dẫn này có nhắc tới hàm canh nào không", nên nếu nhánh
+// hỏi ở mức "thân đường dẫn này có gọi hàm canh nào không", nên nếu nhánh
 // khác trong cùng đường vẫn còn gọi thì nó vẫn xanh. Ví dụ thật: bỏ chốt
 // `canAccessStudent` khỏi `GET /api/hanhtrinh` không làm bài này đỏ, vì thân
 // đường đó còn một chỗ gọi `canAccessClass` cho việc khác.
+//
+// Cũng KHÔNG bắt được: "thân" của một đường dẫn hay một hàm nội bộ vẫn cắt tới
+// MỐC KẾ TIẾP, không theo ngoặc. Mã nằm giữa hai mốc (hàm phụ viết ngay sau một
+// đường dẫn) được tính vào thân của mốc đứng trước nó.
 //
 // Nói ra chỗ hở này thay vì để người sau tưởng bộ canh kín: phần đó vẫn phải
 // dựa vào các bài kiểm thử theo tình huống trong `test/*.test.mjs` — nơi có
@@ -106,6 +132,93 @@ function tepCoDuongDan() {
   return ds;
 }
 
+// Thay mọi ghi chú `// …` và `/* … */` bằng khoảng trắng, GIỮ NGUYÊN độ dài và
+// mọi dấu xuống dòng — vị trí trong mã thô và mã đã bỏ ghi chú khớp từng ký tự.
+//
+// Phải đi qua chuỗi '…' "…" `…` (kể cả `${…}` lồng bên trong) và regex literal
+// mà không đụng vào: 'http://x' hay /\/\// không phải ghi chú. Regex literal
+// nhận theo ký tự có nghĩa đứng trước dấu '/': sau toán hạng (tên, số, ')' ,
+// ']') là phép chia, còn lại là regex. Chuỗi thường và regex không vắt qua dòng,
+// nên nếu đoán sai thì hỏng cùng lắm hết một dòng, không lan cả tệp.
+const TU_TRUOC_REGEX = /(?:^|[^\w$])(?:return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/;
+function boGhiChu(ma) {
+  const n = ma.length;
+  const out = ma.split('');
+  const xoa = (a, b) => { for (let j = a; j < b; j++) if (out[j] !== '\n') out[j] = ' '; };
+  const ngoac = []; // mỗi ${…} đang mở: số ngoặc { chưa đóng bên trong nó
+  let i = 0;
+  let truoc = '';   // ký tự có nghĩa gần nhất ngoài ghi chú
+  let viTruoc = -1;
+
+  const docMau = () => { // i đứng ngay sau ` hoặc sau } đóng một ${…}
+    while (i < n) {
+      if (ma[i] === '\\') { i += 2; continue; }
+      if (ma[i] === '`') { i++; truoc = '`'; viTruoc = i - 1; return; }
+      if (ma[i] === '$' && ma[i + 1] === '{') { i += 2; ngoac.push(0); truoc = '{'; viTruoc = i - 1; return; }
+      i++;
+    }
+  };
+
+  while (i < n) {
+    const c = ma[i];
+    if (c === '/' && ma[i + 1] === '/') {
+      let j = ma.indexOf('\n', i);
+      if (j < 0) j = n;
+      xoa(i, j); i = j; continue;
+    }
+    if (c === '/' && ma[i + 1] === '*') {
+      let j = ma.indexOf('*/', i + 2);
+      j = j < 0 ? n : j + 2;
+      xoa(i, j); i = j; continue;
+    }
+    if (c === '\'' || c === '"') {
+      let j = i + 1;
+      while (j < n && ma[j] !== c && ma[j] !== '\n') j += ma[j] === '\\' ? 2 : 1;
+      i = j + 1; truoc = c; viTruoc = j; continue;
+    }
+    if (c === '`') { i++; docMau(); continue; }
+    if (c === '/') {
+      const laRegex = truoc === '' || /[(,=:[!&|?{};+\-*%<>~^}]/.test(truoc)
+        || TU_TRUOC_REGEX.test(ma.slice(Math.max(0, viTruoc - 11), viTruoc + 1));
+      if (laRegex) {
+        let j = i + 1;
+        let lop = false;
+        while (j < n && ma[j] !== '\n') {
+          const ch = ma[j];
+          if (ch === '\\') { j += 2; continue; }
+          if (lop) { if (ch === ']') lop = false; } else if (ch === '[') lop = true;
+          else if (ch === '/') { j++; break; }
+          j++;
+        }
+        while (j < n && /[a-z]/i.test(ma[j])) j++;
+        i = j; truoc = '/'; viTruoc = j - 1; continue;
+      }
+    }
+    if (ngoac.length && c === '{') ngoac[ngoac.length - 1]++;
+    if (ngoac.length && c === '}') {
+      if (ngoac[ngoac.length - 1] === 0) {
+        ngoac.pop(); i++; docMau(); continue;
+      }
+      ngoac[ngoac.length - 1]--;
+    }
+    if (!/\s/.test(c)) { truoc = c; viTruoc = i; }
+    i++;
+  }
+  return out.join('');
+}
+
+// Có LỜI GỌI THẬT tới `ten` không: `ten(` hoặc `.ten(`, có thể cách bằng khoảng
+// trắng. Chỉ nhắc tên (trong chuỗi, trong tên biến dài hơn) không tính, và dòng
+// khai báo `function ten(` cũng không phải lời gọi.
+const _mauGoi = new Map();
+function goiHam(ma, ten) {
+  if (!_mauGoi.has(ten)) {
+    const t = ten.replace(/\$/g, '\\$');
+    _mauGoi.set(ten, new RegExp(`(?<![\\w$])(?<!\\bfunction\\s*\\*?\\s*)${t}\\s*\\(`));
+  }
+  return _mauGoi.get(ten).test(ma);
+}
+
 // Cắt tệp thành { tên hàm nội bộ → thân hàm }.
 //
 // SIẾT CHẶT (đợt soát 30/08): "thân hàm" phải dừng ở MỐC GẦN NHẤT, kể cả khi
@@ -143,7 +256,8 @@ function hamNoiBo(ma) {
   return out;
 }
 
-// Lan từ danh sách gốc sang mọi hàm nội bộ gọi tới chúng, cho tới khi hết lan.
+// Lan từ danh sách gốc sang mọi hàm nội bộ GỌI tới chúng, cho tới khi hết lan.
+// `ma` phải là mã ĐÃ bỏ ghi chú.
 function boCanhCuaTep(ma) {
   const noiBo = hamNoiBo(ma);
   const canh = new Set(GOC_CANH);
@@ -153,7 +267,7 @@ function boCanhCuaTep(ma) {
     for (const [ten, than] of Object.entries(noiBo)) {
       if (canh.has(ten)) continue;
       for (const c of canh) {
-        if (than.includes(c)) { canh.add(ten); doi = true; break; }
+        if (goiHam(than, c)) { canh.add(ten); doi = true; break; }
       }
     }
   }
@@ -176,15 +290,18 @@ function quet(danhSach, docTep) {
   let tong = 0;
   const quen = [];
   for (const tep of danhSach) {
-    const ma = docTep(tep);
+    const tho = docTep(tep);
+    const ma = boGhiChu(tho);
     const canh = boCanhCuaTep(ma);
     for (const k of khoiDuongDan(ma)) {
-      if (!/studentId|classId/.test(k.than)) continue;
+      // "Có đụng tới bé" xét trên mã THÔ (kể cả ghi chú) — chặt hơn, không lỏng
+      // hơn bản cũ. Còn "có canh" chỉ xét trên mã đã bỏ ghi chú.
+      if (!/studentId|classId/.test(tho.slice(k.i, k.i + k.than.length))) continue;
       tong++;
       const ten = `${k.method} ${k.duong}`;
       if (MIEN[ten]) continue;
       let co = false;
-      for (const c of canh) if (k.than.includes(c)) { co = true; break; }
+      for (const c of canh) if (goiHam(k.than, c)) { co = true; break; }
       // KIỂU (b) VIẾT THẲNG BẰNG SQL cũng được tính.
       //
       // Phần đầu tệp này đã nêu hai kiểu canh hợp lệ, và kiểu (b) là "suy phạm
@@ -246,7 +363,7 @@ console.log('\n[3] Danh sách ngoại lệ không được phình ra trong im l�
   const ds = tepCoDuongDan();
   const doc = (t) => fs.readFileSync(path.join(GOC, t), 'utf8');
   const tenThat = new Set();
-  for (const tep of ds) for (const k of khoiDuongDan(doc(tep))) tenThat.add(`${k.method} ${k.duong}`);
+  for (const tep of ds) for (const k of khoiDuongDan(boGhiChu(doc(tep)))) tenThat.add(`${k.method} ${k.duong}`);
   check('mọi đường được miễn đều có lý do viết ra thành chữ',
     Object.values(MIEN).every(v => typeof v === 'string' && v.trim().length >= 20), MIEN);
   check('mọi đường được miễn đều còn tồn tại thật',
@@ -257,8 +374,8 @@ console.log('\n[3] Danh sách ngoại lệ không được phình ra trong im l�
 // ===========================================================================
 console.log('\n[4] Mỗi tên trong danh sách hàm canh là một HÀM CÓ THẬT');
 {
-  // Một tên viết sai không làm bộ canh xanh oan được (thân đường dẫn phải chứa
-  // đúng chuỗi đó mới qua). Nhưng một tên đã bị đổi hoặc bị bỏ thì để lại rác,
+  // Một tên viết sai không làm bộ canh xanh oan được (thân đường dẫn phải gọi
+  // đúng tên đó mới qua). Nhưng một tên đã bị đổi hoặc bị bỏ thì để lại rác,
   // và người sau đọc danh sách sẽ tưởng nó đang canh thứ gì đó.
   const db = require(path.join(GOC, 'lib', 'db.js'));
   const lsl = require(path.join(GOC, 'lib', 'lich-su-lop.js'));
@@ -319,6 +436,98 @@ console.log('\n[5] PHÉP THỬ NGƯỢC — bộ canh này có bắt được th
   check('KHÔNG bắt nhầm đường canh QUA MỘT LỚP BỌC nội bộ',
     !quen.some(x => x.includes('qua-lop-boc')), quen);
   check('bỏ qua đường không đụng tới bé hay nhóm nào', tong === 3, tong);
+}
+
+// ===========================================================================
+console.log('\n[6] PHÉP THỬ NGƯỢC — GHI CHÚ và CHỮ SUÔNG không được tính là canh');
+{
+  const MA = {
+    // Hở cũ: dòng ghi chú ngay trên hàm sau rơi vào cuối thân hàm trước.
+    'gia/ghi-chu-tren-ham-sau.js': `
+      module.exports = (app, { db }) => {
+        function layTen(classId) { return 'x' + classId; }
+        // xemDuocBe(): bọc db.canAccessStudent cho các đường bên dưới
+        function xemDuocBe(user, studentId) { return db.canAccessStudent(user, studentId); }
+        app.get('/api/gia/ghichu-tren', (req, res) => {
+          const classId = req.query.classId;
+          res.json(layTen(classId));
+        });
+      };`,
+    'gia/ham-phu-chi-co-ghi-chu.js': `
+      module.exports = (app, { db }) => {
+        function hamPhu(studentId) {
+          /* nhớ gọi db.canAccessStudent(user, studentId) trước khi trả */
+          return db.findStudent(studentId);
+        }
+        app.get('/api/gia/ham-phu', (req, res) => {
+          res.json(hamPhu(req.query.studentId));
+        });
+      };`,
+    'gia/duong-chi-ghi-chu.js': `
+      module.exports = (app, { db }) => {
+        app.get('/api/gia/chi-ghi-chu', (req, res) => {
+          // TODO: db.canAccessClass(req.user, classId) — chưa gọi
+          const classId = req.query.classId;
+          res.json(db.all('SELECT * FROM students WHERE classId = ?', [classId]));
+        });
+      };`,
+    'gia/duong-chi-nhac-ten.js': `
+      module.exports = (app, { db }) => {
+        app.get('/api/gia/nhac-ten', (req, res) => {
+          const classId = req.query.classId;
+          res.json({ canh: 'canAccessClass', ds: db.all('SELECT 1 WHERE ? = ?', [classId, classId]) });
+        });
+      };`,
+    // Chuỗi và regex có '//' hoặc '/*' không được bị hiểu nhầm là ghi chú: nếu
+    // bị nhầm, phần còn lại của dòng (có lời gọi canh thật) bị xoá và đường đỏ oan.
+    'gia/chuoi-giong-ghi-chu.js': `
+      module.exports = (app, { db }) => {
+        app.get('/api/gia/chuoi', (req, res) => {
+          const studentId = req.query.studentId;
+          const u = 'http://x'; if (!db.canAccessStudent(req.user, studentId)) return res.status(403).json({});
+          res.json({ u });
+        });
+        app.get('/api/gia/chuoi-kep', (req, res) => {
+          const classId = req.query.classId;
+          const g = "/* chưa phải ghi chú"; const ok = db.canAccessClass(req.user, classId);
+          res.json({ g, ok });
+        });
+        app.get('/api/gia/mau-chuoi', (req, res) => {
+          const classId = req.query.classId;
+          const t = \`http://\${'y'}/z\`; const ok = db.canAccessClass(req.user, classId);
+          res.json({ t, ok });
+        });
+        app.get('/api/gia/regex', (req, res) => {
+          const studentId = req.query.studentId;
+          const re = /\\/\\/[a-z]+/g; if (!db.canAccessStudent(req.user, studentId)) return res.status(403).json({});
+          res.json({ khop: re.test(String(studentId)) });
+        });
+      };`,
+  };
+  const ds = Object.keys(MA);
+  const { quen } = quet(ds, (t) => MA[t]);
+  const do_ = (tep) => quen.some(x => x.includes(tep));
+
+  check('hàm phụ chỉ có GHI CHÚ ngay trên hàm sau nhắc canAccessStudent → đường gọi nó ĐỎ',
+    do_('ghi-chu-tren-ham-sau'), quen);
+  check('hàm phụ chỉ có ghi chú /* … */ nhắc canAccessStudent → đường gọi nó ĐỎ',
+    do_('ham-phu-chi-co-ghi-chu'), quen);
+  check('đường có ghi chú nhắc canAccessClass(…) nhưng không gọi → ĐỎ',
+    do_('duong-chi-ghi-chu'), quen);
+  check('đường chỉ NHẮC TÊN hàm canh trong chuỗi, không gọi → ĐỎ',
+    do_('duong-chi-nhac-ten'), quen);
+  check("chuỗi 'http://x', \"/* …\", `http://…` và regex /\\/\\// không làm hỏng bộ quét",
+    !do_('chuoi-giong-ghi-chu'), quen);
+
+  // Bộ bỏ ghi chú giữ nguyên độ dài và mọi dòng: vị trí trong mã thô và mã đã
+  // bỏ ghi chú khớp nhau từng ký tự.
+  const tho = "const u = 'http://x'; // bỏ đi\n/* cả\n khối */ const v = `a//b`;";
+  const sach = boGhiChu(tho);
+  check('bộ bỏ ghi chú giữ nguyên độ dài và số dòng',
+    sach.length === tho.length && sach.split('\n').length === tho.split('\n').length, sach);
+  check('bộ bỏ ghi chú xoá ghi chú, giữ nguyên chuỗi',
+    !sach.includes('bỏ đi') && !sach.includes('cả') && !sach.includes('khối')
+      && sach.includes("'http://x'") && sach.includes('`a//b`'), sach);
 }
 
 tongKet();

@@ -11,8 +11,9 @@
 //       Tích bài trong một khối, gập khối lại, Lưu nháp: bài vẫn được lưu.
 //   [3] "Đã học các tháng trước" dưới thẻ bé: tên tháng, tên bài, nhãn; bản
 //       chưa duyệt ghi rõ "chưa duyệt", duyệt rồi thì thôi ghi.
-//   [4] Cô nhóm nhà trẻ: bé dưới 3 tuổi thấy mục Tiếng Anh, không thấy
-//       Communication and Language; thấy bài nhà trẻ, không thấy Tháp hồng.
+//   [4] Cô nhóm nhà trẻ: bé dưới 3 tuổi thấy bài nhà trẻ, không thấy Tháp
+//       hồng; Tiếng Anh nằm trong góc Ngôn ngữ, không có tab Cambridge
+//       (chủ dự án đổi 03/12 — trước đây Tiếng Anh là mục của Cambridge).
 //   [5] Khổ 390px không cuộn ngang; không lỗi JavaScript.
 //
 // Phần máy chủ có `test/phan-hoi-2010-kho-bai-hoc.test.mjs` và
@@ -110,9 +111,12 @@ try {
     await maths.locator('summary').click();
     await page.waitForTimeout(200);
     check('mở khối "Maths" thì thấy bài', await maths.locator('[data-sua-bai]').first().isVisible());
-    check('có khối "Tiếng Anh" và khối "Vận động thô"',
+    // Chủ dự án đổi 03/12: Tiếng Anh nhà trẻ thành mục con của góc Ngôn ngữ
+    // (cạnh Tiếng Việt); Thể chất bỏ khối vận động thô / tinh trên màn.
+    check('có khối "Tiếng Việt" và "Tiếng Anh" (góc Ngôn ngữ), không còn khối "Vận động thô"',
       await page.locator('details.kb-khoi summary', { hasText: /^Tiếng Anh/ }).count() === 1
-      && await page.locator('details.kb-khoi summary', { hasText: /^Vận động thô/ }).count() === 1);
+      && await page.locator('details.kb-khoi summary', { hasText: /^Tiếng Việt/ }).count() === 1
+      && await page.locator('details.kb-khoi summary', { hasText: /^Vận động/ }).count() === 0);
 
     const lua = await page.locator('#kb-bh-loc option').allInnerTexts();
     check('lọc được bốn lứa, có nhà trẻ', lua.join('|') === 'Mọi lứa|Nhà trẻ (dưới 3 tuổi)|3–4 tuổi|4–5 tuổi|5–6 tuổi', lua);
@@ -162,7 +166,8 @@ try {
     check('ô nhà trẻ ghi rõ "Nhà trẻ"', /Nhà trẻ/.test(await page.locator('.kb-bh-lua[value="0-3"]').locator('xpath=..').innerText()));
     check('ô mục con đang là "Communication and Language"', (await page.inputValue('#kb-bh-con')) === 'cam-giao-tiep');
     const con = await page.locator('#kb-bh-con option').evaluateAll(els => els.map(e => e.value));
-    check('ô mục con chỉ có mục của Cambridge', con.join(',') === ',cam-giao-tiep,cam-toan,cam-kham-pha,tieng-anh', con);
+    // Chủ dự án đổi 03/12: Cambridge chỉ còn ba môn, không còn mục Tiếng Anh.
+    check('ô mục con chỉ có ba môn của Cambridge', con.join(',') === ',cam-giao-tiep,cam-toan,cam-kham-pha', con);
     await page.selectOption('#kb-bh-goc', 'toan');
     check('đổi sang góc Montessori: ô mục con ẩn đi', !(await page.locator('#kb-bh-con').isVisible()));
     await page.selectOption('#kb-bh-goc', 'cambridge');
@@ -277,12 +282,15 @@ try {
     check('nhãn lứa ghi "nhà trẻ"', /nhà trẻ/.test(await page.locator('.kb-vung[data-goc="giac-quan"]').innerText()));
     const ten = await page.locator('.kb-vung[data-goc="giac-quan"] .kb-bai').evaluateAll(els => els.map(e => e.dataset.ten));
     check('bé nhà trẻ thấy "Giỏ kho báu", không thấy "Tháp hồng"', ten.includes('Giỏ kho báu') && !ten.includes('Tháp hồng'), ten);
-    await page.click('#kb-ct [data-ct="nuoc-ngoai"]');
-    await page.waitForTimeout(400);
-    const tieuDe = (await page.locator('.kb-vung[data-goc="cambridge"] details.kb-khoi > summary').allInnerTexts()).map(x => x.trim());
-    check('bé nhà trẻ thấy khối Tiếng Anh, không thấy Communication and Language',
-      tieuDe.some(x => /^Tiếng Anh · \d+ bài$/.test(x)) && !tieuDe.some(x => /Communication and Language/.test(x)), tieuDe);
-    check('khối duy nhất thì mở sẵn', await page.locator('.kb-vung[data-goc="cambridge"] details.kb-khoi').first().evaluate(el => el.open));
+    // Chủ dự án đổi 03/12: nhà trẻ không học Cambridge; Tiếng Anh nằm ở góc
+    // Ngôn ngữ của phần Montessori.
+    check('nhóm nhà trẻ không có tab Cambridge', await page.locator('#kb-ct [data-ct="nuoc-ngoai"]').count() === 0);
+    await page.selectOption('#kb-goc', 'tieng-viet');
+    await page.waitForTimeout(300);
+    const tieuDe = (await page.locator('.kb-vung[data-goc="tieng-viet"] details.kb-khoi > summary').allInnerTexts()).map(x => x.trim());
+    check('bé nhà trẻ thấy khối Tiếng Việt và Tiếng Anh trong góc Ngôn ngữ, không thấy Communication and Language',
+      tieuDe.some(x => /^Tiếng Anh · \d+ bài$/.test(x)) && tieuDe.some(x => /^Tiếng Việt · \d+ bài$/.test(x))
+      && !/Communication and Language/.test(await chu()), tieuDe);
     check('khổ 390px không cuộn ngang', await tran() <= 1, `tràn ${await tran()}px`);
   }
 

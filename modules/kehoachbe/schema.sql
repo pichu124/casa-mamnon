@@ -247,3 +247,189 @@ CREATE TABLE IF NOT EXISTS kehoachbe_bao_gia_dinh (
   baoLuc      TEXT,
   PRIMARY KEY (keId, chuongTrinh)
 );
+
+-- LỘ TRÌNH CAMBRIDGE THEO TUẦN (Đ275): mỗi learning statement là MỘT dòng
+-- `kehoachbe_baihoc` thường (góc cambridge, đúng một lứa, đúng một môn) — nhờ
+-- vậy kế hoạch tháng, duyệt, nhìn lại, báo cáo dùng lại nguyên vẹn. Ba bảng
+-- dưới đây chỉ mang phần "lộ trình". Bỏ = cột `active = 0`, không xoá dòng.
+--
+-- TUẦN: một làn = (lua, linhVucCon). Tuần từ tệp có `tuanChung` (khoá nạp
+-- lại); tuần trường chèn thêm (ôn tập, kiểm tra) có `tuanChung` NULL.
+-- `ten` rỗng = nhãn "Block b · Tuần t".
+CREATE TABLE IF NOT EXISTS kehoachbe_lotrinh_tuan (
+  id         TEXT PRIMARY KEY,
+  lua        TEXT NOT NULL,
+  linhVucCon TEXT NOT NULL,
+  thuTu      INTEGER NOT NULL DEFAULT 0,
+  ten        TEXT NOT NULL DEFAULT '',
+  soBlock    INTEGER,
+  soTuan     INTEGER,
+  tuanChung  INTEGER,
+  active     INTEGER NOT NULL DEFAULT 1,
+  nguoiTao   TEXT,
+  taoLuc     TEXT,
+  capNhatLuc TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS kehoachbe_lotrinh_tuan_goc ON kehoachbe_lotrinh_tuan(lua, linhVucCon, tuanChung);
+CREATE INDEX IF NOT EXISTS kehoachbe_lotrinh_tuan_lan ON kehoachbe_lotrinh_tuan(lua, linhVucCon, thuTu);
+
+-- MỤC TIÊU: phần Cambridge của một dòng `kehoachbe_baihoc`. Mã / nhóm / mảng /
+-- lứa / môn chụp lúc tạo và không đổi (sửa bài thường từ chối dòng này).
+-- `ma` rỗng = mục trường tự gõ thêm.
+CREATE TABLE IF NOT EXISTS kehoachbe_lotrinh_muctieu (
+  baiHocId   TEXT PRIMARY KEY,
+  lua        TEXT NOT NULL,
+  linhVucCon TEXT NOT NULL,
+  ma         TEXT NOT NULL DEFAULT '',
+  nhom       TEXT NOT NULL DEFAULT '',
+  mang       TEXT NOT NULL DEFAULT '',
+  nguon      TEXT NOT NULL DEFAULT 'tep',
+  taoLuc     TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS kehoachbe_lotrinh_muctieu_ma ON kehoachbe_lotrinh_muctieu(lua, ma) WHERE ma <> '';
+CREATE INDEX IF NOT EXISTS kehoachbe_lotrinh_muctieu_lan ON kehoachbe_lotrinh_muctieu(lua, linhVucCon);
+
+-- MỤC TIÊU TRONG TUẦN. `loai`: focus | ongoing | partial | '' — thuộc tính của
+-- CẶP (tuần, mục tiêu). `active = 0` = đã bỏ khỏi tuần: nạp lại cùng tệp KHÔNG
+-- bật lại. "Chưa xếp tuần" không lưu — suy ra từ bảng này.
+CREATE TABLE IF NOT EXISTS kehoachbe_lotrinh_tuan_muc (
+  tuanId     TEXT NOT NULL,
+  baiHocId   TEXT NOT NULL,
+  loai       TEXT NOT NULL DEFAULT '',
+  thuTu      INTEGER NOT NULL DEFAULT 0,
+  active     INTEGER NOT NULL DEFAULT 1,
+  nguon      TEXT NOT NULL DEFAULT 'tep',
+  capNhatLuc TEXT,
+  PRIMARY KEY (tuanId, baiHocId)
+);
+CREATE INDEX IF NOT EXISTS kehoachbe_lotrinh_tuan_muc_bai ON kehoachbe_lotrinh_tuan_muc(baiHocId);
+
+-- TUẦN CỦNG CỐ (Đ276): chủ dự án 04/12 — "mỗi block có thêm 2 tuần để cô giúp
+-- các bạn hoàn thiện, củng cố kỹ năng". Mỗi block của mỗi làn có hai tuần
+-- "Củng cố 1", "Củng cố 2" ở cuối block (dòng thường của
+-- `kehoachbe_lotrinh_tuan`, `tuanChung` NULL, `soBlock` = block). Bảng này là
+-- KHOÁ chạy-một-lần: đã có dòng thì không chèn lại, nên tuần củng cố đã ẩn /
+-- đổi tên / dời chỗ không sống lại và nạp lại không nhân đôi.
+CREATE TABLE IF NOT EXISTS kehoachbe_lotrinh_cung_co (
+  lua        TEXT NOT NULL,
+  linhVucCon TEXT NOT NULL,
+  soBlock    INTEGER NOT NULL,
+  thu        INTEGER NOT NULL,
+  tuanId     TEXT NOT NULL,
+  taoLuc     TEXT,
+  PRIMARY KEY (lua, linhVucCon, soBlock, thu)
+);
+
+-- KẾ HOẠCH CAMBRIDGE THEO BLOCK (Đ276): chủ dự án 04/12 — "riêng phần
+-- Cambridge sẽ k xây dựng kế hoạch theo tháng mà sẽ xây dựng theo block, vì
+-- mục tiêu yêu cầu đầu ra sẽ được thể hiện sau mỗi block". Bảng RIÊNG, không
+-- nhét vào `kehoachbe_ke`: mọi chỗ đang đọc cột `thang` (YYYY-MM) của kế hoạch
+-- tháng giữ nguyên. Bỏ = `active = 0`, không xoá dòng.
+--
+-- LỊCH CỦA NHÓM. Nhóm năm học mới là một dòng `classes` mới, nên khoá classId
+-- = lịch của đúng năm học đó.
+CREATE TABLE IF NOT EXISTS kehoachbe_block_lich (
+  classId     TEXT PRIMARY KEY,
+  ngayBatDau  TEXT NOT NULL,              -- YYYY-MM-DD, ngày đầu Block 1
+  soTuanBlock INTEGER NOT NULL DEFAULT 7, -- 4..12
+  nguoiDat    TEXT,
+  datLuc      TEXT,
+  capNhatLuc  TEXT
+);
+
+-- LỊCH RIÊNG CỦA MỘT BÉ trong MỘT nhóm: "bé đang học Block n từ ngày …" và/hoặc
+-- lứa Cambridge văn phòng chọn. Đổi nhóm thì dòng cũ thôi áp (khoá có classId).
+CREATE TABLE IF NOT EXISTS kehoachbe_block_lich_be (
+  studentId   TEXT NOT NULL,
+  classId     TEXT NOT NULL,
+  blockBatDau INTEGER NOT NULL DEFAULT 1,
+  ngayBatDau  TEXT NOT NULL DEFAULT '',   -- '' = theo lịch nhóm
+  lua         TEXT NOT NULL DEFAULT '',   -- '' = theo tuổi
+  lyDo        TEXT NOT NULL DEFAULT '',
+  active      INTEGER NOT NULL DEFAULT 1,
+  nguoiDat    TEXT,
+  datLuc      TEXT,
+  capNhatLuc  TEXT,
+  PRIMARY KEY (studentId, classId)
+);
+
+-- KẾ HOẠCH BLOCK CỦA MỘT BÉ: một bé, một năm học, một làn lộ trình (lứa chụp
+-- lúc tạo), một block. `namHoc` ('2026-2027') suy từ ngày bắt đầu Block 1 của
+-- lịch, mốc 01/08 như cả app: năm sau bé cùng lứa (nhóm khai mẫu giáo) mở
+-- Block 1 là kế hoạch MỚI, kế hoạch năm trước đứng yên làm lịch sử. Mục tiêu
+-- KHÔNG lưu ở đây — trước khi duyệt là TẤT CẢ mục tiêu đang dùng của các tuần
+-- thuộc block (cô không bỏ được); lúc duyệt chụp vào
+-- `kehoachbe_block_ban`. `ghiChu` gia đình đọc khi đã duyệt; `oLop` / `oNha`
+-- là việc làm tiếp của phần nhìn lại cuối block (QUY TẮC 5).
+-- Tên `_kh` (không phải `_ke`): bản thử 04/12 từng tạo `kehoachbe_block_ke` thiếu
+-- cột namHoc trên máy chạy nhánh; dùng tên mới để máy đó không vấp chỉ mục mới
+-- (không được ALTER/DROP). Bảng cũ nếu có thì để yên, không ai đọc.
+CREATE TABLE IF NOT EXISTS kehoachbe_block_kh (
+  id            TEXT PRIMARY KEY,
+  studentId     TEXT NOT NULL,
+  classId       TEXT NOT NULL,
+  namHoc        TEXT NOT NULL DEFAULT '',
+  lua           TEXT NOT NULL,
+  soBlock       INTEGER NOT NULL,
+  tuNgay        TEXT NOT NULL DEFAULT '',
+  denNgay       TEXT NOT NULL DEFAULT '',
+  trangThai     TEXT NOT NULL DEFAULT 'nhap',
+  ghiChu        TEXT NOT NULL DEFAULT '',
+  oLop          TEXT NOT NULL DEFAULT '',
+  oNha          TEXT NOT NULL DEFAULT '',
+  coLap         TEXT,
+  lapLuc        TEXT,
+  guiLuc        TEXT,
+  nguoiDuyet    TEXT,
+  duyetLuc      TEXT,
+  yKienDuyet    TEXT NOT NULL DEFAULT '',
+  nhinLaiLuc    TEXT,
+  baoGiaDinhLuc TEXT,
+  capNhatLuc    TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS kehoachbe_block_kh_nam ON kehoachbe_block_kh(studentId, namHoc, lua, soBlock);
+CREATE INDEX IF NOT EXISTS kehoachbe_block_kh_nhom ON kehoachbe_block_kh(classId, soBlock);
+CREATE INDEX IF NOT EXISTS kehoachbe_block_kh_trang_thai ON kehoachbe_block_kh(trangThai, guiLuc);
+
+-- BẢN ĐÃ DUYỆT: liên kết tuần – mục tiêu của block chụp lúc duyệt. Sau khi
+-- duyệt chỉ THÊM (văn phòng xếp thêm mục vào tuần của block chưa qua); lộ trình
+-- bỏ một mục thì bản đã duyệt vẫn giữ. Gia đình và lịch sử đọc bảng này.
+CREATE TABLE IF NOT EXISTS kehoachbe_block_ban (
+  keBlockId  TEXT NOT NULL,
+  tuanId     TEXT NOT NULL,
+  baiHocId   TEXT NOT NULL,
+  linhVucCon TEXT NOT NULL,
+  tenMon     TEXT NOT NULL DEFAULT '',
+  nhanTuan   TEXT NOT NULL DEFAULT '',
+  thuTuTuan  INTEGER NOT NULL DEFAULT 0,
+  loai       TEXT NOT NULL DEFAULT '',
+  thuTu      INTEGER NOT NULL DEFAULT 0,
+  active     INTEGER NOT NULL DEFAULT 1,
+  capNhatLuc TEXT,
+  PRIMARY KEY (keBlockId, tuanId, baiHocId)
+);
+CREATE INDEX IF NOT EXISTS kehoachbe_block_ban_mot ON kehoachbe_block_ban(keBlockId, active);
+
+-- LỜI NHẮN CỦA BẢN ĐÃ DUYỆT (Đ277): chép lúc "Mở lại", khi `ghiChu` còn đúng
+-- là chữ đã duyệt (đã duyệt thì lời nhắn khoá). Trong lúc kế hoạch về nháp /
+-- chờ duyệt / trả lại, gia đình đọc dòng này cùng `kehoachbe_block_ban` — không
+-- đọc chữ cô đang sửa. Duyệt lại thì gia đình đọc lại `kehoachbe_block_kh`;
+-- lần mở lại sau ghi đè dòng này.
+CREATE TABLE IF NOT EXISTS kehoachbe_block_ban_ghi_chu (
+  keBlockId TEXT PRIMARY KEY,
+  ghiChu    TEXT NOT NULL DEFAULT '',
+  chepLuc   TEXT
+);
+
+-- NHÌN LẠI CUỐI BLOCK TỪNG MỤC TIÊU — nhận định của cô (lớp 2: cô + quản lý),
+-- KHÔNG đi ra gia đình. `mucDo` là mã của bộ mức chung (lib/nhan-danh-gia.js).
+CREATE TABLE IF NOT EXISTS kehoachbe_block_nhin_lai (
+  keBlockId  TEXT NOT NULL,
+  baiHocId   TEXT NOT NULL,
+  mucDo      TEXT NOT NULL DEFAULT '',
+  tiepTuc    TEXT NOT NULL DEFAULT '',   -- '' | cung-co | mo-rong (ở block sau)
+  nhanXet    TEXT NOT NULL DEFAULT '',
+  nguoiGhi   TEXT,
+  capNhatLuc TEXT,
+  PRIMARY KEY (keBlockId, baiHocId)
+);

@@ -5,7 +5,7 @@ App.views.login = {
     root.innerHTML = `
       <div class="login-wrap">
         <div class="login-card">
-          <div class="login-logo">🏫</div>
+          <div class="login-logo co-anh" aria-hidden="true"></div>
           <h1>My Casa</h1>
           <p class="sub">Sổ liên lạc điện tử – Kết nối nhà trường và gia đình</p>
           <form id="login-form">

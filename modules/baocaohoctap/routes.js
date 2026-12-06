@@ -100,8 +100,8 @@ const NHOM_CHUONG_TRINH = [
 // kehoachbe; mã lạ (góc mới chưa chép sang đây) thì để trống, không lộ mã.
 const TEN_GOC = {
   'toan': 'Toán',
-  'tieng-viet': 'Tiếng Việt',
-  'cambridge': 'Tiếng Anh (Cambridge)',
+  'tieng-viet': 'Ngôn ngữ',
+  'cambridge': 'Cambridge',
   'thuc-hanh-cuoc-song': 'Thực hành cuộc sống',
   'giac-quan': 'Giác quan',
   'van-hoa': 'Văn hoá',
@@ -1107,6 +1107,158 @@ module.exports = (app, { db, modules }) => {
     res.status(201).json({ ok: true, daDienSan, ban: banDayDu(banMoi) });
   });
 
+  // MỤC TIÊU CAMBRIDGE THEO BLOCK TRONG THÁNG (Đ277) — chủ dự án 04/12:
+  // Cambridge lập theo block (~7 tuần), không theo tháng, nên kế hoạch tháng
+  // không còn mục Cambridge để điền ô Cambridge của báo cáo tháng.
+  //
+  // Đọc BẢN CHỤP lúc duyệt (`kehoachbe_block_ban`) của kế hoạch block ĐÃ DUYỆT
+  // — cùng luật màn gia đình đọc (`dongBlockCambridge`, modules/hanhtrinh):
+  // câu tiếng Anh theo môn, KHÔNG mã, KHÔNG loại, KHÔNG nhìn lại (mức độ, nhận
+  // xét, việc làm tiếp là lớp 2 — QUY TẮC 4: không điểm, không mức ở đây).
+  //
+  // "MỞ LẠI" (Đ277, cùng luật Hành trình): kế hoạch về nháp / chờ duyệt / trả
+  // lại mà còn bản chụp của lần duyệt trước thì vẫn đọc bản chụp ấy. Chưa
+  // từng duyệt thì không có bản chụp nên không điền.
+  //
+  // TUẦN NÀO RƠI VÀO THÁNG NÀO: tuần thứ i (đếm từ 1) của một môn trong block
+  // bắt đầu ngày `tuNgay` của kế hoạch + (i − 1) × 7; tuần thuộc tháng chứa
+  // ngày bắt đầu ấy. `tuNgay` là ngày bắt đầu block theo lịch của bé (lịch
+  // riêng thắng lịch nhóm), Kế hoạch của bé ghi sẵn vào kế hoạch. Thứ tự i
+  // đếm trên LÀN SỐNG (`tuanCuaBlock`) — kể cả tuần không mục tiêu văn phòng
+  // chèn giữa block ("Kiểm tra", "Ôn tập"). Tuần của bản chụp không còn trong
+  // làn (đã ẩn / xoá) hoặc máy chưa có bảng lộ trình thì đếm trên các tuần có
+  // mục của bản chụp (theo `thuTuTuan`). Tuần củng cố được tính như mọi tuần.
+  //
+  // Trả chữ để điền ('' nếu không có gì). Tắt Kế hoạch của bé hay máy cũ chưa
+  // có bảng block → '', không lỗi.
+  const GOC_CAMBRIDGE = 'cambridge';
+  const THU_TU_MON_CAMBRIDGE = ['cam-giao-tiep', 'cam-toan', 'cam-kham-pha'];
+  const ngayNgan = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '');
+  function congNgay(d, n) {
+    const x = new Date(`${d}T00:00:00Z`);
+    x.setUTCDate(x.getUTCDate() + n);
+    return x.toISOString().slice(0, 10);
+  }
+  // Các tuần ĐANG DÙNG của một làn lộ trình, theo block: Map soBlock → [tuanId]
+  // theo thứ tự. Block của tuần chép đúng luật `blockHieuLuc`
+  // (modules/kehoachbe/routes.js), tính trên CẢ làn kể cả tuần ẩn như
+  // `boLoTrinh` bên đó: tuần có cột `soBlock` theo cột ấy; tuần chèn đời Đ275
+  // (cột trống) theo tuần đứng trước gần nhất có block, đứng đầu làn thì theo
+  // tuần đứng sau gần nhất, làn không tuần nào có block thì Block 1. Chép,
+  // không gọi sang — cùng lý do đầu tệp; sửa luật bên kia thì sửa cả ở đây.
+  function tuanCuaBlock(lua, linhVucCon) {
+    const lan = db.all('kehoachbe_lotrinh_tuan',
+      'SELECT id, soBlock, active FROM kehoachbe_lotrinh_tuan WHERE lua = ? AND linhVucCon = ? ORDER BY thuTu, rowid',
+      [lua, linhVucCon]);
+    const block = new Map();
+    let truoc = null;
+    const cho = [];
+    for (const t of lan) {
+      if (t.soBlock != null) {
+        for (const id of cho) block.set(id, truoc != null ? truoc : t.soBlock);
+        cho.length = 0;
+        truoc = t.soBlock;
+        block.set(t.id, t.soBlock);
+      } else if (truoc != null) {
+        block.set(t.id, truoc);
+      } else {
+        cho.push(t.id);
+      }
+    }
+    for (const id of cho) block.set(id, 1);
+    const ra = new Map();
+    for (const t of lan) {
+      if (!t.active) continue;
+      const b = block.get(t.id);
+      if (!ra.has(b)) ra.set(b, []);
+      ra.get(b).push(t.id);
+    }
+    return ra;
+  }
+  function coCambridgeTheoThang(bai, muc) {
+    return bai.some(m => m.gocLinhVuc === GOC_CAMBRIDGE) || muc.some(m => m.gocLinhVuc === GOC_CAMBRIDGE);
+  }
+  function mucTieuBlockTrongThang(studentId, thang) {
+    if (!modules.dangBat('kehoachbe')) return '';
+    try {
+      const ds = db.all('kehoachbe_block_kh',
+        `SELECT k.id AS id, k.lua AS lua, k.soBlock AS soBlock, k.tuNgay AS tuNgay, k.denNgay AS denNgay
+           FROM kehoachbe_block_kh k
+          WHERE k.studentId = ? AND k.tuNgay <> '' AND (k.trangThai = 'da-duyet'
+             OR EXISTS (SELECT 1 FROM kehoachbe_block_ban bn WHERE bn.keBlockId = k.id AND bn.active = 1))
+          ORDER BY k.tuNgay, k.soBlock`, [studentId]);
+      const lanSong = new Map();
+      const tuanSong = (lua, con, soBlock) => {
+        const khoa = `${lua}|${con}`;
+        if (!lanSong.has(khoa)) {
+          try {
+            lanSong.set(khoa, tuanCuaBlock(lua, con));
+          } catch (err) {
+            if (!/no such table/i.test(String(err && err.message))) throw err;
+            lanSong.set(khoa, new Map());
+          }
+        }
+        return lanSong.get(khoa).get(soBlock) || [];
+      };
+      const viTriMon = ma => (THU_TU_MON_CAMBRIDGE.includes(ma) ? THU_TU_MON_CAMBRIDGE.indexOf(ma) : THU_TU_MON_CAMBRIDGE.length);
+      const doan = [];
+      for (const k of ds) {
+        const hang = db.all('kehoachbe_block_ban',
+          `SELECT bn.tuanId AS tuanId, bn.baiHocId AS baiHocId, bn.linhVucCon AS linhVucCon,
+                  bn.tenMon AS tenMon, b.ten AS ten
+             FROM kehoachbe_block_ban bn
+             JOIN kehoachbe_baihoc b ON b.id = bn.baiHocId
+            WHERE bn.keBlockId = ? AND bn.active = 1
+            ORDER BY bn.thuTuTuan, bn.thuTu, bn.rowid`, [k.id]);
+        // Thứ tự tuần của từng môn trong bản chụp. Môn nào CÒN ĐỦ mọi tuần đã
+        // chụp trong làn sống thì đếm theo làn sống (tính cả tuần trống chèn
+        // giữa block); thiếu dù một tuần (văn phòng ẩn / xoá / dời sau khi
+        // duyệt) thì đếm CẢ MÔN theo bản chụp — trộn hai cách đếm làm hai tuần
+        // trùng ngày và tuần sau bị kéo sớm (vòng rà Đ277).
+        const tuanCuaMon = new Map();
+        for (const r of hang) {
+          if (!tuanCuaMon.has(r.linhVucCon)) tuanCuaMon.set(r.linhVucCon, []);
+          const tuan = tuanCuaMon.get(r.linhVucCon);
+          if (!tuan.includes(r.tuanId)) tuan.push(r.tuanId);
+        }
+        const thuTuMon = new Map();
+        for (const [lvc, tuan] of tuanCuaMon) {
+          const song = tuanSong(k.lua, lvc, k.soBlock);
+          thuTuMon.set(lvc, tuan.every(id => song.includes(id)) ? song : tuan);
+        }
+        const mon = [];
+        for (const r of hang) {
+          const i = thuTuMon.get(r.linhVucCon).indexOf(r.tuanId);
+          if (!r.ten || congNgay(k.tuNgay, i * 7).slice(0, 7) !== thang) continue;
+          let m = mon.find(x => x.linhVucCon === r.linhVucCon);
+          if (!m) mon.push(m = { linhVucCon: r.linhVucCon, ten: r.tenMon || 'Cambridge', da: new Set(), muc: [] });
+          if (m.da.has(r.baiHocId)) continue;
+          m.da.add(r.baiHocId);
+          m.muc.push(r.ten);
+        }
+        if (!mon.length) continue;
+        mon.sort((a, b) => viTriMon(a.linhVucCon) - viTriMon(b.linhVucCon));
+        const khoang = [ngayNgan(k.tuNgay), ngayNgan(k.denNgay)].filter(Boolean).join('–');
+        doan.push(`Mục tiêu Cambridge trong tháng của con (Block ${k.soBlock} · ${khoang}):`);
+        for (const m of mon) {
+          doan.push(`${m.ten}:`);
+          for (const c of m.muc) doan.push(`• ${c}`);
+        }
+      }
+      // Ô chữ chứa tối đa TOI_DA_O ký tự: tháng nhiều mục thì cắt ở ranh giới
+      // dòng và để "…" — không cắt giữa một câu gửi gia đình.
+      const chu = doan.join('\n');
+      return chu.length <= TOI_DA_O ? chu : `${chu.slice(0, TOI_DA_O - 1).replace(/\n[^\n]*$/, '')}\n…`;
+    } catch (err) {
+      // Máy cũ chưa có bảng block thì im lặng; lỗi khác ghi nhật ký máy chủ —
+      // ô để trống còn hơn làm hỏng lượt mở báo cáo của cô.
+      if (!/no such table/i.test(String(err && err.message))) {
+        console.error('[baocaohoctap] chưa đọc được kế hoạch Cambridge theo block:', err && err.message);
+      }
+      return '';
+    }
+  }
+
   // ĐIỀN SẴN BÁO CÁO THÁNG TỪ KẾ HOẠCH CỦA BÉ — vế "tự link" nhà trường nhắc
   // lại lần thứ hai ở phản hồi 07/09.
   //
@@ -1121,6 +1273,9 @@ module.exports = (app, { db, modules }) => {
   //
   // Đọc bảng của phân hệ khác thì hỏi công tắc trước — bước hay quên nhất
   // (modules/README.md). Tắt Kế hoạch của bé thì trả về mảng rỗng, không lỗi.
+  //
+  // Ô Cambridge (Đ277): kế hoạch tháng không có mục Cambridge nào thì lấy mục
+  // tiêu theo block — xem `mucTieuBlockTrongThang`.
   function dienSanTuKeHoach(ban, mau) {
     if (!ban || !mau || mau.loai !== 'thang' || ban.trangThai !== 'nhap') return [];
     if (!modules.dangBat('kehoachbe')) return [];
@@ -1128,33 +1283,35 @@ module.exports = (app, { db, modules }) => {
     if (!THANG_RE.test(thang)) return [];
     const ke = db.first('kehoachbe_ke',
       'SELECT * FROM kehoachbe_ke WHERE studentId = ? AND thang = ?', [ban.studentId, thang]);
-    if (!ke) return [];
 
-    const bai = db.all('kehoachbe_muc_bai',
+    const bai = ke ? db.all('kehoachbe_muc_bai',
       `SELECT mb.*, b.ten AS ten, b.gocLinhVuc AS gocLinhVuc
          FROM kehoachbe_muc_bai mb LEFT JOIN kehoachbe_baihoc b ON b.id = mb.baiHocId
-        WHERE mb.keId = ? ORDER BY mb.rowid`, [ke.id]).filter(m => m.ten);
+        WHERE mb.keId = ? ORDER BY mb.rowid`, [ke.id]).filter(m => m.ten) : [];
     // CHỮ QUY ƯỚC CỦA TỪNG BÀI (chủ dự án chốt 07/10: dùng cả trong Báo cáo
     // tháng). Cô nhìn lại từng bài bằng M/S/W/N/NA ở Kế hoạch của bé (Đ230);
     // đọc bảng phụ ấy, không có thì như cũ. Chữ lấy từ bộ mức chung (Đ271).
     const boMuc = ndg.choManHinh(db);
     const mucDoBai = new Map();
     const tiepTucBai = new Map();
-    try {
-      for (const r of db.all('kehoachbe_bai_muc_do',
-        `SELECT d.mucBaiId, d.mucDo, d.tiepTuc FROM kehoachbe_bai_muc_do d
-           JOIN kehoachbe_muc_bai mb ON mb.id = d.mucBaiId WHERE mb.keId = ?`, [ke.id])) {
-        if (boMuc.some(x => x.ma === r.mucDo)) mucDoBai.set(r.mucBaiId, r.mucDo);
-        if (r.tiepTuc) tiepTucBai.set(r.mucBaiId, r.tiepTuc);
-      }
-    } catch (_) { /* phân hệ Kế hoạch đời cũ chưa có bảng mức độ */ }
+    if (bai.length) {
+      try {
+        for (const r of db.all('kehoachbe_bai_muc_do',
+          `SELECT d.mucBaiId, d.mucDo, d.tiepTuc FROM kehoachbe_bai_muc_do d
+             JOIN kehoachbe_muc_bai mb ON mb.id = d.mucBaiId WHERE mb.keId = ?`, [ke.id])) {
+          if (boMuc.some(x => x.ma === r.mucDo)) mucDoBai.set(r.mucBaiId, r.mucDo);
+          if (r.tiepTuc) tiepTucBai.set(r.mucBaiId, r.tiepTuc);
+        }
+      } catch (_) { /* phân hệ Kế hoạch đời cũ chưa có bảng mức độ */ }
+    }
     const chuCuaBai = (m) => {
       const t = boMuc.find(x => x.ma === mucDoBai.get(m.id));
       return t ? t.chuCai : '';
     };
     const TIEP = { 'hoc-moi': 'tháng sau dạy mới', 'on-tap': 'tháng sau ôn tập', 'mo-rong': 'tháng sau mở rộng' };
-    const muc = db.all('kehoachbe_muc', 'SELECT * FROM kehoachbe_muc WHERE keId = ? ORDER BY rowid', [ke.id]);
-    if (!bai.length && !muc.length) return [];
+    const muc = ke ? db.all('kehoachbe_muc', 'SELECT * FROM kehoachbe_muc WHERE keId = ? ORDER BY rowid', [ke.id]) : [];
+    const camBlock = coCambridgeTheoThang(bai, muc) ? '' : mucTieuBlockTrongThang(ban.studentId, thang);
+    if (!bai.length && !muc.length && !camBlock) return [];
 
     const daCo = new Set(db.all('baocaohoctap_o',
       'SELECT dongId FROM baocaohoctap_o WHERE banId = ?', [ban.id]).map(x => x.dongId));
@@ -1199,6 +1356,7 @@ module.exports = (app, { db, modules }) => {
           const nx = String(m.nhanXet || '').trim();
           if (nd || nx) dong.push([nd, nx].filter(Boolean).join(' — '));
         }
+        if (d.gocLinhVuc === GOC_CAMBRIDGE && camBlock) dong.push(camBlock);
         if (!dong.length) continue;
         db.insert('baocaohoctap_o', {
           id: db.nextId('bco'), banId: ban.id, dongId: d.id,
@@ -1545,7 +1703,6 @@ module.exports = (app, { db, modules }) => {
 
     const ke = db.first('kehoachbe_ke',
       'SELECT * FROM kehoachbe_ke WHERE studentId = ? AND thang = ?', [ban.studentId, thang]);
-    if (!ke) return res.json({ bat: true, thang, goiY: [] });
 
     // BÀI ĐÃ TÍCH LÀ CÁCH CÔ LẬP KẾ HOẠCH HẰNG THÁNG (góp ý 20/10, O3).
     //
@@ -1553,10 +1710,10 @@ module.exports = (app, { db, modules }) => {
     // tích bài — cách trường đang dùng — luôn ra "chưa có nhận xét nào". Gộp
     // bài theo góc: một gợi ý mỗi góc, mang tên bài kèm nhãn cô đã tích, và
     // nhận xét cuối tháng của từng bài nếu cô đã ghi.
-    const bai = db.all('kehoachbe_muc_bai',
+    const bai = ke ? db.all('kehoachbe_muc_bai',
       `SELECT mb.*, b.ten AS ten, b.gocLinhVuc AS gocLinhVuc
          FROM kehoachbe_muc_bai mb LEFT JOIN kehoachbe_baihoc b ON b.id = mb.baiHocId
-        WHERE mb.keId = ? ORDER BY mb.rowid`, [ke.id]).filter(m => m.ten);
+        WHERE mb.keId = ? ORDER BY mb.rowid`, [ke.id]).filter(m => m.ten) : [];
     const theoGoc = new Map();
     for (const m of bai) {
       if (!theoGoc.has(m.gocLinhVuc)) theoGoc.set(m.gocLinhVuc, []);
@@ -1573,8 +1730,20 @@ module.exports = (app, { db, modules }) => {
       tiepTucThangSau: ds.some(m => !!m.tiepTucThangSau),
     }));
 
-    const muc = db.all('kehoachbe_muc',
-      'SELECT * FROM kehoachbe_muc WHERE keId = ? ORDER BY rowid', [ke.id]);
+    const muc = ke ? db.all('kehoachbe_muc',
+      'SELECT * FROM kehoachbe_muc WHERE keId = ? ORDER BY rowid', [ke.id]) : [];
+    // Cambridge theo block (Đ277): cùng chữ ô Cambridge được điền sẵn, chỉ khi
+    // kế hoạch tháng không có mục Cambridge nào.
+    const camBlock = coCambridgeTheoThang(bai, muc) ? '' : mucTieuBlockTrongThang(ban.studentId, thang);
+    const goiYBlock = camBlock ? [{
+      loai: 'block',
+      gocLinhVuc: GOC_CAMBRIDGE,
+      tenGoc: TEN_GOC[GOC_CAMBRIDGE],
+      noiDung: camBlock,
+      nhanXet: '',
+      ketQua: '',
+      tiepTucThangSau: false,
+    }] : [];
     res.json({
       bat: true,
       thang,
@@ -1587,7 +1756,7 @@ module.exports = (app, { db, modules }) => {
           nhanXet: m.nhanXet,
           ketQua: m.ketQua,
           tiepTucThangSau: !!m.tiepTucThangSau,
-        }))),
+        }))).concat(goiYBlock),
     });
   });
   // =========================================================================

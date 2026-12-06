@@ -6,7 +6,7 @@
  *   lưu lại sẽ có nguy cơ người dùng sau nhìn thấy dữ liệu của người dùng trước.
  */
 
-const VERSION = 'v155';
+const VERSION = 'v156';
 // Đổi tên kho đệm theo app 2. Không sợ bỏ lại kho cũ: móc 'activate' bên dưới
 // xóa MỌI kho không phải kho hiện hành, không lọc theo tiền tố tên.
 const SHELL_CACHE = `casa-mamnon-shell-${VERSION}`;
@@ -57,6 +57,14 @@ const SHELL_ASSETS = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
+  '/thuong-hieu/logo-logomark.svg',
+  '/thuong-hieu/logo-logomark-2.svg',
+  '/fonts/barlow-latin-400-normal.woff2',
+  '/fonts/barlow-latin-600-normal.woff2',
+  '/fonts/barlow-latin-700-normal.woff2',
+  '/fonts/barlow-vietnamese-400-normal.woff2',
+  '/fonts/barlow-vietnamese-600-normal.woff2',
+  '/fonts/barlow-vietnamese-700-normal.woff2',
 ];
 
 self.addEventListener('install', (event) => {

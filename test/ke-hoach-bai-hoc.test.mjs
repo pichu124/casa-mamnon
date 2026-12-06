@@ -88,8 +88,12 @@ try {
     check('MỖI góc có sẵn từ 6 tới 12 bài mẫu giáo theo tinh thần Montessori',
       goc.every(g => mauGiao(g) >= 6 && mauGiao(g) <= 12),
       goc.map(g => `${g}:${mauGiao(g)}`));
-    check('và MỖI góc có ít nhất 4 bài nhà trẻ',
-      goc.every(g => nhaTre(g) >= 4), goc.map(g => `${g}:${nhaTre(g)}`));
+    // Chủ dự án đổi 03/12: nhà trẻ không học Cambridge (tiếng Anh nhà trẻ nay
+    // ở góc Ngôn ngữ) — góc Cambridge không có bài nhà trẻ nào là ĐÚNG.
+    const gocNhaTre = goc.filter(g => g !== 'cambridge');
+    check('và MỖI góc nhà trẻ học có ít nhất 4 bài nhà trẻ',
+      gocNhaTre.every(g => nhaTre(g) >= 4), gocNhaTre.map(g => `${g}:${nhaTre(g)}`));
+    check('góc Cambridge không có bài nhà trẻ nào', nhaTre('cambridge') === 0, nhaTre('cambridge'));
     check('ví dụ Thực hành cuộc sống có Rót nước, Giác quan có Tháp hồng',
       baiTheoGoc['thuc-hanh-cuoc-song'].some(b => b.ten === 'Rót nước') && baiTheoGoc['giac-quan'].some(b => b.ten === 'Tháp hồng'));
     check('ba nhãn đúng chữ nhà trường: học mới · ôn tập · mở rộng',
