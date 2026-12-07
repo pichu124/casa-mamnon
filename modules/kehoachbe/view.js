@@ -209,6 +209,10 @@ App.views.kehoachbe = {
           e.target.value = this._be || '';
           return;
         }
+        // Lối kế hoạch tháng Cambridge cũ đang mở cho MỘT bé: đổi sang bé khác
+        // thì về màn block như chọn thẳng bé đó (thử thay trường K10). Từ danh
+        // sách cả nhóm của lối tháng chọn một bé thì vẫn ở lối tháng.
+        if (this._be) this._camThang = false;
         this._be = e.target.value;
         this.veLap(document.getElementById('kb-than'));
       };
