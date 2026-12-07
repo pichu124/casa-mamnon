@@ -225,7 +225,12 @@ const CHUC_VU_SOAN_MAU = ['hieu-truong', 'quanly-coso'];
 
 const TOI_DA_TEP_EXCEL = 3 * 1024 * 1024;
 
-const TOI_DA_O = 2000;
+// Ô chữ của một bản báo cáo. 2.000 ký tự cũ không chứa nổi mục tiêu Cambridge
+// một tháng điền sẵn từ kế hoạch block (dữ liệu thật ~60 câu × ~130 ký tự —
+// phiếu thử K9 ngày 07/12 mất cả Maths và Let's Explore). Ô nhập ở màn soạn
+// CỐ Ý không đặt maxlength: trình duyệt cắt lặng lẽ phần dán vào, còn máy
+// chủ trả lỗi rõ ràng và chữ vẫn nằm nguyên trong ô cho cô rút gọn.
+const TOI_DA_O = 12000;
 const TOI_DA_TONG_HOP = 4000;
 const TOI_DA_VIEC = 1000;
 const TOI_DA_TEN = 200;
@@ -245,6 +250,12 @@ function thangTuoi(dob, moc) {
     + (den.getUTCMonth() - sinh.getUTCMonth());
   if (den.getUTCDate() < sinh.getUTCDate()) t -= 1;
   return t;
+}
+
+// Chữ điền sẵn dài quá trần ô: cắt ở ranh giới dòng, dòng cuối "…" — không
+// cắt giữa một câu gửi gia đình.
+function catODong(chu) {
+  return chu.length <= TOI_DA_O ? chu : `${chu.slice(0, TOI_DA_O - 1).replace(/\n[^\n]*$/, '')}\n…`;
 }
 
 function chuoi(v, toiDa) {
@@ -1245,10 +1256,7 @@ module.exports = (app, { db, modules }) => {
           for (const c of m.muc) doan.push(`• ${c}`);
         }
       }
-      // Ô chữ chứa tối đa TOI_DA_O ký tự: tháng nhiều mục thì cắt ở ranh giới
-      // dòng và để "…" — không cắt giữa một câu gửi gia đình.
-      const chu = doan.join('\n');
-      return chu.length <= TOI_DA_O ? chu : `${chu.slice(0, TOI_DA_O - 1).replace(/\n[^\n]*$/, '')}\n…`;
+      return catODong(doan.join('\n'));
     } catch (err) {
       // Máy cũ chưa có bảng block thì im lặng; lỗi khác ghi nhật ký máy chủ —
       // ô để trống còn hơn làm hỏng lượt mở báo cáo của cô.
@@ -1360,7 +1368,7 @@ module.exports = (app, { db, modules }) => {
         if (!dong.length) continue;
         db.insert('baocaohoctap_o', {
           id: db.nextId('bco'), banId: ban.id, dongId: d.id,
-          chu: dong.join('\n').slice(0, TOI_DA_O), muc: '', capNhatLuc: luc,
+          chu: catODong(dong.join('\n')), muc: '', capNhatLuc: luc,
         });
         daDien.push(d.id);
       }
@@ -1396,7 +1404,16 @@ module.exports = (app, { db, modules }) => {
       const d = dong.get(String(x && x.dongId || ''));
       if (!d) continue;                        // dòng lạ: bỏ qua, không báo lỗi cả lượt
       let chu = '';
-      if (d.kieu === 'chu') chu = chuoi(x.chu, TOI_DA_O);
+      if (d.kieu === 'chu') {
+        // Quá trần thì báo, KHÔNG cắt lặng lẽ: cô bấm lưu thấy "đã lưu" mà mở
+        // lại mất đoạn cuối là mất chữ không ai hay (phiếu thử K9, 07/12).
+        chu = String(x.chu == null ? '' : x.chu).trim();
+        if (chu.length > TOI_DA_O) {
+          return res.status(400).json({
+            error: `Ô "${d.tieuDe || 'ghi chép'}" dài quá ${TOI_DA_O.toLocaleString('vi-VN')} ký tự. Cô rút gọn giúp rồi lưu lại nhé — chữ đã lưu trước đó vẫn còn nguyên.`,
+          });
+        }
+      }
       // Trả lời ngắn: MỘT dòng — xuống dòng thành dấu cách.
       if (d.kieu === 'ngan') chu = String(x.chu == null ? '' : x.chu).replace(/\s+/g, ' ').trim().slice(0, TOI_DA_NGAN);
       // Lựa chọn: đúng một chữ trong danh sách của dòng, hoặc để trống.
