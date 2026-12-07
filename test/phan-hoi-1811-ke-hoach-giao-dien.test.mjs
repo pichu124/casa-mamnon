@@ -212,6 +212,36 @@ try {
     check('quản lý cơ sở KHÔNG thấy thẻ môn theo cơ sở', await page.locator('#kb-mon-co-so').count() === 0);
   }
 
+  // =========================================================================
+  console.log('\n[10] Kế hoạch đã duyệt: không còn nút "Lưu nháp" vô dụng, còn "Đề xuất sửa"');
+  {
+    // Bé An (s1) đã duyệt: cô bấm "Lưu nháp" từng nhận "Không có bé nào đang
+    // mở để sửa" — nút không làm được gì thì không hiện.
+    await dangNhap('giaovien', '123456');
+    await moMan('#/kehoachbe');
+    await page.selectOption('#kb-be', 's1');
+    await page.waitForTimeout(800);
+    check('đối chứng — tab Montessori, bé An "Đã duyệt"',
+      (await page.locator('#kb-ct [data-ct="chu-nhiem"]').getAttribute('class')) === 'active' && /Đã duyệt/.test(await page.locator('#kb-than').innerText()));
+    check('bé An đã duyệt: KHÔNG có nút "Lưu nháp" và "Gửi quản lý duyệt"',
+      await page.locator('#kb-luu, #kb-gui').count() === 0, await page.locator('#kb-luu, #kb-gui').allInnerTexts());
+    check('bé An đã duyệt: vẫn có nút "Đề xuất sửa"', await page.locator('[data-de-xuat]').count() === 1);
+    await page.locator('[data-de-xuat]').click();
+    await page.waitForTimeout(500);
+    check('"Đề xuất sửa" vẫn mở hộp đề xuất', await page.locator('#modal-overlay #kb-dx-gui').count() === 1);
+    await page.evaluate(() => UI.closeModal());
+    await page.waitForTimeout(300);
+
+    await page.selectOption('#kb-be', 's5');
+    await page.waitForTimeout(800);
+    check('bé Khánh Vy (nháp): vẫn có "Lưu nháp" và "Gửi quản lý duyệt"',
+      await page.locator('#kb-luu').count() === 1 && await page.locator('#kb-gui').count() === 1);
+    await page.selectOption('#kb-be', '');
+    await page.waitForTimeout(800);
+    check('cả nhóm (bé nháp lẫn bé đã duyệt): vẫn có "Lưu nháp cả nhóm"',
+      /Lưu nháp cả nhóm/.test(await page.locator('#kb-luu').innerText().catch(() => '')));
+  }
+
   check('không có lỗi JavaScript', loi.length === 0, loi);
   await ctx.close();
 } catch (err) {

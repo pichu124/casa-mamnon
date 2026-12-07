@@ -603,7 +603,10 @@ App.views.dashboard = {
       .filter(Boolean).join(' ');
     root.innerHTML = `
       <header class="hero ph-hero">
-        <div class="ph-truong">${UI.esc(school ? school.name : '')}</div>
+        <div class="ph-dau">
+          <span class="hero-logo" aria-hidden="true"></span>
+          <div class="ph-truong">${UI.esc(school ? school.name : '')}</div>
+        </div>
         <h1 class="ph-chao">${UI.esc(this.greeting())}, ${UI.esc(tenChao)}</h1>
         ${UI.studentBar()}
       </header>

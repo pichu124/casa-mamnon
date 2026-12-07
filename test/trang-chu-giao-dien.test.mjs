@@ -862,6 +862,48 @@ console.log('\n[10] Nhà trường tắt phần Thực đơn / Điểm danh: th�
   await goi('PUT', '/api/admin/modules/diemdanh', { enabled: true }, ckQT2);
 }
 
+// ===========================================================================
+// Đ274 đặt logo trường ở màn đăng nhập và đầu trang chủ của cô / văn phòng,
+// nhưng phần đầu riêng của gia đình (Đ258-P) vẽ lại từ đầu và không có logo.
+console.log('\n[11] Gia đình: logo trường ở phần đầu, không che chữ, không cuộn ngang');
+for (const [tk, soCon] of [['phuhuynh', 2], ['phuhuynh2', 1]]) {
+  for (const [ten, viewport, nen] of [
+    ['390-sang', { width: 390, height: 844 }, 'light'],
+    ['390-toi', { width: 390, height: 844 }, 'dark'],
+    ['may-tinh', { width: 1280, height: 800 }, 'light'],
+  ]) {
+    const page = await moTrang(viewport, { ...KHONG_SW, colorScheme: nen });
+    await dangNhap(page, tk, '123456');
+    await cho(page, '.ph-hero');
+    await page.waitForTimeout(600);
+    const d = await page.evaluate(() => {
+      const hop = (o) => { const r = o.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+      const dau = document.querySelector('.ph-hero');
+      const logo = dau && dau.querySelector('.hero-logo');
+      if (!logo) return null;
+      const cs = getComputedStyle(logo);
+      const chu = [...dau.querySelectorAll('.ph-truong, .ph-chao, .student-chip'), document.getElementById('ph-hom-nay')]
+        .filter(Boolean).map(o => ({ s: o.className || o.id, ...hop(o) }));
+      return {
+        logo: hop(logo), dau: hop(dau), chu, anh: cs.backgroundImage, an: cs.display === 'none' || cs.visibility === 'hidden',
+        tran: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    const nhan = `${tk} (${soCon} con) ${ten}`;
+    check(`${nhan}: phần đầu có .hero-logo hiện, kích thước > 0, vẽ bằng logo trường`,
+      !!d && !d.an && d.logo.w > 0 && d.logo.h > 0 && /\/thuong-hieu\/logo-logomark(-2)?\.svg/.test(d.anh), d);
+    check(`${nhan}: logo nằm trọn trong khung phần đầu`,
+      !!d && d.logo.x >= d.dau.x && d.logo.r <= d.dau.r && d.logo.y >= d.dau.y && d.logo.b <= d.dau.b, d && { logo: d.logo, dau: d.dau });
+    const de = d ? d.chu.filter(c => c.x < d.logo.r && d.logo.x < c.r && c.y < d.logo.b && d.logo.y < c.b) : null;
+    check(`${nhan}: logo không đè lên tên trường, lời chào, chip chọn bé, thẻ hôm nay`, !!d && de.length === 0, de);
+    check(`${nhan}: có đủ ${soCon > 1 ? soCon + ' chip chọn bé' : 'lời chào'} và không cuộn ngang`,
+      !!d && d.tran <= 0 && d.chu.filter(c => /student-chip/.test(c.s)).length === (soCon > 1 ? soCon : 0)
+      && d.chu.some(c => c.s === 'ph-chao'), d && { tran: d.tran, chu: d.chu.map(c => c.s) });
+    await page.screenshot({ path: `${SHOT}gia-dinh-logo-${tk}-${ten}.png` });
+    await page.context().close();
+  }
+}
+
 check('không có lỗi JavaScript nào trên mọi màn đã mở', loi.length === 0, loi);
 
 await browser.close();

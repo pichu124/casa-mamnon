@@ -89,6 +89,36 @@ trên claude.ai (bản đầy đủ: 224 dòng, thêm 6.28–6.30 với ô chọ
 và so từng dòng với `docs/HUONG-DAN-KIEM-THU.md`, `docs/HUONG-DAN-THU-NHANH.md`: khớp hết, chỉ khác tên người viết
 ở dòng ngày (tên người không lưu vào kho). Bảng mật khẩu trên bản chính vẫn để trống.
 
+**Đ278 — Thử thay trường 07/12, sửa lỗi K9 (báo cáo tháng mất môn Cambridge):** chủ dự án chốt quy định mới ở
+`CLAUDE.md` (làm xong thay đổi tính năng thì tự kiểm thử đầy đủ, chỉ việc cần điện thoại thật mới gửi trường). Đã
+tự thử thay trường hai phiếu bằng app thật + Playwright: "Ngày học bù và học thứ Bảy" N1–N11 đạt cả 11; "Kế hoạch
+Cambridge theo block" K1–K12 đạt 11, **K9 không đạt** với 9 tệp Cambridge thật: ô Tiếng Anh của báo cáo tháng chỉ
+còn "Communication and Language" rồi "…", mất Maths và Let's Explore — trần ô chữ 2.000 ký tự, mục tiêu một tháng
+thật ~7.300 ký tự. Sửa (`modules/baocaohoctap/routes.js`): trần ô chữ 12.000; cô lưu ô quá trần thì 400 nêu tên ô,
+chữ trong ô và chữ đã lưu giữ nguyên (trước kia cắt lặng lẽ); chữ điền sẵn quá trần cắt ở ranh giới dòng
+(`catODong`, cả chỗ gộp bài/mục với khối Cambridge). Ô nhập CỐ Ý không có `maxlength` — trình duyệt cắt lặng lẽ phần
+dán (vòng review). Bài canh `test/bao-cao-cambridge-block.test.mjs` [6] viết lại, đỏ trước khi sửa. Kiểm chứng độc
+lập trên app thật với 9 tệp: ô đủ ba môn (7.308 ký tự), lưu/mở lại giữ chữ, dán 13.000 ký tự báo lỗi tiếng Việt,
+gia đình đọc đủ ba môn. Còn để trường thử trên điện thoại thật: thông báo đẩy (K1, K6), app đã cài tự lên bản mới,
+phông/logo nền tối trên máy thật. Các việc nhỏ tìm ra cùng lượt thử: sửa ở Đ279 ngay dưới.
+
+**Đ279 — Việc nhỏ sau thử thay trường 07/12 (chủ dự án duyệt sửa hết):**
+- Thực đơn: tiêu đề tuần có ngày học bù thứ Bảy / Chủ nhật kéo tới ngày ấy (màn văn phòng, gia đình, thẻ Excel,
+  tiêu đề tệp Excel tải về); tuần thường giữ chữ cũ. Tuần đã công bố: ngày món đúng y mẫu ghi "Theo <mẫu>" (trường
+  `trungMau` ở `lib/thuc-don-mau.js`, `tuMau` giữ nghĩa cũ), chỉ ngày sửa khác mẫu mới "Đã chỉnh riêng tuần này";
+  dòng nguồn nêu tên mẫu thay vì "chưa xếp thực đơn mẫu". Công bố / điều chỉnh / tin báo của Đ268 không đổi.
+- Hành trình: nút tròn "Trong ảnh / video có bé khác không?" và ô tích tên bé cùng dòng với chữ (`.field label`
+  block đè `.list-row` flex — ghi đè cục bộ, CSS dùng chung không đổi).
+- Trang chủ phụ huynh có logo trường ở phần đầu như trang chủ cô / văn phòng (một con, nhiều con, sáng, tối).
+- Kế hoạch của bé: ẩn "Lưu nháp" / "Gửi duyệt" khi không bé nào trên màn sửa được (đã duyệt / chờ duyệt); đang ở
+  một bé mà đổi ô "Bé" (sang bé khác hoặc về cả nhóm) thì rời lối kế hoạch tháng Cambridge cũ, về màn block (cả nhóm
+  → một bé vẫn ở lối tháng như bài lộ trình [3] khẳng định; đổi nhóm vẫn giữ lối tháng — chưa đổi). Còn để ngỏ (chỉ
+  là chữ): ô chọn "tuần sau" / "tuần sau nữa" ở thẻ Excel và câu báo "Tệp này là thực đơn tuần …" chưa kéo tới ngày
+  học bù.
+- Báo cáo học tập: ô "Báo cáo tổng hợp" / "Ở lớp cô sẽ làm tiếp" / "Ở nhà gia đình chơi cùng con" quá trần
+  (4.000 / 1.000) thì 400 nêu tên ô, không cắt lặng lẽ.
+- Service worker v157.
+
 **Còn mở:** (1) màn "Chờ duyệt" của quản lý hỏi quyền từng bé (mất một phần tối ưu Đ261f: 866 → ~1.148 truy vấn với
 300 bé) — chủ dự án chốt 06/12: để nguyên; (2) ~~luật "tuần nào thuộc block nào" có hai bản chép~~ — có bài đối
 chiếu (trên); (3) ngày tuần của báo cáo đi theo làn sống — văn phòng chèn / dời tuần sau duyệt thì tuần có thể đổi

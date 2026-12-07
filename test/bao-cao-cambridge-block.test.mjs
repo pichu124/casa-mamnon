@@ -23,8 +23,9 @@
 //       bản chụp, không lấy chữ nháp.
 //   [5] Bảng bản chụp thiếu, phân hệ Kế hoạch tắt → mở báo cáo vẫn 201, không
 //       điền, không lỗi (Nguyên tắc số 1).
-//   [6] Tháng nhiều mục quá sức chứa của ô (2000 ký tự) → cắt ở ranh giới
-//       dòng, dòng cuối "…", không cắt giữa câu.
+//   [6] Tháng nhiều mục (dài hơn 2.000 ký tự) vẫn đủ mọi môn — lỗi K9 07/12;
+//       quá sức chứa của ô (12.000 ký tự) mới cắt ở ranh giới dòng, dòng cuối
+//       "…", không cắt giữa câu. Cô gõ quá trần thì báo lỗi, không cắt lặng lẽ.
 //
 // ĐỒNG HỒ CỐ ĐỊNH thứ Tư 04/11/2026: tuần nào rơi vào tháng nào phụ thuộc ngày
 // bắt đầu Block 1, nên mọi ngày trong bài viết cứng.
@@ -353,20 +354,70 @@ try {
     ].join('\n'), [t9.data.daDienSan, oCua(t9.data.ban, 'Cambridge — mục tiêu').chu]);
 
   // =========================================================================
-  console.log('\n[6] Tháng nhiều mục hơn sức chứa của ô → cắt ở ranh giới dòng');
-  const DUOI = ' — and then talks about it with a friend at the table, using a whole sentence, and draws it in the class book (made up, long).';
+  console.log('\n[6] Tháng nhiều mục: đủ mọi môn; quá sức chứa của ô (12.000 ký tự) mới cắt ở ranh giới dòng');
+  // Phiếu thử K9 ngày 07/12 với 9 tệp Cambridge thật: một tháng ~60 mục,
+  // mỗi câu ~130 ký tự. Trần cũ 2.000 ký tự cắt mất cả Maths và Let's Explore
+  // ngay sau môn đầu. Câu dài dưới đây đẩy tháng 11 vượt 2.000 nhưng còn xa
+  // trần mới — ô phải giữ ĐỦ ba môn, không có dòng "…".
+  const DUOI = ' — and then talks about it with a friend at the table, using a whole sentence, draws it in the class book, and tells the family about it at pick-up time with the new words from this week (made up, long).';
   csdl(c => c.prepare("UPDATE kehoachbe_baihoc SET ten = ten || ? WHERE ten LIKE '%(made up)'").run(DUOI));
   const mau2 = await req('POST', '/api/baocaohoctap/mau', { cookie: QL, body: {
     loai: 'thang', ten: 'Báo cáo tháng (U4, ô dài)', tuThang: 0, denThang: 72,
     dong: [{ nhom: 'III. TIẾNG ANH', tieuDe: 'Cambridge — mục tiêu', kieu: 'chu', gocLinhVuc: 'cambridge' }] } });
+  const vua = await moBan('s3', '2026-11-01', '2026-11-30', mau2.data?.mau?.id);
+  const chuVua = oCua(vua.data.ban, 'Cambridge — mục tiêu').chu || '';
+  const dongVua = chuVua.split('\n');
+  check('tháng dài hơn 2.000 ký tự vẫn điền ĐỦ ba môn, không cắt, không "…" (lỗi K9 07/12)',
+    vua.status === 201 && chuVua.length > 2000 && dongVua[0].startsWith('Mục tiêu Cambridge trong tháng của con (Block 2')
+      && ['Communication and Language:', 'Maths:', "Let's Explore:"].every(m => dongVua.includes(m))
+      && !dongVua.includes('…'), [chuVua.length, dongVua.filter(d => /:$/.test(d)), dongVua.slice(-2)]);
+
+  // Câu dài gấp nhiều lần → vượt trần mới: cắt ở ranh giới dòng như cũ.
+  const DUOI2 = ` ${'and keeps going with more made-up words for the long test '.repeat(20)}(made up, very long).`;
+  csdl(c => c.prepare("UPDATE kehoachbe_baihoc SET ten = ten || ? WHERE ten LIKE '%(made up, long).'").run(DUOI2));
+  csdl(c => c.prepare("DELETE FROM baocaohoctap_o WHERE banId = ?").run(vua.data.ban.id));
+  csdl(c => c.prepare("DELETE FROM baocaohoctap_ban WHERE id = ?").run(vua.data.ban.id));
   const dai = await moBan('s3', '2026-11-01', '2026-11-30', mau2.data?.mau?.id);
   const chuDai = oCua(dai.data.ban, 'Cambridge — mục tiêu').chu || '';
   const dongDai = chuDai.split('\n');
-  check('ô vẫn điền, không quá 2000 ký tự, dòng cuối là "…"',
-    dai.status === 201 && chuDai.length <= 2000 && dongDai[0].startsWith('Mục tiêu Cambridge trong tháng của con (Block 2')
-      && dongDai[dongDai.length - 1] === '…', [chuDai.length, dongDai.slice(-2)]);
+  check('quá 12.000 ký tự → ô vẫn điền, không quá 12.000, dòng cuối là "…"',
+    dai.status === 201 && chuDai.length > 2000 && chuDai.length <= 12000
+      && dongDai[0].startsWith('Mục tiêu Cambridge trong tháng của con (Block 2')
+      && dongDai[dongDai.length - 1] === '…', [dai.status, chuDai.length, dongDai.slice(-2)]);
   check('mọi dòng trước "…" còn nguyên câu (không cắt giữa câu)',
-    dongDai.slice(1, -1).every(d => /:$/.test(d) || d.endsWith(DUOI)) && dongDai.length > 3, dongDai.slice(-3));
+    dongDai.slice(1, -1).every(d => /:$/.test(d) || d.endsWith(DUOI2)) && dongDai.length > 3, dongDai.slice(-3));
+
+  // Cô gõ quá trần: KHÔNG cắt lặng lẽ (lỗi K9 thứ hai, 07/12) — báo lỗi rõ,
+  // chữ đã lưu giữ nguyên. Gõ vừa trần thì lưu nguyên vẹn.
+  const banDai = dai.data.ban;
+  const oDai = oCua(banDai, 'Cambridge — mục tiêu');
+  const vuaTran = `A${'Cô kể một dòng thật dài về con. '.repeat(400)}`.slice(0, 11999) + 'Z';  // đúng 12.000, không khoảng trắng hai đầu
+  const luuVua = await req('PUT', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV, body: { o: [{ dongId: oDai.id, chu: vuaTran }] } });
+  const doc1 = await req('GET', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV });
+  check('gõ đúng 12.000 ký tự → lưu được, mở lại còn nguyên',
+    luuVua.status === 200 && vuaTran.length === 12000 && (oCua(doc1.data.ban, 'Cambridge — mục tiêu').chu || '') === vuaTran,
+    [luuVua.status, luuVua.data, (oCua(doc1.data?.ban, 'Cambridge — mục tiêu').chu || '').length]);
+  const luuQua = await req('PUT', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV, body: { o: [{ dongId: oDai.id, chu: `${vuaTran}thêm` }] } });
+  const doc2 = await req('GET', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV });
+  check('gõ quá 12.000 ký tự → 400 nêu tên ô, tiếng Việt; chữ đã lưu không đổi (không cắt lặng lẽ)',
+    luuQua.status === 400 && /Cambridge — mục tiêu/.test(luuQua.data?.error || '') && /12\.000/.test(luuQua.data?.error || '')
+      && (oCua(doc2.data.ban, 'Cambridge — mục tiêu').chu || '') === vuaTran,
+    [luuQua.status, luuQua.data, (oCua(doc2.data?.ban, 'Cambridge — mục tiêu').chu || '').length]);
+
+  // Ô "kể thêm" của bản cũ: cùng nếp — quá trần báo lỗi, không cắt lặng lẽ.
+  const tongVua = `B${'Tháng này con vui vẻ. '.repeat(200)}`.slice(0, 3999) + 'Y';  // đúng 4.000
+  const luuTong = await req('PUT', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV, body: { tongHop: tongVua } });
+  const doc3 = await req('GET', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV });
+  check('ô tổng hợp đúng 4.000 ký tự → lưu nguyên vẹn',
+    luuTong.status === 200 && tongVua.length === 4000 && doc3.data?.ban?.tongHop === tongVua, [luuTong.status, (doc3.data?.ban?.tongHop || '').length]);
+  const quaTong = await req('PUT', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV, body: { tongHop: `${tongVua}x` } });
+  const quaLop = await req('PUT', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV, body: { oLopLamGi: 'y'.repeat(1001) } });
+  const doc4 = await req('GET', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV });
+  check('ô tổng hợp / ở lớp quá trần → 400 nêu tên ô và trần, chữ đã lưu không đổi',
+    quaTong.status === 400 && /Báo cáo tổng hợp/.test(quaTong.data?.error || '') && /4\.000/.test(quaTong.data?.error || '')
+      && quaLop.status === 400 && /Ở lớp cô sẽ làm tiếp/.test(quaLop.data?.error || '') && /1\.000/.test(quaLop.data?.error || '')
+      && doc4.data?.ban?.tongHop === tongVua && !doc4.data?.ban?.oLopLamGi,
+    [quaTong.status, quaTong.data, quaLop.status, quaLop.data]);
 } finally {
   await sv.dungHan();
   donThuMucTam(DIR);

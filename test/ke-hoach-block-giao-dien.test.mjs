@@ -547,6 +547,36 @@ async function chay(nhan, viewport, mobile, cong0) {
     await page.waitForSelector('#kb-blk-lich', { timeout: 10000 });
     check('"Về kế hoạch Cambridge theo block" → lại màn block', await page.locator('#kb-blk').count() === 1 && await page.locator('.kb-vung').count() === 0);
 
+    // Thử thay trường K10: đang ở lối tháng cũ của một bé rồi đổi ô "Bé" sang
+    // bé khác cũng có bản tháng → phải thấy đúng màn như chọn thẳng bé đó
+    // (màn block + nút "Xem kế hoạch tháng Cambridge đã lập"), không kẹt ở lối tháng.
+    {
+      const c = new Database(path.join(DIR, 'school.db'));
+      try {
+        const luc = new Date().toISOString();
+        c.prepare(`INSERT INTO kehoachbe_ke (id, studentId, classId, thang, trangThai, coLap, lapLuc, yKienDuyet, capNhatLuc)
+                   VALUES ('khb_cu_s1', 's1', 'c1', ?, 'nhap', 't5', ?, '', ?)`).run(THANG, luc, luc);
+        c.prepare(`INSERT INTO kehoachbe_muc (id, keId, gocLinhVuc, noiDung, capNhatLuc)
+                   VALUES ('khm_cu_s1', 'khb_cu_s1', 'cambridge', 'Gọi tên ba màu (thử)', ?)`).run(luc);
+      } finally { c.close(); }
+    }
+    await moKeHoach();
+    await page.waitForSelector('#kb-blk-lich', { timeout: 10000 });
+    await page.selectOption('#kb-be', 's1');
+    await page.waitForSelector('#kb-blk-chon', { timeout: 10000 });
+    check('(đối chứng) chọn thẳng bé s1 (có bản tháng) → có nút "Xem kế hoạch tháng Cambridge đã lập"',
+      /Xem kế hoạch tháng Cambridge đã lập/.test(await chuCua('#kb-cam-thang-cu')));
+    await page.selectOption('#kb-be', 's5');
+    await page.waitForSelector('#kb-cam-thang-cu', { timeout: 10000 });
+    await page.click('#kb-cam-thang-cu');
+    await page.waitForSelector('.kb-o[data-be="s5"]', { timeout: 10000 });
+    await page.selectOption('#kb-be', 's1');
+    await page.waitForTimeout(800);
+    check('đang ở lối tháng cũ của s5, đổi sang s1 → màn block của s1 có nút "Xem kế hoạch tháng Cambridge đã lập" (K10)',
+      /Xem kế hoạch tháng Cambridge đã lập/.test(await chuCua('#kb-cam-thang-cu')) && await page.locator('#kb-blk').count() === 1
+        && await page.locator('.kb-vung').count() === 0,
+      [await chuCua('#kb-than')]);
+
     // =======================================================================
     console.log('\n[8] Nhóm khai nhà trẻ không có tab Cambridge');
     const nt = await req('PUT', '/api/admin/classes/c4/lua-tuoi', { cookie: QL, body: { lua: 'nha-tre' } });

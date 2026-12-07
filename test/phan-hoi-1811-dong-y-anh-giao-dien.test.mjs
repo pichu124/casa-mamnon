@@ -152,6 +152,34 @@ try {
     await page.waitForTimeout(900);
     check('chưa trả lời thì CHƯA kể — hộp vẫn mở', await page.locator('#modal-overlay #ht-cong-bo').count() === 1);
     check('máy chủ chưa công bố', !tepCua(q?.id));
+
+    // Nút tròn / ô tích nằm CÙNG DÒNG, bên trái dòng chữ đầu — không đứng một
+    // dòng riêng phía trên chữ (phiếu thử: nút tròn ở dòng riêng trên 390px).
+    await page.check('#ht-co-be-khac');
+    await page.waitForTimeout(300);
+    const doDong = () => page.evaluate(() => [...document.querySelectorAll('#ht-hc-anh label')].map((nhan) => {
+      const o = nhan.querySelector('input').getBoundingClientRect();
+      const chu = nhan.querySelector('.row-title');
+      const r = document.createRange();
+      r.selectNodeContents(chu);
+      const dau = r.getClientRects()[0];
+      const tamO = o.top + o.height / 2;
+      return {
+        chu: chu.textContent.trim(),
+        cungDong: o.right <= dau.left && tamO >= dau.top - 4 && tamO <= dau.bottom + 4,
+        o: [o.left, o.top, o.right, o.bottom].map(Math.round),
+        dongDau: [dau.left, dau.top, dau.right, dau.bottom].map(Math.round),
+      };
+    }));
+    for (const [kho, rong] of [['390px', 390], ['máy tính', 1280]]) {
+      await page.setViewportSize({ width: rong, height: rong === 390 ? 844 : 900 });
+      await page.waitForTimeout(200);
+      const dong = await doDong();
+      check(`${kho}: hai lựa chọn + danh sách tích tên các bé khác đều có mặt`,
+        dong.length >= 3 && dong.some(d => /^Chỉ có bé/.test(d.chu)) && dong.some(d => /^Có bé khác/.test(d.chu)), dong);
+      check(`${kho}: nút tròn / ô tích cùng dòng, bên trái chữ`, dong.every(d => d.cungDong), dong);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.check('#ht-chi-be');
     await page.click('#ht-cong-bo');
     await page.waitForTimeout(1800);
