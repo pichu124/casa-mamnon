@@ -834,14 +834,17 @@ App.views.hanhtrinh = {
       const lop = lopCua();
       const ban = dsBe.filter(b => b.classId === lop && b.id !== st.be);
       const ten = tenCua();
+      // Vùng này nằm trong `.field`: luật `.field label { display:block }` thắng
+      // `.list-row`, đẩy nút tròn lên một dòng riêng trên chữ — trả lại flex tại chỗ.
+      const kieuDong = 'cursor:pointer;display:flex;margin-bottom:0';
       vung.innerHTML = `
         <div class="muted small mt-8" style="font-weight:700">Trong ${tep} có bé khác không?</div>
-        <label class="list-row" style="cursor:pointer">
+        <label class="list-row" style="${kieuDong}">
           <input type="radio" name="ht-be-khac" id="ht-chi-be" value="chi" ${st.beKhac === 'chi' ? 'checked' : ''}
             style="width:20px;height:20px;flex:none;margin-right:10px;accent-color:var(--primary)">
           <div class="row-main"><div class="row-title">${ten ? `Chỉ có bé ${UI.esc(ten)}` : 'Chỉ có bé này'}</div></div>
         </label>
-        <label class="list-row" style="cursor:pointer">
+        <label class="list-row" style="${kieuDong}">
           <input type="radio" name="ht-be-khac" id="ht-co-be-khac" value="co" ${st.beKhac === 'co' ? 'checked' : ''}
             style="width:20px;height:20px;flex:none;margin-right:10px;accent-color:var(--primary)">
           <div class="row-main"><div class="row-title">Có bé khác — cô chọn tên các bé</div></div>
@@ -849,7 +852,7 @@ App.views.hanhtrinh = {
         ${st.beKhac === 'co' ? `
           <div style="max-height:40vh;overflow-y:auto;padding-left:12px">
             ${!st.be ? '<div class="muted small">Cô chọn bé ở trên trước nhé.</div>' : ban.length ? ban.map(b => `
-              <label class="list-row" style="cursor:pointer">
+              <label class="list-row" style="${kieuDong}">
                 <input type="checkbox" class="ht-be-anh" value="${UI.esc(b.id)}" ${st.beChon.has(b.id) ? 'checked' : ''}
                   style="width:20px;height:20px;flex:none;margin-right:10px">
                 <div class="row-main"><div class="row-title">${UI.esc(b.hoTen)}</div></div>
