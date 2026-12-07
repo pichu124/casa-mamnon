@@ -12,6 +12,8 @@
 //      ngày có nút CN; "Soạn cả tuần" có ngày ấy, gõ món, lưu.
 //   2. Gia đình cơ sở 1: mở vào thứ Bảy (không học bù) thì về Thứ Hai như cũ;
 //      có nút CN, bấm vào thấy món vừa soạn kèm nhãn "Học bù". Không có nút T7.
+//   Tiêu đề tuần có ngày học bù kéo tới ngày ấy ("Tuần 30/11 – 06/12/2026", phiếu
+//   thử 07/12); tuần thường giữ "Thứ Hai – Thứ Sáu".
 // Mỗi màn đều đo: không tràn ngang.
 import { chromium } from 'playwright';
 import {
@@ -62,6 +64,7 @@ const khongTranNgang = (page) => page.evaluate(() => {
   return { ok: document.documentElement.scrollWidth <= w + 1 && !lo.length, rong: document.documentElement.scrollWidth, lo };
 });
 const nutNgay = (page) => page.locator('#menu-ngay-seg button').allInnerTexts();
+const tenTuan = (page) => page.locator('#mn-ten-tuan').innerText();
 const theCN = (page) => page.locator('#menu-days .card', { hasText: 'Chủ nhật, 06/12' });
 
 try {
@@ -74,6 +77,10 @@ try {
     // T2…CN và nút "Soạn cả tuần" riêng); thẻ ngày học bù vẫn có ở thẻ 1.
     // Tuần này đã công bố cho gia đình (Đ268): lưu là "Lưu và gửi điều chỉnh", kèm lý do.
     await page.waitForSelector('#td-luu-dieu-chinh', { timeout: 8000 });
+    check('tiêu đề tuần kéo tới Chủ nhật học bù', await tenTuan(page) === 'Tuần 30/11 – 06/12/2026', await tenTuan(page));
+    const tuanXl = await page.locator('#mn-xl-tuan option').allInnerTexts();
+    check('thẻ Excel: tuần này ghi tới Chủ nhật học bù, tuần sau giữ Thứ Hai – Thứ Sáu',
+      tuanXl[0] === 'Tuần 30/11 – 06/12/2026 (tuần này)' && tuanXl[1] === 'Tuần 07/12 – 11/12/2026 (tuần sau)', tuanXl);
     const theSoan = page.locator('.luoi-tuan.dang-soan > .card');
     check('lưới tuần có 6 ngày, ngày cuối là "Chủ nhật, 06/12" mang nhãn học bù', await theSoan.count() === 6
       && /Chủ nhật, 06\/12/.test(await theSoan.nth(5).innerText()) && /Học bù: Bù ngày 2\/9/.test(await theSoan.nth(5).innerText()),
@@ -94,6 +101,9 @@ try {
       .some(c => /Chủ nhật, 06\/12/.test(c.innerText) && /Đã chỉnh riêng/.test(c.innerText)), null, { timeout: 8000 }).catch(() => {});
     check('thẻ Chủ nhật giữ món vừa soạn (đã lưu, tải lại)', /Cháo gà ác/.test(await page.inputValue('#tt-mon-5-2'))
       && /Đã chỉnh riêng/.test(await theCN(page).innerText()), await page.inputValue('#tt-mon-5-2'));
+    await page.click('#menu-seg button:nth-child(2)');
+    await page.waitForFunction(() => /07\/12/.test(document.getElementById('mn-ten-tuan')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    check('tuần sau (không học bù): tiêu đề giữ Thứ Hai – Thứ Sáu', await tenTuan(page) === 'Tuần 07/12 – 11/12/2026', await tenTuan(page));
     await ctx.close();
   }
 
@@ -106,6 +116,7 @@ try {
     await page.waitForSelector('#menu-days .card, #menu-days .empty-state', { timeout: 8000 });
     check('gia đình: dải ngày có CN, không có T7', JSON.stringify(await nutNgay(page))
       === JSON.stringify(['T2', 'T3', 'T4', 'T5', 'T6', 'CN', 'Cả tuần']), await nutNgay(page));
+    check('gia đình: tiêu đề tuần kéo tới Chủ nhật học bù', await tenTuan(page) === 'Tuần 30/11 – 06/12/2026', await tenTuan(page));
     check('mở vào thứ Bảy (không học bù) thì đứng ở Thứ Hai như cũ',
       (await page.locator('#menu-ngay-seg button.active').innerText()) === 'T2', await page.locator('#menu-ngay-seg button.active').innerText());
     await page.click('#menu-ngay-seg button[data-ngay="7"]');

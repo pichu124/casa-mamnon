@@ -235,7 +235,7 @@ App.views.menu = {
       this.veCoSo();
       this.veTep(data.tep || [], data.from, !!data.taiTepDuoc);
       const ten = document.getElementById('mn-ten-tuan');
-      if (ten) ten.textContent = this.tenTuan(data.from);
+      if (ten) ten.textContent = this.tenTuan(data.from, this._hocBu);
       // Thứ Sáu, cuối tuần máy chủ đã chuyển gia đình sang tuần sau: mở Thứ Hai.
       if (this.laGiaDinh()) {
         this.week = data.week;
@@ -332,11 +332,15 @@ App.views.menu = {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   },
 
-  // "Tuần 19/10 – 23/10/2026" (qua năm thì ghi năm ở cả hai đầu).
-  tenTuan(thuHai) {
-    const t6 = this.congNgay(thuHai, 4);
-    const nam = thuHai.slice(0, 4) === t6.slice(0, 4) ? '' : `/${thuHai.slice(0, 4)}`;
-    return `Tuần ${UI.fmtDateShort(thuHai)}${nam} – ${UI.fmtDateShort(t6)}/${t6.slice(0, 4)}`;
+  // "Tuần 19/10 – 23/10/2026" (qua năm thì ghi năm ở cả hai đầu). `hocBu`:
+  // ngày học bù [{ngay}] đã biết của tuần — có thứ Bảy / Chủ nhật thì tên tuần
+  // kéo tới ngày học bù cuối ("Tuần 07/12 – 13/12/2026", phiếu thử 07/12).
+  tenTuan(thuHai, hocBu = []) {
+    const cuoiTuan = [this.congNgay(thuHai, 5), this.congNgay(thuHai, 6)];
+    const bu = hocBu.map(h => h.ngay).filter(d => cuoiTuan.includes(d)).sort();
+    const cuoi = bu.length ? bu[bu.length - 1] : this.congNgay(thuHai, 4);
+    const nam = thuHai.slice(0, 4) === cuoi.slice(0, 4) ? '' : `/${thuHai.slice(0, 4)}`;
+    return `Tuần ${UI.fmtDateShort(thuHai)}${nam} – ${UI.fmtDateShort(cuoi)}/${cuoi.slice(0, 4)}`;
   },
 
   veExcel(tuNgay, week = this.week) {
@@ -359,7 +363,7 @@ App.views.menu = {
         <div class="field" style="margin-bottom:8px">
           <label for="mn-xl-tuan">Thực đơn của tuần</label>
           <select id="mn-xl-tuan">
-            ${cacTuan.map(t => `<option value="${UI.esc(t.t2)}" ${t.t2 === this._tuanXl ? 'selected' : ''}>${UI.esc(this.tenTuan(t.t2))} (${UI.esc(t.ten)})</option>`).join('')}
+            ${cacTuan.map(t => `<option value="${UI.esc(t.t2)}" ${t.t2 === this._tuanXl ? 'selected' : ''}>${UI.esc(this.tenTuan(t.t2, t.t2 === tuNgay ? this._hocBu : []))} (${UI.esc(t.ten)})</option>`).join('')}
           </select>
         </div>
         <a class="btn outline block" id="mn-xl-tai" href="#">📥 Tải tệp mẫu</a>
@@ -409,7 +413,7 @@ App.views.menu = {
     const soDoi = ds.filter(n => !n.khongDoi).length;
     UI.modal(`
       <div class="muted small" style="line-height:1.6;margin-bottom:8px">
-        Tệp <b>${UI.esc(f.name)}</b>${xem.tuan ? ` — thực đơn <b>${UI.esc(this.tenTuan(xem.tuan))}</b> —` : ''} có <b>${ds.length}</b> ngày có món${soGhiDe ? ` — trong đó <b>${soGhiDe}</b> ngày đang có
+        Tệp <b>${UI.esc(f.name)}</b>${xem.tuan ? ` — thực đơn <b>${UI.esc(this.tenTuan(xem.tuan, ds.map(n => ({ ngay: n.date }))))}</b> —` : ''} có <b>${ds.length}</b> ngày có món${soGhiDe ? ` — trong đó <b>${soGhiDe}</b> ngày đang có
         thực đơn sẽ được THAY bằng món trong tệp` : ''}. Xem lại rồi bấm Lưu.
       </div>
       ${(xem.canhBao || []).length ? `<div class="card" style="background:#fff8e1;margin-bottom:10px">
@@ -690,7 +694,7 @@ App.views.menu = {
       this._canLyDo = !!data.canLyDo;
       this.veCoSo();
       const ten = document.getElementById('mn-ten-tuan');
-      if (ten) ten.textContent = this.tenTuan(data.from);
+      if (ten) ten.textContent = this.tenTuan(data.from, this._hocBu);
       this.veNhac(menus, data.from);
       this.veExcel(data.from, data.week);
       this.veTep(data.tep || [], data.from, !!data.taiTepDuoc);
