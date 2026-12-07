@@ -202,6 +202,29 @@ test canh 5 QUY TẮC giáo dục và nhóm bài test phân quyền.
 
 ---
 
+## Làm xong một thay đổi tính năng: tự kiểm thử đầy đủ, không đẩy việc thử sang chủ dự án
+
+**Chủ dự án chốt ngày 07/12/2026, không có ngoại lệ:** mỗi lần chủ dự án yêu cầu chỉnh
+sửa, thêm hay thay đổi bất cứ tính năng gì của app, làm xong thì **tự kiểm thử đầy
+đủ**, rồi mới báo xong.
+
+1. **Bộ kiểm của kho mã:** `CHECK_FULL=1 ./scripts/check.sh`, và
+   `npm run test:giao-dien` khi đổi `public/`.
+2. **Rồi chạy app thật như người dùng.** Dựng máy chủ cục bộ với dữ liệu mẫu
+   (`DATA_DIR` ra ngoài kho mã), dùng Playwright đi lại từng luồng mà thay đổi chạm
+   tới, theo đúng các vai liên quan (cô, phụ huynh, văn phòng, quản lý cơ sở, ban giám
+   hiệu…). Luồng phụ thuộc ngày giờ thì giả đồng hồ bằng `CASA_GIO_THU`. Kiểm cả những
+   chỗ phải giữ nguyên quanh thay đổi.
+3. **Báo kết quả từng việc:** Đạt hoặc Không đạt, kèm bằng chứng (chữ thật trên màn
+   hình, ảnh chụp). Gặp lỗi thì sửa rồi thử lại, không chuyển lỗi sang chủ dự án.
+
+**Chỉ khi thật sự không thể tự thử mới gửi chủ dự án yêu cầu thử trực tiếp.** Ví dụ:
+điện thoại thật iPhone / Android, thông báo đẩy thật, camera, mạng thật, app đã cài
+lên màn hình chính. Khi đó nói rõ từng việc vì sao không tự thử được. Phiếu thử gửi
+trường chỉ gồm các việc ấy, không gồm việc đã tự thử.
+
+---
+
 ## Chủ động nêu ý kiến về độ ổn định dài hạn
 
 **Trong lúc làm bất cứ việc gì, thấy điều gì đe dọa độ ổn định lâu dài của ứng dụng
