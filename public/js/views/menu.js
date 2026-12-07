@@ -59,6 +59,7 @@ App.views.menu = {
   _tuanGiaDinh: null, // tuần máy chủ cho gia đình xem lần tải trước
   // Ngày học bù của tuần đang xem, máy chủ trả trong `ngayHocBu` (Đ263): [{ngay, ten}].
   _hocBu: [],
+  _hocBuXl: [], // ngày học bù của ba tuần trong ô chọn tuần thẻ Excel (Đ280)
 
   laQuanTri() { return App.state.user && App.state.user.role === 'admin'; },
   laGiaDinh() { return App.state.user && App.state.user.role === 'parent'; },
@@ -363,7 +364,7 @@ App.views.menu = {
         <div class="field" style="margin-bottom:8px">
           <label for="mn-xl-tuan">Thực đơn của tuần</label>
           <select id="mn-xl-tuan">
-            ${cacTuan.map(t => `<option value="${UI.esc(t.t2)}" ${t.t2 === this._tuanXl ? 'selected' : ''}>${UI.esc(this.tenTuan(t.t2, t.t2 === tuNgay ? this._hocBu : []))} (${UI.esc(t.ten)})</option>`).join('')}
+            ${cacTuan.map(t => `<option value="${UI.esc(t.t2)}" ${t.t2 === this._tuanXl ? 'selected' : ''}>${UI.esc(this.tenTuan(t.t2, [...this._hocBuXl, ...(t.t2 === tuNgay ? this._hocBu : [])]))} (${UI.esc(t.ten)})</option>`).join('')}
           </select>
         </div>
         <a class="btn outline block" id="mn-xl-tai" href="#">📥 Tải tệp mẫu</a>
@@ -686,6 +687,7 @@ App.views.menu = {
       this._tenCoSo = data.tenCoSo || '';
       this._cacCoSo = data.cacCoSo || [];
       this._hocBu = data.ngayHocBu || [];
+      this._hocBuXl = data.hocBuBaTuan || [];
       this._from = data.from;
       this._week = data.week;
       this._congBo = data.congBo || null;
