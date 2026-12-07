@@ -319,9 +319,10 @@ function ngayTuO(gt) {
 }
 const tachMon = (o) => String(o ?? '').split(/[;\n•]/).map(x => x.trim()).filter(Boolean);
 const ddmm = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
-// Thứ Hai → "19/10 – 23/10/2026" (qua năm thì ghi năm ở cả hai đầu).
-const tenTuan = (thuHai) => {
-  const thuSau = congNgay(thuHai, 4);
+// Thứ Hai → "19/10 – 23/10/2026" (qua năm thì ghi năm ở cả hai đầu). Tuần có
+// ngày học bù thứ Bảy / Chủ nhật thì truyền ngày cuối để tiêu đề kéo tới đó.
+const tenTuan = (thuHai, ngayCuoi) => {
+  const thuSau = ngayCuoi && ngayCuoi > congNgay(thuHai, 4) && ngayCuoi <= congNgay(thuHai, 6) ? ngayCuoi : congNgay(thuHai, 4);
   return `${ddmm(thuHai)}${thuHai.slice(0, 4) === thuSau.slice(0, 4) ? '' : `/${thuHai.slice(0, 4)}`} – ${ddmm(thuSau)}/${thuSau.slice(0, 4)}`;
 };
 
@@ -625,7 +626,7 @@ function mauExcelTuan(campusId, thuHai) {
   const coSan = new Map(thucDonCua(campusId, thuHai, cacNgay[cacNgay.length - 1])
     .map(m => [m.date, Array.isArray(m.meals) ? m.meals : []]));
   const cs = campusId ? db.findCampus(campusId) : null;
-  const ten = tenTuan(thuHai);
+  const ten = tenTuan(thuHai, hocBu.length ? cacNgay[cacNgay.length - 1] : '');
   const thu = (d) => TEN_THU[new Date(`${d}T00:00:00Z`).getUTCDay()];
   return mauExcelTuanTu(
     `THỰC ĐƠN TUẦN ${ten}${cs ? ` — Bếp ${cs.name}` : ''}`,

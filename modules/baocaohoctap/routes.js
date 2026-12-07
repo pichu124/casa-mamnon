@@ -1435,6 +1435,21 @@ module.exports = (app, { db, modules }) => {
       sach.push({ dongId: d.id, chu, muc });
     }
 
+    // Ô "kể thêm" của bản cũ (tổng hợp / ở lớp làm gì / ở nhà chơi gì): quá
+    // trần thì báo, không cắt lặng lẽ — cùng nếp ô chữ (phiếu thử K9, 07/12).
+    // Kiểm trước khi ghi để không rơi vào cảnh nửa bản lưu, nửa bản không.
+    for (const [k, toiDa, ten] of [
+      ['tongHop', TOI_DA_TONG_HOP, 'Báo cáo tổng hợp'],
+      ['oLopLamGi', TOI_DA_VIEC, 'Ở lớp cô sẽ làm tiếp'],
+      ['oNhaChoiGi', TOI_DA_VIEC, 'Ở nhà gia đình chơi cùng con'],
+    ]) {
+      if (b[k] !== undefined && String(b[k] == null ? '' : b[k]).trim().length > toiDa) {
+        return res.status(400).json({
+          error: `Ô "${ten}" dài quá ${toiDa.toLocaleString('vi-VN')} ký tự. Cô rút gọn giúp rồi lưu lại nhé — chữ đã lưu trước đó vẫn còn nguyên.`,
+        });
+      }
+    }
+
     // KHOÁ Ô THEO CÔ — kiểm HẾT trước khi ghi dòng nào.
     //
     // Nhiều cô một nhóm (thay đổi nền lớn nhất của app 2), và một bản báo cáo

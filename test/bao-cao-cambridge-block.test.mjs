@@ -403,6 +403,21 @@ try {
     luuQua.status === 400 && /Cambridge — mục tiêu/.test(luuQua.data?.error || '') && /12\.000/.test(luuQua.data?.error || '')
       && (oCua(doc2.data.ban, 'Cambridge — mục tiêu').chu || '') === vuaTran,
     [luuQua.status, luuQua.data, (oCua(doc2.data?.ban, 'Cambridge — mục tiêu').chu || '').length]);
+
+  // Ô "kể thêm" của bản cũ: cùng nếp — quá trần báo lỗi, không cắt lặng lẽ.
+  const tongVua = `B${'Tháng này con vui vẻ. '.repeat(200)}`.slice(0, 3999) + 'Y';  // đúng 4.000
+  const luuTong = await req('PUT', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV, body: { tongHop: tongVua } });
+  const doc3 = await req('GET', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV });
+  check('ô tổng hợp đúng 4.000 ký tự → lưu nguyên vẹn',
+    luuTong.status === 200 && tongVua.length === 4000 && doc3.data?.ban?.tongHop === tongVua, [luuTong.status, (doc3.data?.ban?.tongHop || '').length]);
+  const quaTong = await req('PUT', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV, body: { tongHop: `${tongVua}x` } });
+  const quaLop = await req('PUT', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV, body: { oLopLamGi: 'y'.repeat(1001) } });
+  const doc4 = await req('GET', `/api/baocaohoctap/ban/${banDai.id}`, { cookie: GV });
+  check('ô tổng hợp / ở lớp quá trần → 400 nêu tên ô và trần, chữ đã lưu không đổi',
+    quaTong.status === 400 && /Báo cáo tổng hợp/.test(quaTong.data?.error || '') && /4\.000/.test(quaTong.data?.error || '')
+      && quaLop.status === 400 && /Ở lớp cô sẽ làm tiếp/.test(quaLop.data?.error || '') && /1\.000/.test(quaLop.data?.error || '')
+      && doc4.data?.ban?.tongHop === tongVua && !doc4.data?.ban?.oLopLamGi,
+    [quaTong.status, quaTong.data, quaLop.status, quaLop.data]);
 } finally {
   await sv.dungHan();
   donThuMucTam(DIR);

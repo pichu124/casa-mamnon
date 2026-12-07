@@ -234,6 +234,8 @@ console.log('\n[A] thứ Ba 01/12/2026 — khai lịch, gửi đơn, soạn th�
   const tuanTep = (await tai('tuan=2026-11-30'))[0];
   check('mẫu tuần 30/11 cơ sở 1: thêm cột Chủ nhật 06/12, điền sẵn món', tuanTep.hang[1].length === 7
     && tuanTep.hang[1][6] === 'Chủ nhật\n06/12' && tuanTep.hang.some(h => h && h[6] === 'Sáng 2026-12-06'), tuanTep.hang[1]);
+  check('mẫu tuần 30/11: tiêu đề tệp kéo tới Chủ nhật học bù (THỰC ĐƠN TUẦN 30/11 – 06/12/2026)',
+    String(tuanTep.hang[0][0]).startsWith('THỰC ĐƠN TUẦN 30/11 – 06/12/2026'), tuanTep.hang[0]);
   const oCN = tuanTep.hang.find(h => h && h[6] === 'Sáng 2026-12-06');
   if (oCN) oCN[6] = 'Cháo gà';
   const napTuan = await req('POST', '/api/menu/nap-excel', { cookie: c.ql1, body: {

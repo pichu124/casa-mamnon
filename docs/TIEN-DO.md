@@ -100,10 +100,24 @@ chữ trong ô và chữ đã lưu giữ nguyên (trước kia cắt lặng lẽ
 dán (vòng review). Bài canh `test/bao-cao-cambridge-block.test.mjs` [6] viết lại, đỏ trước khi sửa. Kiểm chứng độc
 lập trên app thật với 9 tệp: ô đủ ba môn (7.308 ký tự), lưu/mở lại giữ chữ, dán 13.000 ký tự báo lỗi tiếng Việt,
 gia đình đọc đủ ba môn. Còn để trường thử trên điện thoại thật: thông báo đẩy (K1, K6), app đã cài tự lên bản mới,
-phông/logo nền tối trên máy thật. Việc nhỏ chờ chủ dự án quyết: tiêu đề tuần thực đơn thiếu Chủ nhật học bù; bố cục
-câu hỏi "Trong video có bé khác không?" ở khổ 390px; nhãn "Đã chỉnh riêng tuần này" ở mọi ngày của tuần đã công bố;
-trang chủ phụ huynh thiếu logo; nút "Lưu nháp" ở kế hoạch tháng đã duyệt; ô tổng hợp / "ở lớp làm gì" / "ở nhà chơi
-gì" vẫn cắt lặng lẽ ở 4.000 / 1.000 ký tự (có từ trước).
+phông/logo nền tối trên máy thật. Các việc nhỏ tìm ra cùng lượt thử: sửa ở Đ279 ngay dưới.
+
+**Đ279 — Việc nhỏ sau thử thay trường 07/12 (chủ dự án duyệt sửa hết):**
+- Thực đơn: tiêu đề tuần có ngày học bù thứ Bảy / Chủ nhật kéo tới ngày ấy (màn văn phòng, gia đình, thẻ Excel,
+  tiêu đề tệp Excel tải về); tuần thường giữ chữ cũ. Tuần đã công bố: ngày món đúng y mẫu ghi "Theo <mẫu>" (trường
+  `trungMau` ở `lib/thuc-don-mau.js`, `tuMau` giữ nghĩa cũ), chỉ ngày sửa khác mẫu mới "Đã chỉnh riêng tuần này";
+  dòng nguồn nêu tên mẫu thay vì "chưa xếp thực đơn mẫu". Công bố / điều chỉnh / tin báo của Đ268 không đổi.
+- Hành trình: nút tròn "Trong ảnh / video có bé khác không?" và ô tích tên bé cùng dòng với chữ (`.field label`
+  block đè `.list-row` flex — ghi đè cục bộ, CSS dùng chung không đổi).
+- Trang chủ phụ huynh có logo trường ở phần đầu như trang chủ cô / văn phòng (một con, nhiều con, sáng, tối).
+- Kế hoạch của bé: ẩn "Lưu nháp" / "Gửi duyệt" khi không bé nào trên màn sửa được (đã duyệt / chờ duyệt); đang ở
+  một bé mà đổi ô "Bé" (sang bé khác hoặc về cả nhóm) thì rời lối kế hoạch tháng Cambridge cũ, về màn block (cả nhóm
+  → một bé vẫn ở lối tháng như bài lộ trình [3] khẳng định; đổi nhóm vẫn giữ lối tháng — chưa đổi). Còn để ngỏ (chỉ
+  là chữ): ô chọn "tuần sau" / "tuần sau nữa" ở thẻ Excel và câu báo "Tệp này là thực đơn tuần …" chưa kéo tới ngày
+  học bù.
+- Báo cáo học tập: ô "Báo cáo tổng hợp" / "Ở lớp cô sẽ làm tiếp" / "Ở nhà gia đình chơi cùng con" quá trần
+  (4.000 / 1.000) thì 400 nêu tên ô, không cắt lặng lẽ.
+- Service worker v157.
 
 **Còn mở:** (1) màn "Chờ duyệt" của quản lý hỏi quyền từng bé (mất một phần tối ưu Đ261f: 866 → ~1.148 truy vấn với
 300 bé) — chủ dự án chốt 06/12: để nguyên; (2) ~~luật "tuần nào thuộc block nào" có hai bản chép~~ — có bài đối
