@@ -577,6 +577,36 @@ async function chay(nhan, viewport, mobile, cong0) {
         && await page.locator('.kb-vung').count() === 0,
       [await chuCua('#kb-than')]);
 
+    // Đ280: đang ở lối tháng cũ rồi đổi ô "Nhóm" (người xem nhiều nhóm) → về
+    // màn block như mở mới, không kẹt ở lối tháng của nhóm trước.
+    await dangNhap('hieutruong', 'quantri2026');
+    await moKeHoach();
+    if (await page.locator('#kb-nhom').count() && await page.inputValue('#kb-nhom') !== 'c1') {
+      await page.selectOption('#kb-nhom', 'c1');
+      await page.waitForTimeout(800);
+    }
+    if (await page.locator('#kb-ct [data-ct="nuoc-ngoai"]').count()) {
+      await page.click('#kb-ct [data-ct="nuoc-ngoai"]');
+      await page.waitForTimeout(800);
+    }
+    await page.waitForSelector('#kb-cam-thang-cu', { timeout: 10000 });
+    await page.click('#kb-cam-thang-cu');
+    await page.waitForSelector('.kb-vung[data-goc="cambridge"]', { timeout: 10000 });
+    const nhomKhac = await page.locator('#kb-nhom option').evaluateAll(os => os.map(o => o.value).filter(v => v !== 'c1'));
+    await page.selectOption('#kb-nhom', nhomKhac[0]);
+    await page.waitForTimeout(800);
+    await page.selectOption('#kb-nhom', 'c1');
+    await page.waitForTimeout(800);
+    if (await page.locator('#kb-ct [data-ct="nuoc-ngoai"]').count()
+      && !(await page.locator('#kb-ct [data-ct="nuoc-ngoai"].active').count())) {
+      await page.click('#kb-ct [data-ct="nuoc-ngoai"]');
+      await page.waitForTimeout(800);
+    }
+    check('quản lý: đang ở lối tháng cũ của nhóm c1, đổi nhóm rồi về c1 → màn block, không kẹt lối tháng (Đ280)',
+      await page.locator('#kb-blk').count() === 1 && await page.locator('.kb-vung').count() === 0
+        && await page.locator('#kb-cam-block').count() === 0,
+      [nhomKhac[0], await chuCua('#kb-than')]);
+
     // =======================================================================
     console.log('\n[8] Nhóm khai nhà trẻ không có tab Cambridge');
     const nt = await req('PUT', '/api/admin/classes/c4/lua-tuoi', { cookie: QL, body: { lua: 'nha-tre' } });

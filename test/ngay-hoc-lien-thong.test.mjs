@@ -236,6 +236,19 @@ console.log('\n[A] thứ Ba 01/12/2026 — khai lịch, gửi đơn, soạn th�
     && tuanTep.hang[1][6] === 'Chủ nhật\n06/12' && tuanTep.hang.some(h => h && h[6] === 'Sáng 2026-12-06'), tuanTep.hang[1]);
   check('mẫu tuần 30/11: tiêu đề tệp kéo tới Chủ nhật học bù (THỰC ĐƠN TUẦN 30/11 – 06/12/2026)',
     String(tuanTep.hang[0][0]).startsWith('THỰC ĐƠN TUẦN 30/11 – 06/12/2026'), tuanTep.hang[0]);
+  // Đ280: nạp tệp tuần 30/11 khi màn đang chọn tuần 07/12 → lời báo ghi cả hai
+  // tuần tới ngày học bù (06/12 cơ sở 1, 13/12 cả trường), không cụt ở thứ Sáu.
+  const napNham = await req('POST', '/api/menu/nap-excel', { cookie: c.ql1, body: {
+    tuan: '2026-12-07', tep: `data:x;base64,${xlsx.ghi([{ ten: 'Thực đơn', hang: tuanTep.hang }]).toString('base64')}` } });
+  check('nạp nhầm tuần: lời báo "tuần 30/11 – 06/12/2026 … tuần 07/12 – 13/12/2026" (Đ280)', napNham.status === 400
+    && /tuần 30\/11 – 06\/12\/2026, nhưng trên màn hình đang chọn tuần 07\/12 – 13\/12\/2026/.test(napNham.data?.error || ''), napNham.data);
+  // Đ280: ô chọn tuần của thẻ Excel cần ngày học bù của cả ba tuần, không chỉ tuần đang xem.
+  const xemTuan = await req('GET', '/api/menu?week=0', { cookie: c.ql1 });
+  check('GET /api/menu (quản lý cơ sở 1): hocBuBaTuan có 06/12 và 13/12, không có 12/12 của cơ sở 2 (Đ280)', xemTuan.status === 200
+    && ['2026-12-06', '2026-12-13'].every(d => (xemTuan.data.hocBuBaTuan || []).some(h => h.ngay === d))
+    && !(xemTuan.data.hocBuBaTuan || []).some(h => h.ngay === '2026-12-12'), xemTuan.data.hocBuBaTuan);
+  const xemPh = await req('GET', '/api/menu', { cookie: c.ph });
+  check('GET /api/menu (gia đình): không có hocBuBaTuan', xemPh.status === 200 && xemPh.data.hocBuBaTuan === undefined, xemPh.data.hocBuBaTuan);
   const oCN = tuanTep.hang.find(h => h && h[6] === 'Sáng 2026-12-06');
   if (oCN) oCN[6] = 'Cháo gà';
   const napTuan = await req('POST', '/api/menu/nap-excel', { cookie: c.ql1, body: {

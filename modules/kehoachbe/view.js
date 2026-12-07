@@ -199,7 +199,9 @@ App.views.kehoachbe = {
     const oThang = document.getElementById('kb-thang');
     if (oThang) oThang.onchange = (e) => { this._thang = e.target.value; App.route(); };
     const sel = document.getElementById('kb-nhom');
-    if (sel) sel.onchange = (e) => { this._classId = e.target.value; this._be = ''; App.route(); };
+    // Đổi nhóm thì về màn block như mở mới (Đ280): lối tháng Cambridge cũ đang
+    // mở là của nhóm trước.
+    if (sel) sel.onchange = (e) => { this._classId = e.target.value; this._be = ''; this._camThang = false; App.route(); };
     const selBe = document.getElementById('kb-be');
     // Đổi bé vẽ lại từ bản đã lưu — hỏi như nút đổi tab, không thì mọi chip
     // cô vừa bấm mà chưa Lưu nháp mất im lặng (vòng rà Đ232).

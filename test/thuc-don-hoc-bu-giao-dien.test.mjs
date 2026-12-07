@@ -128,6 +128,20 @@ try {
     check('màn gia đình không tràn ngang (390px)', tran.ok, tran);
     await ctx.close();
   }
+  console.log('\n[3] Thẻ Excel: tuần sau có ngày học bù thì nhãn ô chọn tuần kéo tới ngày ấy (Đ280)');
+  {
+    const hb2 = await req('POST', '/api/ngayhoc/hoc-bu', { cookie: HT, body: { ngay: '2026-12-12', campusId: 'cs1', ten: 'Bù thử' } });
+    check('dựng bối cảnh: cơ sở 1 học bù thứ Bảy 12/12', hb2.status === 201, hb2);
+    const { ctx, page } = await moTrang();
+    await dangNhap(page, 'qlcs1', mkQl);
+    await page.goto(BASE + '/#/menu', { waitUntil: 'networkidle' });
+    await page.waitForSelector('#mn-xl-tuan', { timeout: 8000 });
+    const tuanXl = await page.locator('#mn-xl-tuan option').allInnerTexts();
+    check('thẻ Excel: tuần này tới CN 06/12, tuần sau tới thứ Bảy 12/12, tuần sau nữa giữ Thứ Sáu',
+      tuanXl[0] === 'Tuần 30/11 – 06/12/2026 (tuần này)' && tuanXl[1] === 'Tuần 07/12 – 12/12/2026 (tuần sau)'
+        && tuanXl[2] === 'Tuần 14/12 – 18/12/2026 (tuần sau nữa)', tuanXl);
+    await ctx.close();
+  }
   check('không có lỗi JavaScript trên trang', !loiJs.length, loiJs);
 } finally {
   await browser.close();

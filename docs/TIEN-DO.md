@@ -112,12 +112,21 @@ phông/logo nền tối trên máy thật. Các việc nhỏ tìm ra cùng lư�
 - Trang chủ phụ huynh có logo trường ở phần đầu như trang chủ cô / văn phòng (một con, nhiều con, sáng, tối).
 - Kế hoạch của bé: ẩn "Lưu nháp" / "Gửi duyệt" khi không bé nào trên màn sửa được (đã duyệt / chờ duyệt); đang ở
   một bé mà đổi ô "Bé" (sang bé khác hoặc về cả nhóm) thì rời lối kế hoạch tháng Cambridge cũ, về màn block (cả nhóm
-  → một bé vẫn ở lối tháng như bài lộ trình [3] khẳng định; đổi nhóm vẫn giữ lối tháng — chưa đổi). Còn để ngỏ (chỉ
-  là chữ): ô chọn "tuần sau" / "tuần sau nữa" ở thẻ Excel và câu báo "Tệp này là thực đơn tuần …" chưa kéo tới ngày
-  học bù.
+  → một bé vẫn ở lối tháng như bài lộ trình [3] khẳng định; đổi nhóm: sửa ở Đ280). Hai chỗ chữ còn để ngỏ lúc ấy
+  (thẻ Excel, câu báo nạp nhầm tuần): sửa ở Đ280.
 - Báo cáo học tập: ô "Báo cáo tổng hợp" / "Ở lớp cô sẽ làm tiếp" / "Ở nhà gia đình chơi cùng con" quá trần
   (4.000 / 1.000) thì 400 nêu tên ô, không cắt lặng lẽ.
 - Service worker v157.
+
+**Đ280 — Sửa nốt ba chỗ nhỏ Đ279 để ngỏ (chủ dự án 07/12):**
+- Thẻ Excel của màn thực đơn văn phòng: ô chọn "tuần này / tuần sau / tuần sau nữa" ghi tên tuần kéo tới ngày học
+  bù của chính tuần ấy ("Tuần 07/12 – 12/12/2026 (tuần sau)"). `GET /api/menu` trả thêm `hocBuBaTuan` (chỉ quản trị,
+  cùng phạm vi cơ sở như mẫu Excel: `campusId || null`) từ thứ Bảy tuần này tới Chủ nhật tuần sau nữa.
+- Nạp tệp Excel nhầm tuần: câu "Tệp này là thực đơn tuần …, nhưng trên màn hình đang chọn tuần …" ghi cả hai tuần
+  tới ngày học bù, khớp tiêu đề tệp.
+- Kế hoạch của bé: đổi ô "Nhóm" thì rời lối kế hoạch tháng Cambridge cũ, về màn block như mở mới.
+- Bài canh: `ngay-hoc-lien-thong` (lời báo, `hocBuBaTuan` đúng cơ sở, gia đình không nhận), `thuc-don-hoc-bu-giao-dien`
+  [3], `ke-hoach-block-giao-dien` [7] — cả ba đỏ trước khi sửa. Service worker v158.
 
 **Còn mở:** (1) màn "Chờ duyệt" của quản lý hỏi quyền từng bé (mất một phần tối ưu Đ261f: 866 → ~1.148 truy vấn với
 300 bé) — chủ dự án chốt 06/12: để nguyên; (2) ~~luật "tuần nào thuộc block nào" có hai bản chép~~ — có bài đối

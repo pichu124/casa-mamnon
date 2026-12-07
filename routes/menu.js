@@ -413,7 +413,9 @@ function docKhuonTuan(trang, hangTieuDe, cacO, tuanChon, { boQuaNgay = false, la
     const tuanTep = new Set(cacO.filter(c => c.d).map(c => (c.ngay ? congNgay(c.ngay, -lechThuHai(c.ngay)) : '')));
     const tuan = tuanTep.size === 1 ? [...tuanTep][0] : '';
     if (tuan && tuan !== thuHai) {
-      return { loi: `Tệp này là thực đơn tuần ${tenTuan(tuan)}, nhưng trên màn hình đang chọn tuần ${tenTuan(thuHai)}. `
+      // Tuần có ngày học bù thì tên tuần kéo tới ngày ấy, như tiêu đề tệp (Đ280).
+      const cuoi = (t) => (laNgayHocBu ? [6, 5].map(n => congNgay(t, n)).find(d => laNgayHocBu(d)) : '') || '';
+      return { loi: `Tệp này là thực đơn tuần ${tenTuan(tuan, cuoi(tuan))}, nhưng trên màn hình đang chọn tuần ${tenTuan(thuHai, cuoi(thuHai))}. `
         + 'Chọn đúng tuần rồi nạp lại nhé.' };
     }
   }
@@ -1031,6 +1033,9 @@ module.exports = (app) => {
       menus,
       // Ngày học bù trong tuần (Đ263): màn hình thêm thẻ cho đúng những ngày này.
       ngayHocBu: hocBu,
+      // Ngày học bù của tuần này, tuần sau, tuần sau nữa (Đ280) — ô chọn tuần
+      // của thẻ Excel ghi tên tuần kéo tới ngày ấy. Chỉ người soạn cần.
+      ...(laQuanTri ? { hocBuBaTuan: hocBuCuaBep(campusId || null, congNgay(thuHaiCuaTuan(0), 5), congNgay(thuHaiCuaTuan(0), 20)) } : {}),
       // TỆP CỦA TUẦN ĐANG XEM (Đ160). Ai đọc được thực đơn thì đọc được tệp
       // của nó — không có luật riêng, vì đây là thực đơn của cả trường chứ
       // không phải dữ liệu của một đứa trẻ nào. Tuần chưa công bố thì gia đình
