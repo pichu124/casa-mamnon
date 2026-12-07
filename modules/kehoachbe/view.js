@@ -318,6 +318,14 @@ App.views.kehoachbe = {
     return (d.chuongTrinhTab || []).filter(t => !x || this.beCoCt(x, t.ma));
   },
 
+  // Phần `ct` của bé chỉ đọc trên màn lập: bé không học phần này nữa (nhà trẻ
+  // với Cambridge, 03/12), cô không soạn phần này, hoặc phần đã gửi / đã duyệt.
+  khoaCt(x, ct) {
+    const p = this.ttCt(x.ke, ct);
+    return (!!x.ctCuaBe && !x.ctCuaBe.includes(ct)) || !this.duocSuaCt(ct)
+      || (!!p && p.trangThai !== 'nhap' && p.trangThai !== 'tra-lai');
+  },
+
   // Trạng thái MỘT phần của bản kế hoạch. Máy chủ đời cũ chưa gửi
   // `chuongTrinh` thì về trạng thái chung của cả bản.
   ttCt(k, ct) {
@@ -367,6 +375,9 @@ App.views.kehoachbe = {
     const ds = (d.danhSach || []).filter(x => (!this._be || x.studentId === this._be) && this.beCoCt(x, ct)
       && (!thangCu || this.coCamThang(x)));
     const motBe = !!this._be;
+    // Mọi bé trên màn chỉ đọc (đã duyệt / chờ duyệt) thì Lưu nháp và Gửi duyệt
+    // không có gì để làm — sửa bản đã duyệt đi qua nút "Đề xuất sửa" của thẻ bé.
+    const coBeSua = ds.some(x => !this.khoaCt(x, ct));
 
     than.innerHTML = `
       ${thanhTab}
@@ -410,7 +421,7 @@ App.views.kehoachbe = {
 
       ${ds.map(x => this.theBe(x)).join('')}
 
-      ${sua && (!thangCu || ds.length) ? `
+      ${coBeSua ? `
         <button class="btn primary block mt-14" id="kb-luu">${UI.icon('check', 18)} Lưu nháp${motBe ? '' : ' cả nhóm'}</button>
         <button class="btn outline block mt-8" id="kb-gui">${UI.icon('send', 16)} Gửi quản lý duyệt${motBe ? '' : ' cả nhóm'}</button>` : ''}`;
 
@@ -666,9 +677,8 @@ App.views.kehoachbe = {
     const maGoc = goc.map(g => g.ma);
     const tt = p && (p.coNoiDung || p.trangThai !== 'nhap')
       ? (this.MAU_DUYET[p.trangThai] || ['', 'gray']) : ['Chưa lập', 'gray'];
-    // Bé không học phần này nữa (nhà trẻ với Cambridge, 03/12): bản cũ chỉ để đọc.
     const khongHoc = !!x.ctCuaBe && !x.ctCuaBe.includes(ct);
-    const khoa = khongHoc || !this.duocSuaCt(ct) || (!!p && p.trangThai !== 'nhap' && p.trangThai !== 'tra-lai');
+    const khoa = this.khoaCt(x, ct);
     const muc = k ? (k.muc || []).filter(m => maGoc.includes(m.gocLinhVuc)) : [];
 
     const baiDaTich = k ? (k.baiHoc || []).filter(b => maGoc.includes(b.gocLinhVuc)) : [];
