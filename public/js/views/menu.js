@@ -717,11 +717,15 @@ App.views.menu = {
 
   coMonBua(meals) { return (meals || []).some(b => (b.items || []).length); },
 
+  // Mẫu của ngày: đang lấy từ mẫu (`tuMau`), hay dòng thật đúng y mẫu lịch đặt
+  // cho ngày ấy (`trungMau` — vd món mẫu công bố đã chốt, Đ268).
+  mauCuaNguon(m) { return m.tuMau || m.trungMau || null; },
+
   // Nhãn nguồn của một ngày: theo mẫu nào, theo bản dùng chung, hay đã chỉnh riêng.
   nhanNguon(ng) {
     const m = ng.nguon;
     if (!m || !this.coMonBua(m.meals)) return UI.badge('Chưa có món', 'gray');
-    if (m.tuMau) return UI.badge(`Theo ${m.tuMau.ten}`, 'purple');
+    if (this.mauCuaNguon(m)) return UI.badge(`Theo ${this.mauCuaNguon(m).ten}`, 'purple');
     if (this._coSo && !m.rieng) return UI.badge('Theo bản dùng chung', 'gray');
     return UI.badge('Đã chỉnh riêng tuần này', 'blue');
   },
@@ -735,7 +739,8 @@ App.views.menu = {
     for (const ng of this._tuan) {
       const m = ng.nguon;
       if (!m || !this.coMonBua(m.meals)) continue;
-      if (m.tuMau) mau.set(m.tuMau.ten, (mau.get(m.tuMau.ten) || 0) + 1);
+      const mm = this.mauCuaNguon(m);
+      if (mm) mau.set(mm.ten, (mau.get(mm.ten) || 0) + 1);
       else rieng++;
     }
     const tenMau = [...mau].map(([t, n]) => `<b>${UI.esc(t)}</b> (${n} ngày)`).join(', ');
