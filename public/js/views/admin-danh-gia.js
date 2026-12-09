@@ -14,8 +14,11 @@ Object.assign(App.views.admin, {
   // đổi chữ KHÔNG làm đổi ngược bản báo cáo đã gửi gia đình tháng trước (mọi
   // bản ghi giữ MÃ, không giữ chữ), và bộ chữ dùng chung cho cả ba cơ sở.
   async tabDanhGia(body) {
-    body.innerHTML = '<div id="ad-nhan-danh-gia"><div class="loading">Đang tải</div></div>';
-    await this.theNhanDanhGia(document.getElementById('ad-nhan-danh-gia'));
+    body.innerHTML = '<div id="ad-nhan-danh-gia"><div class="loading">Đang tải</div></div><div id="ad-thang-ct"></div>';
+    await Promise.all([
+      this.theNhanDanhGia(document.getElementById('ad-nhan-danh-gia')),
+      this.theThangCt(document.getElementById('ad-thang-ct')),
+    ]);
   },
 
   // THẺ TỰ CHỨA: vẽ vào phần tử `o` được truyền vào, mọi id có tiền tố
@@ -274,6 +277,192 @@ Object.assign(App.views.admin, {
     };
     if (trung(m => m.kyTu.toUpperCase())) return 'Hai mức trùng ký tự — mỗi mức cần ký tự riêng.';
     if (trung(m => m.nhan.toLowerCase())) return 'Hai mức trùng chữ — mỗi mức cần chữ riêng.';
+    return null;
+  },
+
+  // ---- THANG ĐÁNH GIÁ THEO CHƯƠNG TRÌNH (Đ281, phản hồi 09/12 mục 9) ----
+  //
+  // Montessori & KNS, Cambridge và Thể chất mỗi bên một thang. Thẻ tự chứa
+  // như thẻ bộ mức ở trên, id tiền tố `ad-tct-`, tự gọi GET riêng: thẻ này
+  // hỏng thì thẻ bộ mức vẫn vẽ. Chốt thật (chữ cấm cả tiếng Anh, "Chưa quan
+  // sát thấy" không ẩn được, số mức, trùng chữ) nằm ở `ghiBoMucCt` máy chủ.
+  //
+  // "Tháng sau" là VAI của mức — dạy mới, ôn tập, hay vào Bài đã hoàn thành —
+  // không phải một bậc để cộng hay so (QUY TẮC 4).
+  CT_THANG: [
+    ['chu-nhiem', 'Cô phụ trách – Montessori & KNS'],
+    ['nuoc-ngoai', 'Cô nước ngoài – Cambridge'],
+    ['the-chat', 'Thể chất'],
+  ],
+  VAI_TRO_THANG: [
+    ['day-moi', 'Dạy mới'],
+    ['on-tap', 'Ôn tập'],
+    ['hoan-thanh', 'Vào Bài đã hoàn thành'],
+  ],
+
+  async theThangCt(o) {
+    if (!o) return;
+    const d = await API.get('/api/admin/nhan-danh-gia').catch(() => null);
+    if (!d || !d.boMucCt) {
+      o.innerHTML = UI.emptyState('🗂️', 'Chưa mở được thang đánh giá theo chương trình. Xin thử lại sau ít phút.');
+      return;
+    }
+    const ct = this.CT_THANG.some(([k]) => k === this._ctThang) ? this._ctThang : this.CT_THANG[0][0];
+    this._ctThang = ct;
+    this._thangCt = Object.fromEntries(this.CT_THANG.map(([k]) => [k, (d.boMucCt[k] || []).map(m => ({ ...m }))]));
+    const gh = d.gioiHan || {};
+    o.innerHTML = `
+      <div class="card" id="ad-tct">
+        <div class="card-title">🗂️ Thang đánh giá theo chương trình</div>
+        <div class="muted small" style="line-height:1.7">
+          Mỗi chương trình một thang: <b>ký tự</b>, chữ <b>tiếng Việt</b>, chữ <b>English</b> (báo cáo
+          Cambridge dùng), câu <b>diễn giải</b>, và <b>tháng sau</b> làm gì với bài ở mức ấy.
+          <div class="mt-8">
+            Thang <b>dùng chung cho cả ba cơ sở</b>. Mức đã dùng không bị xoá: bấm Ẩn thì mức chỉ
+            không còn trong ô chọn mới. Mức "Chưa quan sát thấy" luôn phải còn: cô chưa có dịp thấy,
+            không phải con không làm được.
+          </div>
+        </div>
+        <div class="seg seg-tab mt-8" id="ad-tct-tabs">
+          ${this.CT_THANG.map(([k, t]) => `<button data-ct="${UI.esc(k)}" class="${k === ct ? 'active' : ''}">${UI.esc(t)}</button>`).join('')}
+        </div>
+        <div id="ad-tct-ds"></div>
+        ${d.suaDuoc ? `
+          <div class="flex mt-8" style="gap:8px;flex-wrap:wrap">
+            <button class="btn sm outline" id="ad-tct-them">+ Thêm mức</button>
+            <button class="btn sm primary" id="ad-tct-luu">Lưu thang này</button>
+          </div>`
+    : '<div class="muted small mt-8">Sửa mục này cần tài khoản quản trị toàn hệ thống, vì thang dùng chung cả ba cơ sở.</div>'}
+      </div>`;
+    const q = (s) => o.querySelector(s);
+    const vung = q('#ad-tct-ds');
+    this.veThangCt(vung, d.suaDuoc, gh);
+    for (const b of o.querySelectorAll('#ad-tct-tabs [data-ct]')) {
+      b.onclick = () => {
+        this.docThangCt(vung);
+        this._ctThang = b.dataset.ct;
+        for (const x of o.querySelectorAll('#ad-tct-tabs [data-ct]')) x.classList.toggle('active', x === b);
+        this.veThangCt(vung, d.suaDuoc, gh);
+      };
+    }
+    if (q('#ad-tct-them')) {
+      q('#ad-tct-them').onclick = () => {
+        this.docThangCt(vung);
+        this._thangCt[this._ctThang].push({ ma: '', kyTu: '', nhan: '', nhanEn: '', dienGiai: '', an: false, vaiTro: 'on-tap' });
+        this.veThangCt(vung, true, gh);
+        const moi = vung.querySelectorAll('.ad-tct-kytu');
+        if (moi.length) moi[moi.length - 1].focus();
+      };
+    }
+    if (q('#ad-tct-luu')) {
+      q('#ad-tct-luu').onclick = async () => {
+        this.docThangCt(vung);
+        const dang = this._ctThang;
+        const ds = this._thangCt[dang];
+        const loi = this.loiThangCt(ds, gh.soMucHien || { itNhat: 2, nhieuNhat: 8 });
+        if (loi) return UI.toast(loi, 'error');
+        try {
+          await API.put('/api/admin/nhan-danh-gia/bo-muc-ct', {
+            ct: dang,
+            boMuc: ds.map(m => ({
+              ma: m.ma || '', kyTu: m.kyTu, nhan: m.nhan, nhanEn: m.nhanEn, dienGiai: m.dienGiai, an: !!m.an, vaiTro: m.vaiTro,
+            })),
+          });
+          UI.toast('Đã lưu thang đánh giá', 'success');
+          await this.theThangCt(o);
+        } catch (e) {
+          UI.toast(e.message || 'Chưa lưu được', 'error');
+        }
+      };
+    }
+  },
+
+  // Các dòng mức của chương trình đang chọn. `sua` = ban giám hiệu.
+  veThangCt(vung, sua, gh) {
+    if (!vung) return;
+    const ds = this._thangCt[this._ctThang] || [];
+    const tenVai = (v) => (this.VAI_TRO_THANG.find(([k]) => k === v) || ['', ''])[1];
+    const CQS = 'chua-quan-sat-thay';
+    if (!sua) {
+      vung.innerHTML = ds.map(m => `
+        <div class="list-row ad-tct-muc" data-ma="${UI.esc(m.ma)}"><div class="row-main">
+          <div class="row-title">${m.kyTu ? `${UI.esc(m.kyTu)} · ` : ''}${UI.esc(m.nhan)}
+            <span class="muted">/ ${UI.esc(m.nhanEn)}</span>${m.an ? ' <span class="muted">(đã ẩn)</span>' : ''}</div>
+          ${m.dienGiai ? `<div class="row-sub">${UI.esc(m.dienGiai)}</div>` : ''}
+          <div class="row-sub">Tháng sau: ${UI.esc(tenVai(m.vaiTro))}</div>
+        </div></div>`).join('');
+      return;
+    }
+    vung.innerHTML = ds.map((m, i) => {
+      const laCqs = m.ma === CQS;
+      return `
+      <div class="ad-tct-muc" data-i="${i}" data-ma="${UI.esc(m.ma)}"
+        style="border-top:1px solid var(--line);padding:10px 0;margin-top:8px${laCqs ? ';background:var(--bg-2);padding-left:8px;padding-right:8px;border-radius:var(--r-xs)' : ''}">
+        <div class="field" style="margin:0;display:flex;gap:8px">
+          <input class="ad-tct-kytu" value="${UI.esc(m.kyTu)}" maxlength="${UI.esc(String(gh.kyTu || 4))}"
+            aria-label="Ký tự" placeholder="${laCqs ? 'Không' : 'Ký tự'}" style="width:76px;flex:none">
+          <input class="ad-tct-nhan" value="${UI.esc(m.nhan)}" maxlength="${UI.esc(String(gh.nhan || 40))}"
+            aria-label="Tiếng Việt" placeholder="Tiếng Việt" style="flex:1;min-width:0;width:auto">
+        </div>
+        <div class="field" style="margin:8px 0 0">
+          <input class="ad-tct-en" value="${UI.esc(m.nhanEn)}" maxlength="${UI.esc(String(gh.nhan || 40))}"
+            aria-label="English" placeholder="English" lang="en">
+        </div>
+        <div class="field" style="margin:8px 0 0">
+          <textarea class="ad-tct-dg" rows="2" maxlength="${UI.esc(String(gh.dienGiai || 200))}" style="min-height:56px"
+            aria-label="Diễn giải" placeholder="Diễn giải — một câu cô và gia đình đọc">${UI.esc(m.dienGiai)}</textarea>
+        </div>
+        <div class="field" style="margin:8px 0 0">
+          <label>Tháng sau</label>
+          <select class="ad-tct-vt" aria-label="Tháng sau">
+            ${this.VAI_TRO_THANG.map(([k, t]) => `<option value="${UI.esc(k)}" ${m.vaiTro === k ? 'selected' : ''}>${UI.esc(t)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="flex mt-8" style="gap:6px;flex-wrap:wrap;align-items:center">
+          ${laCqs
+    ? '<span class="muted small">Luôn giữ — không ẩn được</span>'
+    : `<button class="btn sm outline" data-an="${i}">${m.an ? 'Hiện lại' : 'Ẩn'}</button>`}
+          ${m.an ? UI.badge('Đã ẩn', 'gray') : ''}${m.ma ? '' : UI.badge('Mức mới', 'blue')}
+        </div>
+      </div>`;
+    }).join('');
+    for (const b of vung.querySelectorAll('[data-an]')) {
+      b.onclick = () => {
+        this.docThangCt(vung);
+        const m = ds[Number(b.dataset.an)];
+        if (m) m.an = !m.an;
+        this.veThangCt(vung, true, gh);
+      };
+    }
+  },
+
+  // Đọc ô nhập của chương trình đang chọn vào `_thangCt`.
+  docThangCt(vung) {
+    if (!vung) return;
+    const ds = (this._thangCt || {})[this._ctThang] || [];
+    for (const dong of vung.querySelectorAll('.ad-tct-muc[data-i]')) {
+      const m = ds[Number(dong.dataset.i)];
+      if (!m) continue;
+      m.kyTu = dong.querySelector('.ad-tct-kytu').value.trim();
+      m.nhan = dong.querySelector('.ad-tct-nhan').value.trim();
+      m.nhanEn = dong.querySelector('.ad-tct-en').value.trim();
+      m.dienGiai = dong.querySelector('.ad-tct-dg').value.trim();
+      m.vaiTro = dong.querySelector('.ad-tct-vt').value;
+    }
+  },
+
+  // Nhắc trước lỗi màn tự thấy được; chữ xếp loại để máy chủ trả câu giải thích.
+  loiThangCt(ds, sh) {
+    const hien = ds.filter(m => !m.an).length;
+    if (hien < sh.itNhat || hien > sh.nhieuNhat) {
+      return `Thang đang dùng cần từ ${sh.itNhat} đến ${sh.nhieuNhat} mức (không kể mức đã ẩn). Hiện có ${hien}.`;
+    }
+    for (const m of ds) {
+      if (!m.nhan || !m.nhanEn) return 'Mỗi mức cần đủ chữ tiếng Việt và chữ English.';
+      if (!m.kyTu && m.ma !== 'chua-quan-sat-thay') return `Mức "${m.nhan}" cần một ký tự.`;
+      if (m.kyTu && !/^\p{L}+$/u.test(m.kyTu)) return `Ký tự "${m.kyTu}" chỉ gồm chữ cái — không số, không dấu cộng, không phần trăm.`;
+      if (/\d|%/.test(`${m.nhan} ${m.nhanEn} ${m.dienGiai}`)) return `Mức "${m.nhan}": chữ và diễn giải không mang con số hay phần trăm.`;
+    }
     return null;
   },
 });
