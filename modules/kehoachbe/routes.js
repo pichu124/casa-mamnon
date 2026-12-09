@@ -61,42 +61,12 @@ const xlsx = require('../../lib/xlsx');
 
 const THANG_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-// SÁU GÓC LĨNH VỰC của lớp học CASA — do nhà trường liệt kê.
-//
-// Bản đầu có năm; "Văn hoá" thêm ở đợt 2 cho khớp mẫu báo cáo tháng lứa 3–6
-// của chính nhà trường (mẫu ấy có sáu lĩnh vực nhận thức). Mã 'cambridge' giữ
-// nguyên vì kế hoạch đã lưu và mẫu báo cáo đang trỏ vào mã đó; chỉ đổi nhãn.
-const GOC_LINH_VUC = [
-  ['toan', 'Toán'],
-  // Chủ dự án đổi 03/12: góc này gọi là "Ngôn ngữ", chia hai mục con Tiếng
-  // Việt / Tiếng Anh (tiếng Anh của nhà trẻ gộp vào đây). Mã giữ nguyên.
-  ['tieng-viet', 'Ngôn ngữ'],
-  // Cambridge chỉ còn ba môn, không còn phần "Tiếng Anh" riêng (03/12).
-  ['cambridge', 'Cambridge'],
-  ['thuc-hanh-cuoc-song', 'Thực hành cuộc sống'],
-  ['giac-quan', 'Giác quan'],
-  ['van-hoa', 'Văn hoá'],
-  // GÓC THỨ BẢY, THÊM Ở Đ195 (việc 22) — và đây là chỗ cần đọc kỹ.
-  //
-  // Sáu góc trên là danh sách của chính nhà trường. Góc này KHÔNG có trong
-  // danh sách ấy, nhưng trường lại nói rõ (Câu 11) rằng một trong ba nhóm cô
-  // là "GV P.E – phụ trách chương trình thể chất chuyên sâu", và cả ba nhóm
-  // "sẽ giúp lên kế hoạch và đánh giá -> báo cáo học tập cho từng trẻ".
-  //
-  // Không có góc này thì cô thể chất mở màn Kế hoạch ra và KHÔNG CÓ CHỖ NÀO
-  // để soạn — tab thứ ba rỗng vĩnh viễn, và phần việc trường vừa giao cho cô
-  // ấy không tồn tại trong app. Thêm một góc là cách rẻ nhất để lời trường
-  // nói và thứ trên màn hình khớp nhau.
-  //
-  // Thêm là AN TOÀN: `MA_GOC` chỉ nới rộng ra, không hẹp lại, nên mọi kế
-  // hoạch đã lưu vẫn hợp lệ y như cũ.
-  //
-  // Đã ghi để hỏi nhà trường: sáu góc kia có tên trong tài liệu của trường,
-  // góc này do tôi đặt theo chữ trường dùng cho nhóm cô. Trường muốn gọi khác
-  // thì đổi nhãn ở đây, mã giữ nguyên.
-  ['the-chat', 'Thể chất'],
-];
-const MA_GOC = GOC_LINH_VUC.map(x => x[0]);
+// GÓC LĨNH VỰC của lớp học CASA (sáu góc của nhà trường + góc Thể chất Đ195)
+// và CHƯƠNG TRÌNH của từng góc: MỘT bảng duy nhất ở `lib/goc-linh-vuc.js`, cùng
+// bảng mà Hành trình, Báo cáo học tập và Xuất báo cáo đọc (09/12 — trước đó mỗi
+// phân hệ giữ một bản chép). Lịch sử và lý do từng góc ghi ở tệp ấy.
+const gocLv = require('../../lib/goc-linh-vuc');
+const { GOC_LINH_VUC, MA_GOC } = gocLv;
 
 // ===========================================================================
 // MỖI GÓC THUỘC CHƯƠNG TRÌNH NÀO (Đ195, việc 22)
@@ -117,20 +87,9 @@ const MA_GOC = GOC_LINH_VUC.map(x => x[0]);
 // Mã chương trình dùng ĐÚNG mã nhóm cô của `lib/nhom-co.js` — không đặt bộ mã
 // thứ hai cho cùng một khái niệm, vì hai bộ mã là hai bộ sẽ trôi khỏi nhau.
 const nhomCo = require('../../lib/nhom-co');
-const CHUONG_TRINH_CUA_GOC = {
-  'toan': 'chu-nhiem',
-  'tieng-viet': 'chu-nhiem',
-  'thuc-hanh-cuoc-song': 'chu-nhiem',
-  'giac-quan': 'chu-nhiem',
-  'van-hoa': 'chu-nhiem',
-  'cambridge': 'nuoc-ngoai',
-  'the-chat': 'the-chat',
-};
-// Góc lạ (dữ liệu cũ, hoặc trường tự thêm sau) thì về chương trình của cô phụ
-// trách nhóm — nơi nào cũng thấy còn hơn biến mất khỏi mọi tab.
-function chuongTrinhCuaGoc(ma) {
-  return CHUONG_TRINH_CUA_GOC[String(ma || '')] || nhomCo.MAC_DINH;
-}
+// Bản đồ góc → chương trình đọc từ `lib/goc-linh-vuc.js` (xem đầu tệp). Góc lạ
+// (dữ liệu cũ, hoặc trường tự thêm sau) về chương trình của cô phụ trách nhóm.
+const { chuongTrinhCuaGoc } = gocLv;
 // Ba tab, kèm danh sách góc của từng tab, để màn hình không phải tự gộp lại.
 function tabChuongTrinh() {
   return nhomCo.NHOM.map(([ma, ten, ct]) => ({

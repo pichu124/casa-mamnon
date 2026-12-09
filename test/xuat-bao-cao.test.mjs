@@ -582,15 +582,12 @@ console.log('\n[12] Bản chép có người canh — không trôi khỏi bản 
     mang(xb, 'CHUC_VU_NHAN_SU').length > 0
     && JSON.stringify(mang(xb, 'CHUC_VU_NHAN_SU')) === JSON.stringify(mang(doc('modules/nhansu/routes.js'), 'CHUC_VU_DUOC')),
     mang(xb, 'CHUC_VU_NHAN_SU'));
-  const banDo = (s) => {
-    const khoi = (s.match(/const CHUONG_TRINH_CUA_GOC = \{([\s\S]*?)\};/) || [])[1] || '';
-    return Object.fromEntries([...khoi.matchAll(/'([^']+)'\s*:\s*'([^']+)'/g)].map(m => [m[1], m[2]]));
-  };
   const ke = doc('modules/kehoachbe/routes.js');
-  check('bản đồ góc → chương trình khớp Kế hoạch của bé',
-    Object.keys(banDo(xb)).length > 0 && JSON.stringify(banDo(xb)) === JSON.stringify(banDo(ke)), banDo(xb));
-  const goc = (s) => [...((s.match(/const GOC_LINH_VUC = \[([\s\S]*?)\n\];/) || [])[1] || '').matchAll(/\['([^']+)', '([^']+)'\]/g)].map(m => `${m[1]}=${m[2]}`);
-  check('tên lĩnh vực khớp Kế hoạch của bé', goc(xb).length >= 7 && JSON.stringify(goc(xb)) === JSON.stringify(goc(ke)), [goc(xb), goc(ke)]);
+  // Góc lĩnh vực và bản đồ góc → chương trình: từ 09/12 không còn bản chép ở
+  // đây nữa — đọc thẳng `lib/goc-linh-vuc.js`, cùng bảng với Kế hoạch của bé.
+  check('góc lĩnh vực và bản đồ chương trình: không còn bản chép, đọc từ lib/goc-linh-vuc.js',
+    !/const GOC_LINH_VUC = \[/.test(xb) && !/const CHUONG_TRINH_CUA_GOC = \{/.test(xb)
+    && /require\('\.\.\/\.\.\/lib\/goc-linh-vuc'\)/.test(xb));
   // Chữ quy ước (M/S/W/N/NA…) từ Đ271 là dữ liệu nhà trường sửa được, đọc từ
   // MỘT nguồn `lib/nhan-danh-gia.js`: không phân hệ nào còn bản chép để trôi.
   const coBanChep = (s) => /const CHU_QUY_UOC =/.test(s);

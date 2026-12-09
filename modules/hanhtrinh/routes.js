@@ -120,31 +120,12 @@ const MA_LINH_VUC = LINH_VUC.map(x => x[0]);
 //
 // Tab "Kế hoạch của bé" của Hành trình đọc bài từ phân hệ Kế hoạch — mà bài ở
 // đó mang mã GÓC của lớp Montessori (toan, giac-quan…), khác năm lĩnh vực phát
-// triển ở trên. Trước đợt này màn gia đình tra tên góc trong `LINH_VUC` nên
-// hiện ra mã trần ("toan"). CHÉP LẠI bản đồ, không gọi sang phân hệ kia (hai
-// phân hệ cắm thêm không phụ thuộc nhau); `test/chuong-trinh-ba-nhom.test.mjs`
-// đối chiếu bản chép này với hai bản ở Kế hoạch và Báo cáo.
-const GOC_KE_HOACH = [
-  ['toan', 'Toán'],
-  ['tieng-viet', 'Ngôn ngữ'],
-  ['cambridge', 'Cambridge'],
-  ['thuc-hanh-cuoc-song', 'Thực hành cuộc sống'],
-  ['giac-quan', 'Giác quan'],
-  ['van-hoa', 'Văn hoá'],
-  ['the-chat', 'Thể chất'],
-];
-const CHUONG_TRINH_CUA_GOC = {
-  'toan': 'chu-nhiem',
-  'tieng-viet': 'chu-nhiem',
-  'thuc-hanh-cuoc-song': 'chu-nhiem',
-  'giac-quan': 'chu-nhiem',
-  'van-hoa': 'chu-nhiem',
-  'cambridge': 'nuoc-ngoai',
-  'the-chat': 'the-chat',
-};
-function chuongTrinhCuaGoc(ma) {
-  return CHUONG_TRINH_CUA_GOC[String(ma || '')] || 'chu-nhiem';
-}
+// triển ở trên. Bảng góc và chương trình đọc từ `lib/goc-linh-vuc.js` — cùng
+// một bảng với Kế hoạch, Báo cáo học tập và Xuất báo cáo (09/12; trước đó là
+// bản chép riêng, không gọi sang phân hệ kia).
+const gocLv = require('../../lib/goc-linh-vuc');
+const GOC_KE_HOACH = gocLv.GOC_LINH_VUC;
+const { chuongTrinhCuaGoc } = gocLv;
 // MỤC CON CỦA KẾ HOẠCH (góp ý 18/11; chủ dự án đổi 03/12): Cambridge chia
 // Communication and Language / Maths / Let's Explore, Ngôn ngữ chia Tiếng
 // Việt / Tiếng Anh, Thể chất không chia. Chép từ `LINH_VUC_CON` của Kế hoạch

@@ -19,6 +19,7 @@
 // dùng cho năm trạng thái M/S/W/N/NA giữa Hành trình và Báo cáo.
 import path from 'node:path';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu,
   taoBoDem, taoReq, taoLogin, batPhanHe, GOC,
@@ -34,12 +35,11 @@ const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 4781), dir: 
 const req = taoReq(sv.BASE);
 const login = taoLogin(req);
 
-// Đọc bản đồ góc → chương trình từ MÃ NGUỒN của từng phân hệ. Soi mã chứ
-// không soi câu trả lời API, vì thứ cần canh là hai BẢN CHÉP có khớp nhau
-// không — API chỉ nói cho biết một trong hai bản.
+// Đọc bản đồ góc → chương trình từ MÃ NGUỒN của `lib/goc-linh-vuc.js` — bảng
+// duy nhất từ 09/12 (trước đó bài này so các bản chép ở từng phân hệ).
 function banDo(tep) {
   const s = fs.readFileSync(path.join(GOC, tep), 'utf8');
-  const khoi = (s.match(/const CHUONG_TRINH_CUA_GOC = \{([\s\S]*?)\};/) || [])[1] || '';
+  const khoi = (s.match(/const CHUONG_TRINH_CUA_GOC = (?:Object\.freeze\()?\{([\s\S]*?)\}/) || [])[1] || '';
   const ra = {};
   for (const m of khoi.matchAll(/'([^']+)'\s*:\s*'([^']+)'/g)) ra[m[1]] = m[2];
   return ra;
@@ -52,20 +52,51 @@ try {
   const GV = (await login('giaovien', '123456')).cookie;
 
   // =========================================================================
-  console.log('\n[1] HAI BẢN CHÉP CỦA BẢN ĐỒ KHÔNG ĐƯỢC TRÔI KHỎI NHAU');
+  console.log('\n[1] MỘT BẢN ĐỒ DUY NHẤT — không phân hệ nào còn bản chép riêng');
   {
-    const ke = banDo('modules/kehoachbe/routes.js');
-    const bc = banDo('modules/baocaohoctap/routes.js');
-    check('đọc được bản đồ ở phân hệ Kế hoạch của bé', Object.keys(ke).length > 0, Object.keys(ke).length);
-    check('đọc được bản đồ ở phân hệ Báo cáo học tập', Object.keys(bc).length > 0, Object.keys(bc).length);
-    check('HAI BẢN KHỚP NHAU TỪNG DÒNG — góc nào cũng cùng một chương trình',
-      JSON.stringify(ke) === JSON.stringify(bc),
-      `${JSON.stringify(ke)}\n  vs\n  ${JSON.stringify(bc)}`);
-    // Bản chép thứ BA (Đ230): Hành trình chia bài kế hoạch theo chương trình
-    // và lọc phần đã duyệt cho gia đình bằng chính bản đồ này.
-    const ht = banDo('modules/hanhtrinh/routes.js');
-    check('bản chép ở Hành trình học tập cũng khớp từng dòng',
-      JSON.stringify(ht) === JSON.stringify(ke), `${JSON.stringify(ht)}\n  vs\n  ${JSON.stringify(ke)}`);
+    // Từ 09/12 bảng góc → chương trình nằm ở MỘT chỗ: lib/goc-linh-vuc.js.
+    // Trước đó bốn phân hệ mỗi nơi giữ một bản chép và bài này so chúng với
+    // nhau; nay bài canh CHẶT HƠN: bốn phân hệ phải đọc từ lib, và KHÔNG tệp
+    // nào trong modules/ được tự khai lại bản đồ — khai lại là đỏ, kể cả khi
+    // nó đang khớp từng dòng.
+    const ke = banDo('lib/goc-linh-vuc.js');
+    check('đọc được bản đồ ở lib/goc-linh-vuc.js', Object.keys(ke).length === 7, Object.keys(ke).length);
+    const PHAN_HE_DUNG = ['kehoachbe', 'hanhtrinh', 'baocaohoctap', 'xuatbaocao'];
+    for (const m of PHAN_HE_DUNG) {
+      const s = fs.readFileSync(path.join(GOC, 'modules', m, 'routes.js'), 'utf8');
+      check(`phân hệ ${m} đọc bản đồ từ lib/goc-linh-vuc.js`, /require\('\.\.\/\.\.\/lib\/goc-linh-vuc'\)/.test(s));
+    }
+    const coBanChep = [];
+    for (const m of fs.readdirSync(path.join(GOC, 'modules'))) {
+      const thuMuc = path.join(GOC, 'modules', m);
+      if (!fs.statSync(thuMuc).isDirectory()) continue;
+      for (const tep of fs.readdirSync(thuMuc).filter(t => t.endsWith('.js'))) {
+        const s = fs.readFileSync(path.join(thuMuc, tep), 'utf8');
+        if (/const\s+CHUONG_TRINH_CUA_GOC\s*=\s*\{/.test(s)
+          || /'thuc-hanh-cuoc-song'\s*:\s*'chu-nhiem'/.test(s)) coBanChep.push(`${m}/${tep}`);
+      }
+    }
+    check('KHÔNG tệp nào trong modules/ tự khai lại bản đồ góc → chương trình', coBanChep.length === 0, coBanChep);
+
+    // Hành vi của bảng chung: góc lạ về cô phụ trách nhóm, mã trùng tên thuộc
+    // tính có sẵn không lọt ra, và mảng dùng chung không sửa được từ phân hệ.
+    const gocLv = createRequire(import.meta.url)(path.join(GOC, 'lib', 'goc-linh-vuc.js'));
+    check('lib: bảy góc, sáu góc đầu của nhà trường đúng thứ tự',
+      gocLv.MA_GOC.join(',') === 'toan,tieng-viet,cambridge,thuc-hanh-cuoc-song,giac-quan,van-hoa,the-chat', gocLv.MA_GOC);
+    check('lib: mọi góc đều có tên và có chương trình',
+      gocLv.MA_GOC.every(g => gocLv.TEN_GOC[g] && Object.hasOwn(gocLv.CHUONG_TRINH_CUA_GOC, g)));
+    check('lib: cambridge → cô nước ngoài, the-chat → cô thể chất, toan → cô phụ trách nhóm',
+      gocLv.chuongTrinhCuaGoc('cambridge') === 'nuoc-ngoai' && gocLv.chuongTrinhCuaGoc('the-chat') === 'the-chat'
+      && gocLv.chuongTrinhCuaGoc('toan') === 'chu-nhiem');
+    check('lib: góc lạ, rỗng, null và "constructor" đều về cô phụ trách nhóm',
+      ['goc-moi', '', null, undefined, 'constructor', '__proto__', 'toString'].every(g => gocLv.chuongTrinhCuaGoc(g) === 'chu-nhiem'));
+    let suaDuoc = false;
+    try { gocLv.GOC_LINH_VUC.push(['x', 'X']); suaDuoc = true; } catch (_) { /* đúng: đã đóng băng */ }
+    try { gocLv.GOC_LINH_VUC[0][1] = 'Đổi'; } catch (_) { /* đúng */ }
+    try { gocLv.CHUONG_TRINH_CUA_GOC.toan = 'the-chat'; } catch (_) { /* đúng */ }
+    check('lib: bảng dùng chung không sửa được từ bên ngoài',
+      !suaDuoc && gocLv.GOC_LINH_VUC.length === 7 && gocLv.GOC_LINH_VUC[0][1] === 'Toán'
+      && gocLv.chuongTrinhCuaGoc('toan') === 'chu-nhiem');
 
     // Bản chép MỤC CON (góp ý 18/11): màn gia đình chia bài Cambridge theo
     // Maths / Let's Explore… bằng bản chép ở Hành trình — mã, tên, góc cha phải
