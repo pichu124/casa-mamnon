@@ -537,6 +537,13 @@ function sinh(db, moc) {
     [...IV_THE_CHAT, 'Lưu ý', 'Note'],
   ]);
 
+  // Báo cáo thể chất tháng (Đ281) — của cô thể chất: một dòng điền sẵn bài thể
+  // chất của kế hoạch tháng, một ô nhận xét chung cô tự viết.
+  mauBaoCao('thechat', 'Báo cáo thể chất tháng', 0, 72, [
+    [...IV_THE_CHAT, 'Bài học thể chất trong tháng', 'P.E lessons this month', 'chu', 'the-chat'],
+    [...IV_THE_CHAT, 'Nhận xét chung', 'General comment', 'chu'],
+  ]);
+
   // Báo cáo 6 tháng — kiểu bảng chọn mức, sáu nhóm lĩnh vực.
   const XH = ['PHÁT TRIỂN VỀ MẶT XÃ HỘI VÀ CẢM XÚC', 'SOCIAL AND EMOTIONAL DEVELOPMENT'];
   const THCS = ['THỰC HÀNH CUỘC SỐNG', 'PRACTICAL LIFE'];

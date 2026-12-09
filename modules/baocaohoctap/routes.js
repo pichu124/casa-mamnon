@@ -147,9 +147,11 @@ function baiHopMon(con, mon) {
 const CT_CUA_LOAI = { thang: 'chu-nhiem', cambridge: 'nuoc-ngoai', thechat: 'the-chat', hocky: null };
 
 // Điền sẵn từ kế hoạch chỉ vào dòng của đúng chương trình: báo cáo tháng
-// KHÔNG lấy Cambridge (chủ dự án 09/12, đảo phần Đ277).
+// KHÔNG lấy Cambridge (chủ dự án 09/12, đảo phần Đ277); báo cáo thể chất chỉ
+// lấy bài góc Thể chất. Loại không có ở đây thì không điền sẵn.
 const GOC_DIEN_CUA_LOAI = {
   thang: (goc) => goc !== 'cambridge',
+  thechat: (goc) => goc === 'the-chat',
 };
 
 // BỘ MỨC (Đ271) — không còn bản chép riêng: danh sách mức, chữ, ký tự quy
