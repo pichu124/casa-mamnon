@@ -11,7 +11,11 @@
 //     đúng lứa của con; thiếu mẫu thì màn ghi "Thiếu mẫu EYx Block n Tuần m";
 //   • tắt "Kế hoạch của bé" → lịch block null: màn trả lich:null kèm lời nhắc,
 //     GET /api/cambridge vẫn 200, việc hẹn giờ không gửi gì;
-//   • tắt Cambridge → việc hẹn giờ không làm gì.
+//   • tắt Cambridge → việc hẹn giờ không làm gì;
+//   • (phần sau, cơ sở dữ liệu riêng, ngày cố định) tuần giáp ranh hai block
+//     đi theo đúng `lichBlock.tuanCua`; giờ hẹn của tuần xa vẫn chạy đúng giờ;
+//     thu hồi → sửa mẫu → "Gửi ngay" làm lại đúng bài cũ; "Gửi ngay" phần
+//     thiếu chỉ báo gia đình của phần mới.
 //
 // GIẢ GIỜ BẰNG CASA_GIO_THU. Việc hẹn giờ chạy trong tiến trình con riêng cho
 // mỗi mốc giờ (đồng hồ thử chỉ đọc một lần lúc nạp lib/ngay.js), trên CÙNG cơ sở
@@ -61,7 +65,8 @@ const db = require(G + '/lib/db.js');
 const modules = require(G + '/lib/modules.js');
 modules.napMoRong();
 const LICH = JSON.parse(process.env.LDK_LICH);
-require(G + '/lib/lich-block.js').dangKy('kehoachbe', { lichNhom: (id) => LICH[id] || [], luaCuaBe: () => undefined });
+const LUA = JSON.parse(process.env.LDK_LUA || '{}');
+require(G + '/lib/lich-block.js').dangKy('kehoachbe', { lichNhom: (id) => LICH[id] || [], luaCuaBe: (id) => LUA[id] });
 const henGio = require(G + '/lib/hen-gio.js');
 const tay = new Map();
 const app = {};
@@ -73,15 +78,16 @@ if (goi) {
   let ma = 200; let data = null;
   const res = { status(n) { ma = n; return res; }, json(o) { data = o; return res; } };
   const u = db.first('users', 'SELECT id FROM users WHERE username = ?', [goi.ten]);
-  tay.get(goi.khoa)({ user: db.findUser(u.id), query: goi.query || {}, params: {}, body: goi.body || {} }, res);
+  tay.get(goi.khoa)({ user: db.findUser(u.id), query: goi.query || {}, params: goi.params || {}, body: goi.body || {} }, res);
   ra = { ma, data };
 } else ra = henGio.chay();
 process.stdout.write('\\n' + JSON.stringify(ra));
 `;
-function chay(gio, goi = null) {
+function chay(gio, goi = null, { dir = DIR, lich = LICH, lua = {} } = {}) {
   const out = execFileSync('node', ['-e', MA_CON], {
     cwd: GOC, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-    env: { ...process.env, DATA_DIR: DIR, CASA_GIO_THU: gio, HEN_GIO_PHUT: '0', LDK_LICH: JSON.stringify(LICH), LDK_GOI: JSON.stringify(goi) },
+    env: { ...process.env, DATA_DIR: dir, CASA_GIO_THU: gio, HEN_GIO_PHUT: '0',
+      LDK_LICH: JSON.stringify(lich), LDK_LUA: JSON.stringify(lua), LDK_GOI: JSON.stringify(goi) },
   });
   return JSON.parse(out.trim().split('\n').pop());
 }
@@ -304,6 +310,128 @@ try {
     const o = r.data?.nhom?.find(n => n.classId === 'c2')?.tuan?.[0];
     check('giờ dự kiến của tuần chưa gửi đi theo giờ mới',
       o?.guiLuc === new Date(Date.parse(`${cong(T2, 5)}T09:00:00Z`) - 7 * 3600000).toISOString(), o);
+  }
+
+  // =========================================================================
+  // PHẦN SAU: cơ sở dữ liệu riêng, NGÀY CỐ ĐỊNH (mọi lời gọi chạy trong tiến
+  // trình con với đồng hồ thử, không qua máy chủ giờ thật). Lứa của bé do
+  // nguồn giả trả, để bài không phụ thuộc ngày chạy thật.
+  const DIR2 = thuMucTam('cambridge-lich-du-kien-2');
+  sinhDuLieu(DIR2);
+  batPhanHe(DIR2, ['cambridge', 'kehoachbe']);
+  taoQuanTri(DIR2, 'Hiệu Trưởng L2', 'l2_qt');
+  datChucVu(DIR2, 'l2_qt', 'hieu-truong');
+  // Bật máy chủ một lần để phân hệ dựng bảng của nó trên cơ sở dữ liệu này.
+  await (await dungMayChu({ port: Number(process.env.TEST_PORT || 8353) + 1, dir: DIR2, env: { HEN_GIO_PHUT: '0' } })).dung();
+  const LICH2 = {
+    // Block 2 rút về thứ Sáu 04/12, Block 3 mặc định bắt đầu thứ Bảy 05/12.
+    c1: [{ soBlock: 2, tuNgay: '2026-10-26', denNgay: '2026-12-04' }, { soBlock: 3, tuNgay: '2026-12-05', denNgay: '2027-01-29' }],
+    // Block 4 hết thứ Tư 09/12, Block 5 từ thứ Năm 10/12.
+    c2: [{ soBlock: 4, tuNgay: '2026-11-02', denNgay: '2026-12-09' }, { soBlock: 5, tuNgay: '2026-12-10', denNgay: '2027-01-29' }],
+    // Nghỉ lễ thứ Hai–thứ Ba 14–15/12, Block 6 bắt đầu thứ Tư 16/12.
+    c3: [{ soBlock: 5, tuNgay: '2026-11-02', denNgay: '2026-12-11' }, { soBlock: 6, tuNgay: '2026-12-16', denNgay: '2027-01-29' }],
+  };
+  const LUA2 = { s1: '4-5', s3: '4-5', s4: '4-5', s6: '4-5', s5: '3-4', s2: '5-6', s7: '5-6', s8: '4-5' };
+  const chay2 = (gio, goi = null) => chay(gio, goi, { dir: DIR2, lich: LICH2, lua: LUA2 });
+  const goi2 = (khoa, x = {}) => ({ ten: 'l2_qt', khoa, ...x });
+  const themMau = (gio, loai, lua, soBlock, soTuan, hocGi = `Học ${soBlock}.${soTuan}`) => chay2(gio, goi2('POST /api/cambridge/kho-mau', { body: {
+    loai, lua, soBlock, soTuan, mon: [{ ten: 'Talk Time', chuDe: `Chủ đề ${soBlock}.${soTuan}`, hocGi, oNha: '• Chơi cùng con.' }],
+  } }));
+  const csdl2 = () => new Database(path.join(DIR2, 'school.db'), { readonly: true, fileMustExist: true });
+  const doc2 = (sql, ...a) => { const c = csdl2(); try { return c.prepare(sql).all(...a); } finally { c.close(); } };
+  const tuMau2 = (classId, thuHai) => doc2(
+    'SELECT loai, lua, soBlock, soTuan, banJSON, baiId FROM cambridge_bai_tu_mau WHERE classId = ? AND thuHai = ? ORDER BY loai, lua', classId, thuHai);
+  const soTin2 = (studentId) => doc2(
+    "SELECT COUNT(*) AS n FROM thongbao_be WHERE studentId = ? AND loai = 'cambridge' AND tieuDe LIKE 'Cambridge tuần từ%'", studentId)[0].n;
+
+  try {
+    const G0 = '2026-12-01T09:00';
+    let du = 0;
+    for (const loai of ['thu-phu-huynh', 'cambridge']) {
+      for (const lua of ['3-4', '4-5']) {
+        for (const [b, t] of [[2, 6], [3, 1], [3, 2], [3, 3], [3, 4]]) du += themMau(G0, loai, lua, b, t).ma === 201 ? 1 : 0;
+      }
+      for (const [b, t] of [[4, 6], [5, 1]]) du += themMau(G0, loai, '4-5', b, t).ma === 201 ? 1 : 0;
+    }
+    du += themMau(G0, 'cambridge', '5-6', 4, 6).ma === 201 ? 1 : 0;
+    du += themMau(G0, 'cambridge', '5-6', 5, 1).ma === 201 ? 1 : 0;   // cố ý chưa có Letter 5–6 Block 5 Tuần 1
+    check('đối chứng phần sau — đủ 26 mẫu', du === 26, du);
+
+    // =======================================================================
+    console.log('\n[11] Tuần giáp ranh hai block đi theo đúng luật chung của sổ lịch block');
+    chay2('2026-12-04T17:31');   // thứ Sáu: gửi tuần 07/12
+    const w0712 = tuMau2('c1', '2026-12-07');
+    check('block cũ hết thứ Sáu, block mới từ thứ Bảy: tuần 07/12 của Chồi 2 nhận mẫu Block 3 · TUẦN 1 (không bị bỏ)',
+      w0712.length === 4 && w0712.every(r => r.soBlock === 3 && r.soTuan === 1), w0712.map(r => `${r.loai}/${r.lua} B${r.soBlock}T${r.soTuan}`));
+    const c2w = tuMau2('c2', '2026-12-07');
+    check('block cũ hết thứ Tư, block mới từ thứ Năm: tuần 07/12 của Lá 1 vẫn là Block 4 · Tuần 6',
+      c2w.length === 3 && c2w.every(r => r.soBlock === 4 && r.soTuan === 6), c2w.map(r => `${r.loai}/${r.lua} B${r.soBlock}T${r.soTuan}`));
+    const xem = chay2('2026-12-04T17:40', goi2('GET /api/cambridge/lich-du-kien', { query: { tu: '2026-11-30', den: '2026-12-21' } }));
+    const nhan = (c) => (xem.data?.nhom?.find(n => n.classId === c)?.tuan || []).map(o => (o.block ? `${o.thuHai} B${o.block.soBlock}T${o.block.soTuan}` : `${o.thuHai} -`));
+    check('màn Lịch dự kiến ghi đúng Block · Tuần cho cả ba kiểu ranh giới',
+      JSON.stringify(nhan('c1')) === JSON.stringify(['2026-11-30 B2T6', '2026-12-07 B3T1', '2026-12-14 B3T2', '2026-12-21 B3T3'])
+        && JSON.stringify(nhan('c2')) === JSON.stringify(['2026-11-30 B4T5', '2026-12-07 B4T6', '2026-12-14 B5T1', '2026-12-21 B5T2'])
+        && JSON.stringify(nhan('c3')) === JSON.stringify(['2026-11-30 B5T5', '2026-12-07 B5T6', '2026-12-14 B6T1', '2026-12-21 B6T2']),
+      { c1: nhan('c1'), c2: nhan('c2'), c3: nhan('c3') });
+
+    // =======================================================================
+    console.log('\n[12] Giờ hẹn riêng của một tuần xa vẫn chạy đúng giờ');
+    const hen = chay2('2026-12-09T10:00', goi2('PUT /api/cambridge/lich-du-kien/hen', {
+      body: { classIds: ['c1'], thuHai: '2026-12-28', henLuc: '2026-12-11T17:30' } }));
+    check('hôm nay 09/12 hẹn tuần 28/12 lúc 17:30 thứ Sáu 11/12 — lưu được', hen.ma === 200 && hen.data?.daLuu === 1, hen);
+    chay2('2026-12-11T17:29');
+    check('17:29 thứ Sáu 11/12: tuần 28/12 chưa có bài', tuMau2('c1', '2026-12-28').length === 0);
+    chay2('2026-12-11T17:31');
+    const w2812 = tuMau2('c1', '2026-12-28');
+    check('17:31 thứ Sáu 11/12: tuần 28/12 có đủ bài Block 3 · Tuần 4',
+      w2812.length === 4 && w2812.every(r => r.soBlock === 3 && r.soTuan === 4), w2812.map(r => `${r.loai}/${r.lua} B${r.soBlock}T${r.soTuan}`));
+    chay2('2026-12-11T17:45');
+    check('chạy lại không tạo trùng', tuMau2('c1', '2026-12-28').length === 4);
+
+    // =======================================================================
+    console.log('\n[13] Thu hồi → sửa mẫu → "Gửi ngay" làm lại đúng bài cũ');
+    const letter = w0712.find(r => r.loai === 'thu-phu-huynh' && r.lua === '4-5');
+    const tinTruoc = { s1: soTin2('s1'), s5: soTin2('s5') };
+    const thuHoi = chay2('2026-12-07T08:00', goi2('POST /api/cambridge/:id/thu-hoi', { params: { id: letter.baiId } }));
+    const mau = chay2('2026-12-07T08:01', goi2('GET /api/cambridge/kho-mau', { query: { loai: 'thu-phu-huynh', lua: '4-5', soBlock: '3' } }))
+      .data?.mau?.find(m => m.soTuan === 1);
+    const sua = chay2('2026-12-07T08:02', goi2('PUT /api/cambridge/kho-mau/:id', { params: { id: mau?.id }, body: {
+      mon: [{ ten: 'Talk Time', chuDe: 'Chủ đề 3.1', hocGi: 'Đã sửa lỗi chính tả.', oNha: '• Chơi cùng con.' }] } }));
+    const lai = chay2('2026-12-07T08:05', goi2('POST /api/cambridge/lich-du-kien/gui-ngay', { body: { classIds: ['c1'], thuHai: '2026-12-07' } }));
+    const sau = tuMau2('c1', '2026-12-07');
+    const letterSau = sau.find(r => r.loai === 'thu-phu-huynh' && r.lua === '4-5');
+    const bai = doc2('SELECT congBoLuc, noiDung FROM cambridge_bai WHERE id = ?', letter.baiId)[0];
+    check('đối chứng — thu hồi được, sửa mẫu được', thuHoi.ma === 200 && sua.ma === 200, { thuHoi: thuHoi.ma, sua: sua.ma });
+    check('"Gửi ngay" làm lại bài đã thu hồi: vẫn đúng một dòng, đúng mã bài cũ',
+      sau.length === 4 && letterSau?.baiId === letter.baiId, sau.map(r => `${r.loai}/${r.lua} ${r.baiId}`));
+    check('… bản chụp mang chữ của mẫu đã sửa, bài được công bố lại',
+      /Đã sửa lỗi chính tả\./.test(letterSau?.banJSON || '') && !!bai?.congBoLuc && /Đã sửa lỗi chính tả\./.test(bai?.noiDung || ''),
+      { ban: letterSau?.banJSON, bai });
+    check('… câu trả lời đếm một bài làm lại', lai.data?.nhom?.[0]?.lamLai === 1, lai.data?.nhom?.[0]);
+    check('… chỉ gia đình lứa 4–5 nhận một tin mới; bé lứa 3–4 không nhận tin trùng',
+      soTin2('s1') === tinTruoc.s1 + 1 && soTin2('s5') === tinTruoc.s5, { s1: [tinTruoc.s1, soTin2('s1')], s5: [tinTruoc.s5, soTin2('s5')] });
+    const nua = chay2('2026-12-07T08:06', goi2('POST /api/cambridge/lich-du-kien/gui-ngay', { body: { classIds: ['c1'], thuHai: '2026-12-07' } }));
+    check('bấm "Gửi ngay" lần nữa: không làm gì, không báo ai', nua.data?.nhom?.[0]?.taoMoi === 0 && nua.data?.nhom?.[0]?.lamLai === 0
+      && soTin2('s1') === tinTruoc.s1 + 1, nua.data?.nhom?.[0]);
+
+    // =======================================================================
+    console.log('\n[14] "Gửi ngay" phần còn thiếu chỉ báo gia đình của phần mới');
+    chay2('2026-12-11T17:31');   // đã chạy ở [12]; tuần 14/12 của Lá 1 đã gửi, thiếu Letter 5–6
+    const c2Truoc = tuMau2('c2', '2026-12-14');
+    const tin2 = { s2: soTin2('s2'), s7: soTin2('s7'), s8: soTin2('s8') };
+    check('đối chứng — tuần 14/12 của Lá 1 đã có 3 bài Block 5 · Tuần 1 (thiếu Letter 5–6)',
+      c2Truoc.length === 3 && c2Truoc.every(r => r.soBlock === 5 && r.soTuan === 1)
+        && !c2Truoc.some(r => r.loai === 'thu-phu-huynh' && r.lua === '5-6'), c2Truoc.map(r => `${r.loai}/${r.lua}`));
+    themMau('2026-12-12T08:00', 'thu-phu-huynh', '5-6', 5, 1);
+    const not = chay2('2026-12-12T08:05', goi2('POST /api/cambridge/lich-du-kien/gui-ngay', { body: { classIds: ['c2'], thuHai: '2026-12-14' } }));
+    check('"Gửi ngay" tạo đúng phần thiếu', not.data?.nhom?.[0]?.taoMoi === 1 && tuMau2('c2', '2026-12-14').length === 4, not.data?.nhom?.[0]);
+    check('… bé lứa 5–6 nhận một tin mới, bé lứa 4–5 (đã nhận bài trước) không nhận tin trùng',
+      soTin2('s2') === tin2.s2 + 1 && soTin2('s7') === tin2.s7 + 1 && soTin2('s8') === tin2.s8,
+      { s2: [tin2.s2, soTin2('s2')], s7: [tin2.s7, soTin2('s7')], s8: [tin2.s8, soTin2('s8')] });
+    const tieuDe = doc2("SELECT tieuDe FROM thongbao_be WHERE studentId = 's2' AND tieuDe LIKE 'Cambridge tuần từ 14/12%' ORDER BY rowid DESC LIMIT 1")[0];
+    check('… tin ấy chỉ nói Letter for Parent (phần vừa gửi)', tieuDe?.tieuDe === 'Cambridge tuần từ 14/12: Letter for Parent', tieuDe);
+  } finally {
+    donThuMucTam(DIR2);
   }
 } finally {
   csdl.close();

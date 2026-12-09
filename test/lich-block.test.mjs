@@ -5,9 +5,12 @@
 // Phân hệ Cambridge hỏi "ngày này là Block mấy · Tuần mấy của nhóm" qua sổ này,
 // còn lịch thì do "Kế hoạch của bé" (`kehoachbe`) giữ. Bài canh hai điều:
 //
-//   • ĐẾM TUẦN ĐÚNG LỊCH: tuần 1 là tuần thứ Hai → Chủ nhật chứa ngày bắt đầu
-//     block (block có thể bắt đầu giữa tuần); block bị rút ngắn không có tuần 7;
-//     ngày rơi vào khoảng nghỉ giữa hai block → null.
+//   • ĐẾM TUẦN ĐÚNG LỊCH, MỘT LUẬT CHUNG (Đ281): một tuần thứ Hai → Chủ nhật
+//     thuộc block có NHIỀU ngày thứ Hai–thứ Sáu nằm trong block nhất; bằng
+//     nhau thì block bắt đầu trước; tuần không có ngày thứ Hai–thứ Sáu nào
+//     trong block nào → null. Số tuần = thứ tự tuần được gán cho block ấy.
+//     Block bắt đầu thứ Bảy thì Tuần 1 là tuần kế tiếp; block bị rút ngắn
+//     không có tuần 7.
 //   • KHÔNG BAO GIỜ NÉM (Nguyên tắc số 1): chưa ai đăng ký, `kehoachbe` đang tắt
 //     hoặc đang lỗi, hàm đọc ném lỗi → null; và lỗi chỉ ghi log một lần.
 //
@@ -94,13 +97,65 @@ console.log('\n[5] Đếm tuần theo tuần lịch thứ Hai → Chủ nhật')
   check('thứ Hai kế tiếp → Tuần 2', t('2026-09-07') === '{"soBlock":1,"soTuan":2}', t('2026-09-07'));
   check('thứ Hai 12/10 → Tuần 7', t('2026-10-12') === '{"soBlock":1,"soTuan":7}', t('2026-10-12'));
   check('ngày kết thúc block 1 (Chủ nhật 18/10) → Tuần 7', t('2026-10-18') === '{"soBlock":1,"soTuan":7}', t('2026-10-18'));
-  check('trước block 1 → null', lichBlock.tuanCua('n1', '2026-09-01') === null);
+  check('thứ Ba 01/09, cùng tuần với ngày bắt đầu (thứ Tư) → vẫn Block 1 · Tuần 1 (luật theo tuần)',
+    t('2026-09-01') === '{"soBlock":1,"soTuan":1}', t('2026-09-01'));
+  check('tuần trước đó (Chủ nhật 30/08) → null', lichBlock.tuanCua('n1', '2026-08-30') === null);
   check('khoảng nghỉ giữa hai block → null', lichBlock.tuanCua('n1', '2026-10-21') === null);
   check('block 2 ngày đầu → Block 2 · Tuần 1', t('2026-10-26') === '{"soBlock":2,"soTuan":1}', t('2026-10-26'));
   check('block 2 rút ngắn: ngày cuối (thứ Sáu 04/12) → Tuần 6', t('2026-12-04') === '{"soBlock":2,"soTuan":6}', t('2026-12-04'));
   check('block 2 rút ngắn: không có Tuần 7 (thứ Hai 07/12 → null)', lichBlock.tuanCua('n1', '2026-12-07') === null);
   check('ngày nhập sai → null, không ném', lichBlock.tuanCua('n1', '07/12/2026') === null
     && lichBlock.tuanCua('n1', '2026-02-30') === null && lichBlock.tuanCua('n1', undefined) === null);
+}
+
+// Các kịch bản ranh giới giữa hai block (góp ý của reviewer Đ281).
+LICH.ranh = [
+  // Block 2 rút về thứ Sáu 04/12, Block 3 mặc định bắt đầu thứ Bảy 05/12.
+  { soBlock: 2, tuNgay: '2026-10-26', denNgay: '2026-12-04' },
+  { soBlock: 3, tuNgay: '2026-12-05', denNgay: '2027-01-29' },
+];
+LICH.giuaTuan = [
+  // Block 4 hết thứ Tư 09/12, Block 5 từ thứ Năm 10/12.
+  { soBlock: 4, tuNgay: '2026-11-02', denNgay: '2026-12-09' },
+  { soBlock: 5, tuNgay: '2026-12-10', denNgay: '2027-01-29' },
+];
+LICH.nghiLe = [
+  // Block 5 hết thứ Sáu 11/12; nghỉ lễ thứ Hai–thứ Ba 14–15/12; Block 6 từ thứ Tư 16/12.
+  { soBlock: 5, tuNgay: '2026-11-02', denNgay: '2026-12-11' },
+  { soBlock: 6, tuNgay: '2026-12-16', denNgay: '2027-01-29' },
+];
+LICH.bangNhau = [
+  // Block 1 hết thứ Ba 09/03, Block 2 từ thứ Năm 11/03: tuần 08/03 mỗi block hai ngày.
+  { soBlock: 1, tuNgay: '2027-03-01', denNgay: '2027-03-09' },
+  { soBlock: 2, tuNgay: '2027-03-11', denNgay: '2027-04-30' },
+];
+LICH.chiThuBay = [
+  // Block bắt đầu thứ Bảy, không có block nào trước nó.
+  { soBlock: 1, tuNgay: '2026-12-05', denNgay: '2027-01-29' },
+];
+
+console.log('\n[5b] Tuần nằm giữa hai block thuộc block có nhiều ngày thứ Hai–thứ Sáu hơn');
+{
+  const t = (n, d) => JSON.stringify(lichBlock.tuanCua(n, d));
+  check('block cũ hết thứ Sáu, block mới bắt đầu thứ Bảy: tuần 30/11 vẫn là Block 2 · Tuần 6',
+    t('ranh', '2026-11-30') === '{"soBlock":2,"soTuan":6}' && t('ranh', '2026-12-05') === '{"soBlock":2,"soTuan":6}',
+    [t('ranh', '2026-11-30'), t('ranh', '2026-12-05')]);
+  check('… và tuần kế tiếp (07/12) là Block 3 · Tuần 1 — Tuần 1 không bị bỏ',
+    t('ranh', '2026-12-07') === '{"soBlock":3,"soTuan":1}', t('ranh', '2026-12-07'));
+  check('… tuần 14/12 là Block 3 · Tuần 2', t('ranh', '2026-12-14') === '{"soBlock":3,"soTuan":2}', t('ranh', '2026-12-14'));
+  check('block cũ hết thứ Tư, block mới từ thứ Năm: tuần ấy thuộc block cũ (Block 4 · Tuần 6)',
+    t('giuaTuan', '2026-12-07') === '{"soBlock":4,"soTuan":6}' && t('giuaTuan', '2026-12-11') === '{"soBlock":4,"soTuan":6}',
+    [t('giuaTuan', '2026-12-07'), t('giuaTuan', '2026-12-11')]);
+  check('… tuần sau đó là Block 5 · Tuần 1', t('giuaTuan', '2026-12-14') === '{"soBlock":5,"soTuan":1}', t('giuaTuan', '2026-12-14'));
+  check('nghỉ lễ thứ Hai–thứ Ba rồi block bắt đầu thứ Tư: tuần ấy là Block 6 · Tuần 1 (kể cả thứ Hai nghỉ lễ)',
+    t('nghiLe', '2026-12-14') === '{"soBlock":6,"soTuan":1}' && t('nghiLe', '2026-12-21') === '{"soBlock":6,"soTuan":2}',
+    [t('nghiLe', '2026-12-14'), t('nghiLe', '2026-12-21')]);
+  check('bằng nhau (hai ngày mỗi bên) → block bắt đầu trước: Block 1 · Tuần 2',
+    t('bangNhau', '2027-03-10') === '{"soBlock":1,"soTuan":2}', t('bangNhau', '2027-03-10'));
+  check('… tuần sau là Block 2 · Tuần 1', t('bangNhau', '2027-03-15') === '{"soBlock":2,"soTuan":1}', t('bangNhau', '2027-03-15'));
+  check('block bắt đầu thứ Bảy, trước đó không có block: tuần chứa thứ Bảy → null, tuần kế tiếp là Tuần 1',
+    lichBlock.tuanCua('chiThuBay', '2026-12-05') === null && t('chiThuBay', '2026-12-07') === '{"soBlock":1,"soTuan":1}',
+    [t('chiThuBay', '2026-12-05'), t('chiThuBay', '2026-12-07')]);
 }
 
 console.log('\n[6] Lứa của bé');

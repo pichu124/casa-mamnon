@@ -1252,8 +1252,11 @@ App.views.cambridge = {
         try {
           const r = await API.post('/api/cambridge/lich-du-kien/gui-ngay', { classIds: [b.dataset.ldkGui], thuHai: w });
           const x = (r.nhom || [])[0] || {};
-          UI.toast(x.taoMoi ? `Đã gửi ${x.taoMoi} bài, báo ${x.soBeDuocBao} bé` : (x.thieu || []).length
-            ? 'Chưa có mẫu nào để gửi thêm — xem dòng "Thiếu mẫu"' : 'Tuần này đã gửi đủ từ trước', x.taoMoi ? 'success' : '');
+          // Bài đã thu hồi được chép lại từ mẫu hiện tại và gửi lại (đường sửa lỗi chính tả).
+          const so = (x.taoMoi || 0) + (x.lamLai || 0);
+          UI.toast(so ? `Đã gửi ${so} bài${x.lamLai ? ` (${x.lamLai} bài gửi lại theo mẫu đã sửa)` : ''}, báo ${x.soBeDuocBao} bé`
+            : (x.thieu || []).length ? 'Chưa có mẫu nào để gửi thêm — xem dòng "Thiếu mẫu"' : 'Tuần này đã gửi đủ từ trước',
+          so ? 'success' : '');
           this.veLichDuKien(root);
         } catch (err) { UI.toast(err.message, 'error'); }
       };

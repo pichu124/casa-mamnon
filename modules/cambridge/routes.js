@@ -844,16 +844,6 @@ module.exports = (app, { db, modules }) => {
   function beCuaNhom(classId) {
     return db.all('students', 'SELECT id, name, dob, classId FROM students WHERE classId = ? AND active = 1', [classId]);
   }
-  // Block · Tuần của nhóm trong tuần `thuHai`: lấy block có ngày nằm trong
-  // tuần (block bắt đầu giữa tuần vẫn tính), số tuần hỏi đúng sổ lịch block.
-  // `{ lich: null }` = chưa đọc được lịch của nhóm này.
-  function tuanBlock(classId, thuHai, lich) {
-    if (!lich) return null;
-    const cn = congNgay(thuHai, 6);
-    const b = lich.find(x => x.tuNgay <= cn && x.denNgay >= thuHai);
-    if (!b) return null;
-    return lichBlock.tuanCua(classId, b.tuNgay > thuHai ? b.tuNgay : thuHai);
-  }
   // Mẫu đang dùng được của mọi khoá, đọc MỘT lượt cho cả màn.
   function bangMauDangDung() {
     return new Map(db.all('cambridge_mau', 'SELECT * FROM cambridge_mau WHERE active = 1')
@@ -863,7 +853,10 @@ module.exports = (app, { db, modules }) => {
   function keHoachNhom(classId, thuHai, nho = {}) {
     const lich = nho.lich !== undefined ? nho.lich : lichBlock.lichNhom(classId);
     if (!lich) return { lich: null, tuan: null, lua: [], co: [], thieu: [] };
-    const tuan = tuanBlock(classId, thuHai, lich);
+    // Tuần `thuHai` là Block mấy · Tuần mấy: hỏi đúng luật chung của sổ lịch
+    // block, không tự đếm riêng (tuần giáp ranh hai block phải ra cùng một số
+    // ở mọi phân hệ).
+    const tuan = lichBlock.tuanCua(classId, thuHai);
     const lua = nho.lua || [...new Set(beCuaNhom(classId).map(luaHienTai).filter(l => LUA_MAU.includes(l)))].sort();
     if (!tuan) return { lich, tuan: null, lua, co: [], thieu: [] };
     const mau = nho.mau || bangMauDangDung();
@@ -895,12 +888,17 @@ module.exports = (app, { db, modules }) => {
   }
 
   // Báo gia đình các bé của nhóm có bài mới tuần `thuHai`: MỖI BÉ MỘT TIN cho
-  // cả Letter lẫn Weekly Plan của lứa mình. Trả { daBao, tong }.
-  function baoGiaDinhTuMau(classId, thuHai, nguoi) {
+  // cả Letter lẫn Weekly Plan của lứa mình. `baiIds` = chỉ báo cho các bài này
+  // (bài vừa tạo hay vừa làm lại trong lượt gửi) — bé đã nhận tin cho bài gửi
+  // trước không nhận lại. Không truyền thì báo cho mọi bài đã công bố của tuần
+  // (báo bù sau một lượt tin báo hỏng hết). Trả { daBao, tong }.
+  function baoGiaDinhTuMau(classId, thuHai, nguoi, baiIds = null) {
+    if (baiIds && !baiIds.length) return { daBao: 0, tong: 0 };
     const coTheoLua = new Map();
     for (const r of db.all('cambridge_bai_tu_mau',
       `SELECT t.loai AS loai, t.lua AS lua FROM cambridge_bai_tu_mau t JOIN cambridge_bai b ON b.id = t.baiId
-        WHERE t.classId = ? AND t.thuHai = ? AND b.congBoLuc IS NOT NULL`, [classId, thuHai])) {
+        WHERE t.classId = ? AND t.thuHai = ? AND b.congBoLuc IS NOT NULL
+        ${baiIds ? `AND t.baiId IN (${baiIds.map(() => '?').join(',')})` : ''}`, [classId, thuHai, ...(baiIds || [])])) {
       if (!coTheoLua.has(r.lua)) coTheoLua.set(r.lua, new Set());
       coTheoLua.get(r.lua).add(r.loai);
     }
@@ -930,29 +928,55 @@ module.exports = (app, { db, modules }) => {
   // đình. Bài là bài thường của phân hệ: phạm vi nhóm, khung theo lứa, khoảng
   // áp dụng [min(hôm nay, thứ Hai), Chủ nhật] — gửi chiều thứ Sáu thì gia đình
   // đọc được ngay tối ấy.
-  function congBoNhom(classId, thuHai, { cach, nguoi = null, luc = bayGioISO() }) {
+  //
+  // `lamLai` (chỉ nút "Gửi ngay"): phần đã có nhưng văn phòng đã THU HỒI thì
+  // chép lại từ mẫu hiện tại lên ĐÚNG dòng cũ và công bố lại — đường sửa lỗi
+  // chính tả là sửa mẫu → thu hồi → Gửi ngay. Không xoá dòng nào. Việc hẹn giờ
+  // không làm lại: bài văn phòng đã thu hồi thì đồng hồ không tự đưa ra lại.
+  function congBoNhom(classId, thuHai, { cach, nguoi = null, luc = bayGioISO(), lamLai = false }) {
     const kh = keHoachNhom(classId, thuHai);
-    if (!kh.lich || !kh.tuan) return { kh, taoMoi: [] };
-    const daCo = new Set(db.all('cambridge_bai_tu_mau',
-      'SELECT loai, lua FROM cambridge_bai_tu_mau WHERE classId = ? AND thuHai = ?', [classId, thuHai])
-      .map(r => `${r.loai}|${r.lua}`));
+    if (!kh.lich || !kh.tuan) return { kh, taoMoi: [], lamLai: [] };
+    const daCo = new Map(db.all('cambridge_bai_tu_mau',
+      `SELECT t.loai, t.lua, t.baiId, b.congBoLuc FROM cambridge_bai_tu_mau t
+        LEFT JOIN cambridge_bai b ON b.id = t.baiId WHERE t.classId = ? AND t.thuHai = ?`, [classId, thuHai])
+      .map(r => [`${r.loai}|${r.lua}`, r]));
     const can = kh.co.filter(x => !daCo.has(`${x.loai}|${x.lua}`));
-    if (!can.length) return { kh, taoMoi: [] };
+    const lam = lamLai ? kh.co.filter((x) => {
+      const r = daCo.get(`${x.loai}|${x.lua}`);
+      return r && !r.congBoLuc;
+    }) : [];
+    if (!can.length && !lam.length) return { kh, taoMoi: [], lamLai: [] };
     const hom = homNay();
     const tu = hom < thuHai ? hom : thuHai;
     const den = congNgay(thuHai, 6);
     const ghi = new Date().toISOString();
-    const mon = monCuaMau(can.map(x => x.mau.id));
+    const mon = monCuaMau([...can, ...lam].map(x => x.mau.id));
+    const banCua = (m) => ({ chuDeBlock: m.chuDeBlock, laOnTap: !!m.laOnTap, sapToi: m.sapToi, mon: mon.get(m.id) || [] });
+    const tieuDeCua = (x) => chuoi(`${TEN_LOAI[x.loai]} · ${TEN_EY[x.lua]} · Block ${x.mau.soBlock} · Tuần ${x.mau.soTuan}`
+      + (x.mau.chuDeBlock ? ` — ${x.mau.chuDeBlock}` : ''), TOI_DA_TIEU_DE);
     const taoMoi = [];
+    const lamLaiXong = [];
     db.tx(() => {
+      for (const x of lam) {
+        const m = x.mau;
+        const ban = banCua(m);
+        const baiId = daCo.get(`${x.loai}|${x.lua}`).baiId;
+        db.update('cambridge_bai', baiId, {
+          tieuDe: tieuDeCua(x), noiDung: vanBanTuMau(ban, x.loai), congBoLuc: luc, capNhatLuc: ghi,
+        });
+        db.update('cambridge_bai_khung', baiId, { tuanSo: m.soTuan, luaTuoi: x.lua, ghiLuc: ghi }, 'baiId');
+        db.update('cambridge_bai_khoang', baiId, { tuNgay: tu, denNgay: den, ghiLuc: ghi }, 'baiId');
+        db.update('cambridge_bai_tu_mau', baiId, {
+          mauId: m.id, soBlock: m.soBlock, soTuan: m.soTuan, banJSON: JSON.stringify(ban),
+        }, 'baiId');
+        lamLaiXong.push({ loai: x.loai, lua: x.lua, baiId });
+      }
       for (const x of can) {
         const m = x.mau;
-        const ban = { chuDeBlock: m.chuDeBlock, laOnTap: !!m.laOnTap, sapToi: m.sapToi, mon: mon.get(m.id) || [] };
+        const ban = banCua(m);
         const id = db.nextId('cam');
-        const tieuDe = `${TEN_LOAI[x.loai]} · ${TEN_EY[x.lua]} · Block ${m.soBlock} · Tuần ${m.soTuan}`
-          + (m.chuDeBlock ? ` — ${m.chuDeBlock}` : '');
         db.insert('cambridge_bai', {
-          id, loai: x.loai, tieuDe: chuoi(tieuDe, TOI_DA_TIEU_DE), noiDung: vanBanTuMau(ban, x.loai), tuan: thuHai,
+          id, loai: x.loai, tieuDe: tieuDeCua(x), noiDung: vanBanTuMau(ban, x.loai), tuan: thuHai,
           phamVi: 'nhom', campusId: '', classId, anh: '', congBoLuc: luc, nguoiDang: nguoi, taoLuc: ghi, capNhatLuc: ghi,
         });
         db.insert('cambridge_bai_khung', {
@@ -969,10 +993,10 @@ module.exports = (app, { db, modules }) => {
       const cu = banGhiLich(classId, thuHai) || {};
       ghiLich(classId, thuHai, { congBoLuc: cu.congBoLuc || luc, cach: cu.cach || cach, boQua: 0, baoLuc: null });
     });
-    const bao = baoGiaDinhTuMau(classId, thuHai, nguoi);
+    const bao = baoGiaDinhTuMau(classId, thuHai, nguoi, [...taoMoi, ...lamLaiXong].map(x => x.baiId));
     // Tin báo hỏng hết (không bé nào nhận được) thì để trống `baoLuc` cho lượt sau báo bù.
     if (bao.daBao || !bao.tong) ghiLich(classId, thuHai, { baoLuc: new Date().toISOString() });
-    return { kh, taoMoi, bao };
+    return { kh, taoMoi, lamLai: lamLaiXong, bao };
   }
 
   // VIỆC HẸN GIỜ (mỗi phút). `homNayStr`, `gio` nhận vào để chạy thử ở một
@@ -1000,8 +1024,19 @@ module.exports = (app, { db, modules }) => {
     const cd = caiDatLich();
     const t0 = thuHaiCua(homNayStr);
     const t1 = congNgay(t0, 7);
+    // Tuần cần xét của từng nhóm: tuần này, tuần sau (giờ mặc định), cộng mọi
+    // tuần xa hơn có giờ hẹn riêng ĐÃ TỚI mà chưa gửi — PUT /lich-du-kien/hen
+    // nhận mọi tuần từ tuần này trở đi, nên giờ hẹn nào cũng phải chạy đúng giờ.
+    const henToi = new Map();
+    for (const r of db.all('cambridge_lich_cong_bo',
+      `SELECT classId, thuHai FROM cambridge_lich_cong_bo
+        WHERE henLuc IS NOT NULL AND henLuc <= ? AND congBoLuc IS NULL AND (boQua IS NULL OR boQua = 0) AND thuHai > ?`,
+      [luc, t1])) {
+      if (!henToi.has(r.classId)) henToi.set(r.classId, []);
+      henToi.get(r.classId).push(r.thuHai);
+    }
     for (const c of db.classes().filter(nhomNhanCambridge)) {
-      for (const w of [t0, t1]) {
+      for (const w of [t0, t1, ...(henToi.get(c.id) || [])]) {
         try {
           const r = banGhiLich(c.id, w);
           if (r && (r.congBoLuc || r.boQua)) continue;
@@ -1433,14 +1468,17 @@ module.exports = (app, { db, modules }) => {
     const pv = nhomTheoYeuCau(req.user, b);
     if (pv.loi) return res.status(pv.ma).json({ error: pv.loi });
     const nhom = pv.nhom.map((c) => {
-      if (!nhomNhanCambridge(c)) return { classId: c.id, tenNhom: c.name, nhaTre: true, taoMoi: 0, thieu: [] };
-      const kq = congBoNhom(c.id, thuHai, { cach: 'ngay', nguoi: req.user.id });
+      if (!nhomNhanCambridge(c)) return { classId: c.id, tenNhom: c.name, nhaTre: true, taoMoi: 0, lamLai: 0, thieu: [] };
+      const kq = congBoNhom(c.id, thuHai, { cach: 'ngay', nguoi: req.user.id, lamLai: true });
       return {
         classId: c.id, tenNhom: c.name, coLich: !!kq.kh.lich, block: kq.kh.tuan,
-        taoMoi: kq.taoMoi.length, thieu: kq.kh.thieu.map(t => t.nhan), soBeDuocBao: kq.bao ? kq.bao.daBao : 0,
+        taoMoi: kq.taoMoi.length, lamLai: kq.lamLai.length,
+        thieu: kq.kh.thieu.map(t => t.nhan), soBeDuocBao: kq.bao ? kq.bao.daBao : 0,
       };
     });
-    db.audit(req.user.id, 'cambridge-lich-gui-ngay', thuHai, { so: nhom.reduce((s, x) => s + x.taoMoi, 0) });
+    db.audit(req.user.id, 'cambridge-lich-gui-ngay', thuHai, {
+      so: nhom.reduce((s, x) => s + x.taoMoi, 0), lamLai: nhom.reduce((s, x) => s + x.lamLai, 0),
+    });
     res.json({ ok: true, thuHai, nhom });
   });
 
