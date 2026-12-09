@@ -232,6 +232,62 @@ async function chay(nhan, viewport, mobile, cong0) {
     check('cuối thẻ có nút gửi duyệt cả nhóm', await page.locator('#kb-blk-gui-nhom').count() === 1);
     await soiMan('#kb-blk', 'lịch và danh sách bé');
 
+    // Phản hồi 09/12 mục 6: sửa ngày bắt đầu / kết thúc của từng block.
+    {
+      const BLOCK3_NGAN = tenBlock(3, cong(D0, 98), cong(D0, 132));
+      const BLOCK4_SAU_TET = tenBlock(4, cong(D0, 147), cong(D0, 195));
+      const BLOCK5_NOI = tenBlock(5, cong(D0, 196), cong(D0, 244));
+      const dongNgay = (so) => page.locator(`#kb-blk-sua-ngay .kb-blk-ngay-dong[data-so="${so}"]`);
+      const datNgay = async (so, lop, gt) => {
+        await dongNgay(so).locator(lop).fill(gt);
+        await dongNgay(so).locator(lop).dispatchEvent('change');
+        await page.waitForTimeout(150);
+      };
+      await page.click('#kb-blk-dat-lich');
+      await page.waitForSelector('#kb-blk-sua-ngay', { timeout: 5000 });
+      check('hộp sửa lịch có mục "Sửa ngày bắt đầu, ngày kết thúc từng block", gập sẵn khi chưa block nào sửa',
+        /Sửa ngày bắt đầu, ngày kết thúc từng block/.test(await chuCua('#kb-blk-sua-ngay > summary'))
+          && !(await page.locator('#kb-blk-sua-ngay').evaluate(el => el.open)));
+      await page.click('#kb-blk-sua-ngay > summary');
+      check('mỗi block một hàng hai ô ngày, Block 1 bắt đầu theo ô ngày phía trên (khoá)',
+        await page.locator('#kb-blk-sua-ngay .kb-blk-ngay-dong').count() === 6 && await dongNgay(1).locator('.kb-blk-tu').isDisabled()
+          && await dongNgay(2).locator('.kb-blk-tu').inputValue() === cong(D0, 49));
+      await datNgay(3, '.kb-blk-den', cong(D0, 132));
+      await datNgay(4, '.kb-blk-tu', cong(D0, 147));
+      await datNgay(4, '.kb-blk-den', cong(D0, 195));
+      const xem6 = await chuCua('#kb-blk-xem-truoc');
+      check(`xem trước: "${BLOCK3_NGAN} · ngày riêng", "${BLOCK4_SAU_TET} · ngày riêng", Block 5 nối liền "${BLOCK5_NOI}"`,
+        xem6.includes(`${BLOCK3_NGAN} · ngày riêng`) && xem6.includes(`${BLOCK4_SAU_TET} · ngày riêng`) && xem6.includes(BLOCK5_NOI)
+          && !xem6.includes(`${BLOCK5_NOI} · ngày riêng`), xem6);
+      await page.click('#kb-blk-luu-lich');
+      await page.waitForTimeout(1200);
+      const lich6 = await chuCua('#kb-blk-lich');
+      const l6 = (await req('GET', '/api/kehoachbe/block/lich?classId=c1', { cookie: NN })).data || {};
+      check('lưu → thẻ lịch ghi "Block 3, Block 4 đã sửa ngày riêng" và khoảng ngày mới; máy chủ giữ đúng hai block',
+        lich6.includes('Block 3, Block 4 đã sửa ngày riêng') && lich6.includes(BLOCK3_NGAN) && lich6.includes(BLOCK4_SAU_TET)
+          && lich6.includes(BLOCK5_NOI) && (l6.ngayRieng || []).map(x => x.soBlock).join() === '3,4', [lich6, l6.ngayRieng]);
+      await page.click('#kb-blk-dat-lich');
+      await page.waitForSelector('#kb-blk-sua-ngay', { timeout: 5000 });
+      check('mở lại hộp: mục sửa ngày mở sẵn vì đã có block sửa ngày', await page.locator('#kb-blk-sua-ngay').evaluate(el => el.open));
+      await datNgay(4, '.kb-blk-tu', cong(D0, 120));
+      await page.click('#kb-blk-luu-lich');
+      await page.waitForTimeout(800);
+      check('Block 4 chồng lên Block 3 → báo "Block 4 phải bắt đầu sau ngày kết thúc của Block 3 (…)", hộp vẫn mở',
+        (await toastCuoi()).includes(`Block 4 phải bắt đầu sau ngày kết thúc của Block 3 (${duNgay(cong(D0, 132))})`)
+          && await page.locator('#kb-blk-luu-lich').count() === 1, await toastCuoi());
+      await soiMan('#modal-overlay', 'hộp sửa ngày từng block');
+      await page.click('#kb-blk-sua-ngay .kb-blk-mac-dinh');
+      await page.waitForTimeout(150);
+      check('"Về ngày mặc định": xem trước về các block liền nhau', (await chuCua('#kb-blk-xem-truoc')).includes(BLOCK2)
+        && !(await chuCua('#kb-blk-xem-truoc')).includes('ngày riêng'));
+      await page.click('#kb-blk-luu-lich');
+      await page.waitForTimeout(1200);
+      const l6b = (await req('GET', '/api/kehoachbe/block/lich?classId=c1', { cookie: NN })).data || {};
+      check('lưu → hết ngày riêng, thẻ lịch không còn dòng "đã sửa ngày riêng"',
+        (l6b.ngayRieng || []).length === 0 && !/đã sửa ngày riêng/.test(await chuCua('#kb-blk-lich')) && (await chuCua('#kb-blk-lich')).includes(BLOCK2),
+        l6b.ngayRieng);
+    }
+
     // =======================================================================
     console.log('\n[3] Kế hoạch block của bé: chọn block, mục tiêu theo môn → tuần, lưu, gửi, rút lại');
     await page.click('[data-blk-mo="s1"]');
@@ -498,6 +554,13 @@ async function chay(nhan, viewport, mobile, cong0) {
     await page.fill('#kb-blk-rieng-ngay', HOM_NAY());
     await page.dispatchEvent('#kb-blk-rieng-ngay', 'input');
     check('gõ ngày vào → ô "Bé đang học" mở ra', !(await page.locator('#kb-blk-rieng-block').isDisabled()));
+    // 09/12 mục 6: lịch riêng cũng sửa được ngày từng block, bắt đầu từ block bé đang học.
+    await page.selectOption('#kb-blk-rieng-block', '2');
+    await page.waitForTimeout(150);
+    const dongRieng = await page.locator('#kb-blk-sua-ngay .kb-blk-ngay-dong').evaluateAll(els => els.map(e => e.dataset.so));
+    check('lịch riêng có ngày: hiện mục sửa ngày từng block, từ Block 2 trở đi, Block 2 bắt đầu đúng ngày đã chọn',
+      !(await page.locator('#kb-blk-sua-ngay').evaluate(el => el.hidden)) && dongRieng[0] === '2'
+        && await page.locator('#kb-blk-sua-ngay .kb-blk-ngay-dong[data-so="2"] .kb-blk-tu').inputValue() === HOM_NAY(), dongRieng);
     await page.evaluate(() => UI.closeModal());
 
     // =======================================================================
