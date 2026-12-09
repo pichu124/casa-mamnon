@@ -234,9 +234,10 @@ try {
       goi.length === 0,
       goi.map(x => x.slice(0, 70)));
     // Đ264c: hộp thoại "sửa một ngày" đã gỡ (mỗi ngày có ô gõ ngay trên lưới
-    // tuần), nên còn HAI lượt hỏi tuần: màn xem của cô / gia đình và lưới soạn.
+    // tuần). Còn BA lượt hỏi tuần: màn xem của cô / gia đình, lưới soạn, và hỏi
+    // lại trạng thái công bố khi lưu bị từ chối (Đ281, phiếu thử 09/12 K1).
     check('mọi lượt hỏi thực đơn đều đi qua MỘT hàm dựng đường dẫn',
-      (man.match(/API\.get\(this\.duongDanTuan\(\)\)/g) || []).length === 2,
+      (man.match(/API\.get\(this\.duongDanTuan\(\)\)/g) || []).length === 3,
       (man.match(/API\.get\(this\.duongDanTuan\(\)\)/g) || []).length);
     check('và hàm đó luôn kèm mã cơ sở đang chọn',
       /duongDanTuan\(\)\s*\{[\s\S]{0,220}?campusId=\$\{encodeURIComponent\(this\._coSo\)\}/.test(man),

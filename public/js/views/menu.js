@@ -800,7 +800,39 @@ App.views.menu = {
       UI.toast(`Đã lấy lại theo thực đơn mẫu ${kq.daLay} ngày${kq.dieuChinh ? ' — đã gửi điều chỉnh cho phụ huynh' : ''}`, 'success');
       this._dangSoanTuan = false;
       await this.taiTuan();
-    } catch (err) { UI.toast(err.message, 'error'); }
+    } catch (err) {
+      if (err.status === 400 && await this.capNhatCongBo()) return UI.toast(this.loiVuaCongBo(err), 'error');
+      UI.toast(err.message, 'error');
+    }
+  },
+
+  // TUẦN VỪA ĐƯỢC CÔNG BỐ SAU LÚC MỞ MÀN (phiếu thử 09/12, K1). Trạng thái công
+  // bố là ảnh chụp lúc tải; trong lúc văn phòng gõ, việc hẹn giờ có thể công bố
+  // tuần (công bố bù tuần đang chạy có món, 17:30 thứ Sáu, giờ hẹn tới). Máy chủ
+  // đòi lý do mà màn chưa có ô lý do, dải trên vẫn "Chưa công bố". Lưu bị từ
+  // chối thì hỏi lại trạng thái; đổi thì vẽ lại lưới với đúng phần đã gõ
+  // (`_tuan`), ô lý do và dải trạng thái mới. Trả true khi đã vẽ lại.
+  async capNhatCongBo() {
+    const from = this._from;
+    let data;
+    try { data = await API.get(this.duongDanTuan()); } catch (_) { return false; }
+    if (data.from !== from || this.tab !== 'tuan' || this._cheDoSoan !== 'tuan') return false;
+    const truoc = [this.daCongBo(), this.coTheCanLyDo()].join();
+    this._congBo = data.congBo || null;
+    this._canLyDo = !!data.canLyDo;
+    this._lichSu = data.lichSuDieuChinh || [];
+    if ([this.daCongBo(), this.coTheCanLyDo()].join() === truoc) return false;
+    this.veSoanTuan(this._zoneSoan || document.getElementById('menu-days'), { cheDo: 'tuan' });
+    this.veLichSu();
+    const oLyDo = document.getElementById('td-ly-do');
+    if (oLyDo) oLyDo.focus();
+    return true;
+  },
+
+  loiVuaCongBo(err) {
+    return this.daCongBo()
+      ? 'Thực đơn tuần này vừa được công bố cho phụ huynh — phần đã gõ vẫn còn, ghi lý do điều chỉnh ở ô dưới lưới rồi bấm lưu lại nhé'
+      : err.message;
   },
 
   // TRẠNG THÁI CÔNG BỐ của tuần đang soạn (Đ268) — để người soạn biết gia đình
@@ -1036,6 +1068,7 @@ App.views.menu = {
       await this.taiTuan();
     } catch (err) {
       nut.forEach(b => { b.disabled = false; });
+      if (err.status === 400 && await this.capNhatCongBo()) return UI.toast(this.loiVuaCongBo(err), 'error');
       UI.toast(err.message, 'error');
     }
   },
