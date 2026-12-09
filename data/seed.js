@@ -488,11 +488,16 @@ function sinh(db, moc) {
       id: mauId, loai, ten, tuThang, denThang, active: 1,
       taoLuc: luc(daysAgo(20), 8), capNhatLuc: luc(daysAgo(20), 8),
     });
-    dong.forEach((d, i) => them('baocaohoctap_dong', {
-      id: ma('bcd'), mauId,
-      nhom: d[0] || '', nhomEn: d[1] || '', tieuDe: d[2], tieuDeEn: d[3] || '',
-      kieu: d[4] || 'chu', gocLinhVuc: d[5] || '', thuTu: i,
-    }));
+    dong.forEach((d, i) => {
+      const dongId = ma('bcd');
+      them('baocaohoctap_dong', {
+        id: dongId, mauId,
+        nhom: d[0] || '', nhomEn: d[1] || '', tieuDe: d[2], tieuDeEn: d[3] || '',
+        kieu: d[4] || 'chu', gocLinhVuc: d[5] || '', thuTu: i,
+      });
+      // Môn con của góc Ngôn ngữ (Đ281): dòng chỉ nhận bài của môn ấy.
+      if (d[6]) them('baocaohoctap_dong_con', { dongId, linhVucCon: d[6] });
+    });
     return mauId;
   }
 
@@ -501,12 +506,15 @@ function sinh(db, moc) {
   const III_XA_HOI = ['III. PHÁT TRIỂN NGÔN NGỮ, TƯƠNG TÁC XÃ HỘI', 'LANGUAGE AND SOCIAL SKILLS'];
   const IV_THE_CHAT = ['IV. GIÁO DỤC THỂ CHẤT', 'PHYSICAL EDUCATION'];
 
-  // Báo cáo tháng lứa nhà trẻ — bốn lĩnh vực nhận thức.
+  // Báo cáo tháng lứa nhà trẻ — bốn lĩnh vực nhận thức. Lĩnh vực ngôn ngữ chia
+  // Tiếng Việt / Tiếng Anh (Đ281): nhà trẻ chưa học Cambridge, phần tiếng Anh
+  // điền sẵn từ bài Tiếng Anh của kế hoạch tháng.
   mauBaoCao('thang', 'Báo cáo tháng (0–3)', 0, 36, [
     [...I_TU_PHUC_VU, 'Lưu ý', 'Note'],
     [...II_NHAN_THUC, 'Lĩnh vực Thực hành cuộc sống', 'Practical life', 'chu', 'thuc-hanh-cuoc-song'],
     [...II_NHAN_THUC, 'Lĩnh vực Giác quan', 'Sensory', 'chu', 'giac-quan'],
-    [...II_NHAN_THUC, 'Lĩnh vực Ngôn ngữ', 'Language', 'chu', 'tieng-viet'],
+    [...II_NHAN_THUC, 'Lĩnh vực ngôn ngữ: Tiếng Việt', 'Language: Vietnamese', 'chu', 'tieng-viet', 'ngon-ngu-viet'],
+    [...II_NHAN_THUC, 'Lĩnh vực ngôn ngữ: Tiếng Anh', 'Language: English', 'chu', 'tieng-viet', 'ngon-ngu-anh'],
     [...II_NHAN_THUC, 'Lĩnh vực khác', 'Other areas', 'chu', 'toan'],
     [...III_XA_HOI, 'Ngôn ngữ giao tiếp', 'Communicative'],
     [...III_XA_HOI, 'Khả năng tương tác', 'Interaction skills'],
@@ -514,19 +522,32 @@ function sinh(db, moc) {
     [...IV_THE_CHAT, 'Lưu ý', 'Note'],
   ]);
 
-  // Báo cáo tháng lứa mẫu giáo — thêm Tiếng Anh, Văn hoá, Toán học.
+  // Báo cáo tháng lứa mẫu giáo — thêm Văn hoá, Toán học. Ngôn ngữ chỉ còn Tiếng
+  // Việt (Đ281): Cambridge có báo cáo riêng theo block của cô nước ngoài.
   mauBaoCao('thang', 'Báo cáo tháng (3–6)', 36, 72, [
     [...I_TU_PHUC_VU, 'Lưu ý', 'Note'],
     [...II_NHAN_THUC, 'Lĩnh vực Thực hành cuộc sống', 'Practical life', 'chu', 'thuc-hanh-cuoc-song'],
     [...II_NHAN_THUC, 'Lĩnh vực Giác quan', 'Sensory', 'chu', 'giac-quan'],
-    [...II_NHAN_THUC, 'Lĩnh vực ngôn ngữ: Tiếng Việt', 'Language: Vietnamese', 'chu', 'tieng-viet'],
-    [...II_NHAN_THUC, 'Lĩnh vực ngôn ngữ: Tiếng Anh', 'Language: English', 'chu', 'cambridge'],
+    [...II_NHAN_THUC, 'Lĩnh vực ngôn ngữ: Tiếng Việt', 'Language: Vietnamese', 'chu', 'tieng-viet', 'ngon-ngu-viet'],
     [...II_NHAN_THUC, 'Lĩnh vực văn hoá', 'Culture', 'chu', 'van-hoa'],
     [...II_NHAN_THUC, 'Lĩnh vực toán học', 'Maths', 'chu', 'toan'],
     [...III_XA_HOI, 'Ngôn ngữ giao tiếp', 'Communicative'],
     [...III_XA_HOI, 'Khả năng tương tác', 'Interaction skills'],
     [...III_XA_HOI, 'Tự tin', 'Confidence'],
     [...IV_THE_CHAT, 'Lưu ý', 'Note'],
+  ]);
+
+  // Báo cáo thể chất tháng (Đ281) — của cô thể chất: một dòng điền sẵn bài thể
+  // chất của kế hoạch tháng, một ô nhận xét chung cô tự viết.
+  mauBaoCao('thechat', 'Báo cáo thể chất tháng', 0, 72, [
+    [...IV_THE_CHAT, 'Bài học thể chất trong tháng', 'P.E lessons this month', 'chu', 'the-chat'],
+    [...IV_THE_CHAT, 'Nhận xét chung', 'General comment', 'chu'],
+  ]);
+
+  // Báo cáo Cambridge theo block (Đ281) — của cô nước ngoài: mục tiêu và mức
+  // lấy từ kế hoạch block và Nhìn lại cuối block; mẫu chỉ cần ô nhận xét chung.
+  mauBaoCao('cambridge', 'Báo cáo Cambridge theo block', 36, 72, [
+    ['CAMBRIDGE', 'CAMBRIDGE', 'Nhận xét chung', 'General comment', 'chu'],
   ]);
 
   // Báo cáo 6 tháng — kiểu bảng chọn mức, sáu nhóm lĩnh vực.

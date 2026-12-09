@@ -101,8 +101,9 @@ try {
     // Bé s4: chỉ mức N — chưa có nhận định nào → không ép (QUY TẮC 2).
     const b4 = await lapVaMo('s4', [{ baiHocId: thapHong.id, nhan: 'hoc-moi' }],
       (dong) => [{ id: dong(thapHong.id), mucDo: 'chua-quan-sat-thay', tiepTuc: '' }]);
-    check('đối chứng — ô chỉ có chữ N, không có "Đã thấy"',
-      /\(học mới · N\)/.test(chuCua(b4)) && !/Đã thấy/.test(chuCua(b4)), chuCua(b4));
+    // Đ281: thang Montessori không có mức này — bản cũ ghi nguyên chữ thay chữ N.
+    check('đối chứng — ô chỉ có "chưa quan sát thấy", không có "Đã thấy"',
+      /\(học mới · chưa quan sát thấy\)/.test(chuCua(b4)) && !/Đã thấy/.test(chuCua(b4)), chuCua(b4));
     const g4 = await req('POST', `/api/baocaohoctap/ban/${b4.id}/gui`, { cookie: GV, body: {} });
     check('chỉ "Chưa quan sát thấy" thì gửi duyệt được như mọi bản', g4.status === 200, g4);
   }
