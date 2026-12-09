@@ -1356,8 +1356,12 @@ module.exports = (app, { db, modules }) => {
   // Phản hồi trường 09/12 (mục 9): mức nhìn lại tự quyết tháng sau theo VAI
   // của mức trong thang chương trình của bài — mức hoàn thành thì không gợi ý
   // (bài vào "Bài đã hoàn thành"), mức ôn tập thì Ôn tập, mức dạy mới thì Dạy
-  // mới. "Tiếp tục ở tháng sau" cô đã chọn luôn thắng. Mức không có vai (bản
-  // cũ mang mã ngoài thang) thì đi luật cũ.
+  // mới. Cô chọn hẳn một lựa chọn ở "Tiếp tục ở tháng sau" (Dạy mới / Ôn tập)
+  // thì lựa chọn ấy thắng; để "Không" (giá trị rỗng, cũng là mặc định khi cô
+  // không bấm gì) nghĩa là "theo mức" — màn hình không phân biệt được "cô chọn
+  // Không" với "cô chưa chọn", nên vai của mức quyết định. Đây chỉ là bài tích
+  // sẵn ở tháng sau, cô bỏ tích được trước khi Lưu. Mức không có vai (bản cũ
+  // mang mã ngoài thang) thì đi luật cũ.
   //
   // `vaiCua` (taoVaiCua) đọc mỗi thang một lần cho cả lượt, không mỗi bài một lần.
   function taoVaiCua() {

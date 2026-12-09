@@ -415,6 +415,32 @@ try {
       && soTin2('s1') === tinTruoc.s1 + 1, nua.data?.nhom?.[0]);
 
     // =======================================================================
+    console.log('\n[13b] Bài đã thu hồi văn phòng SỬA TAY tiêu đề / khoảng áp dụng: "Gửi ngay" giữ nguyên phần sửa tay');
+    {
+      const wp = w0712.find(r => r.loai !== 'thu-phu-huynh' && r.lua === '4-5') || w0712.find(r => r.baiId !== letter.baiId);
+      const wpLetter = w0712.find(r => r.loai === 'thu-phu-huynh' && r.lua === '3-4');
+      chay2('2026-12-07T09:00', goi2('POST /api/cambridge/:id/thu-hoi', { params: { id: wp.baiId } }));
+      chay2('2026-12-07T09:00', goi2('POST /api/cambridge/:id/thu-hoi', { params: { id: wpLetter.baiId } }));
+      // Văn phòng sửa tay bài thứ nhất (như qua ô Tiêu đề / Áp dụng của màn sửa bài).
+      const ghi = new Database(path.join(DIR2, 'school.db'));
+      ghi.prepare('UPDATE cambridge_bai SET tieuDe = ? WHERE id = ?').run('[TEST] Tiêu đề văn phòng tự đặt', wp.baiId);
+      ghi.prepare('UPDATE cambridge_bai_khoang SET tuNgay = ?, denNgay = ? WHERE baiId = ?').run('2026-12-14', '2026-12-27', wp.baiId);
+      ghi.close();
+      const khoangLetterTruoc = doc2('SELECT tuNgay, denNgay FROM cambridge_bai_khoang WHERE baiId = ?', wpLetter.baiId)[0];
+      const tieuDeLetterTruoc = doc2('SELECT tieuDe FROM cambridge_bai WHERE id = ?', wpLetter.baiId)[0]?.tieuDe;
+      const lai2 = chay2('2026-12-07T09:05', goi2('POST /api/cambridge/lich-du-kien/gui-ngay', { body: { classIds: ['c1'], thuHai: '2026-12-07' } }));
+      const b1 = doc2('SELECT tieuDe, congBoLuc FROM cambridge_bai WHERE id = ?', wp.baiId)[0];
+      const k1 = doc2('SELECT tuNgay, denNgay FROM cambridge_bai_khoang WHERE baiId = ?', wp.baiId)[0];
+      const b2 = doc2('SELECT tieuDe, congBoLuc FROM cambridge_bai WHERE id = ?', wpLetter.baiId)[0];
+      const k2 = doc2('SELECT tuNgay, denNgay FROM cambridge_bai_khoang WHERE baiId = ?', wpLetter.baiId)[0];
+      check('đối chứng — hai bài được làm lại và công bố lại', lai2.data?.nhom?.[0]?.lamLai === 2 && !!b1?.congBoLuc && !!b2?.congBoLuc, lai2.data?.nhom?.[0]);
+      check('bài sửa tay: tiêu đề văn phòng đặt được GIỮ', b1?.tieuDe === '[TEST] Tiêu đề văn phòng tự đặt', b1);
+      check('bài sửa tay: khoảng áp dụng 14/12–27/12 được GIỮ', k1?.tuNgay === '2026-12-14' && k1?.denNgay === '2026-12-27', k1);
+      check('bài không sửa tay: tiêu đề vẫn là tiêu đề máy sinh, khoảng vẫn đến Chủ nhật 13/12',
+        b2?.tieuDe === tieuDeLetterTruoc && k2?.denNgay === '2026-12-13' && k2?.denNgay === khoangLetterTruoc?.denNgay, { b2, k2 });
+    }
+
+    // =======================================================================
     console.log('\n[14] "Gửi ngay" phần còn thiếu chỉ báo gia đình của phần mới');
     chay2('2026-12-11T17:31');   // đã chạy ở [12]; tuần 14/12 của Lá 1 đã gửi, thiếu Letter 5–6
     const c2Truoc = tuMau2('c2', '2026-12-14');

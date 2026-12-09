@@ -937,8 +937,12 @@ module.exports = (app, { db, modules }) => {
     const kh = keHoachNhom(classId, thuHai);
     if (!kh.lich || !kh.tuan) return { kh, taoMoi: [], lamLai: [] };
     const daCo = new Map(db.all('cambridge_bai_tu_mau',
-      `SELECT t.loai, t.lua, t.baiId, b.congBoLuc FROM cambridge_bai_tu_mau t
-        LEFT JOIN cambridge_bai b ON b.id = t.baiId WHERE t.classId = ? AND t.thuHai = ?`, [classId, thuHai])
+      `SELECT t.loai, t.lua, t.baiId, t.soBlock, t.soTuan, t.banJSON, b.congBoLuc, b.tieuDe,
+              k.tuNgay, k.denNgay
+         FROM cambridge_bai_tu_mau t
+         LEFT JOIN cambridge_bai b ON b.id = t.baiId
+         LEFT JOIN cambridge_bai_khoang k ON k.baiId = t.baiId
+        WHERE t.classId = ? AND t.thuHai = ?`, [classId, thuHai])
       .map(r => [`${r.loai}|${r.lua}`, r]));
     const can = kh.co.filter(x => !daCo.has(`${x.loai}|${x.lua}`));
     const lam = lamLai ? kh.co.filter((x) => {
@@ -952,20 +956,33 @@ module.exports = (app, { db, modules }) => {
     const ghi = new Date().toISOString();
     const mon = monCuaMau([...can, ...lam].map(x => x.mau.id));
     const banCua = (m) => ({ chuDeBlock: m.chuDeBlock, laOnTap: !!m.laOnTap, sapToi: m.sapToi, mon: mon.get(m.id) || [] });
-    const tieuDeCua = (x) => chuoi(`${TEN_LOAI[x.loai]} · ${TEN_EY[x.lua]} · Block ${x.mau.soBlock} · Tuần ${x.mau.soTuan}`
-      + (x.mau.chuDeBlock ? ` — ${x.mau.chuDeBlock}` : ''), TOI_DA_TIEU_DE);
+    const tieuDeTu = (loai, lua, soBlock, soTuan, chuDeBlock) => chuoi(`${TEN_LOAI[loai]} · ${TEN_EY[lua]} · Block ${soBlock} · Tuần ${soTuan}`
+      + (chuDeBlock ? ` — ${chuDeBlock}` : ''), TOI_DA_TIEU_DE);
+    const tieuDeCua = (x) => tieuDeTu(x.loai, x.lua, x.mau.soBlock, x.mau.soTuan, x.mau.chuDeBlock);
+    // Làm lại bài đã thu hồi: tiêu đề / khoảng áp dụng văn phòng đã SỬA TAY
+    // (khác bản máy tự sinh lần trước) thì giữ nguyên, chỉ chép lại nội dung
+    // từ mẫu — "Gửi ngay" không lặng lẽ xoá công sửa của văn phòng.
+    const tieuDeMayLanTruoc = (r) => {
+      let cu = {};
+      try { cu = JSON.parse(r.banJSON || '{}') || {}; } catch { cu = {}; }
+      return tieuDeTu(r.loai, r.lua, r.soBlock, r.soTuan, cu.chuDeBlock);
+    };
+    const khoangMayTuSinh = (r) => !r.tuNgay || (r.denNgay === den && r.tuNgay <= thuHai);
     const taoMoi = [];
     const lamLaiXong = [];
     db.tx(() => {
       for (const x of lam) {
         const m = x.mau;
         const ban = banCua(m);
-        const baiId = daCo.get(`${x.loai}|${x.lua}`).baiId;
+        const r = daCo.get(`${x.loai}|${x.lua}`);
+        const baiId = r.baiId;
+        const suaTayTieuDe = r.tieuDe != null && r.tieuDe !== tieuDeMayLanTruoc(r);
         db.update('cambridge_bai', baiId, {
-          tieuDe: tieuDeCua(x), noiDung: vanBanTuMau(ban, x.loai), congBoLuc: luc, capNhatLuc: ghi,
+          ...(suaTayTieuDe ? {} : { tieuDe: tieuDeCua(x) }),
+          noiDung: vanBanTuMau(ban, x.loai), congBoLuc: luc, capNhatLuc: ghi,
         });
         db.update('cambridge_bai_khung', baiId, { tuanSo: m.soTuan, luaTuoi: x.lua, ghiLuc: ghi }, 'baiId');
-        db.update('cambridge_bai_khoang', baiId, { tuNgay: tu, denNgay: den, ghiLuc: ghi }, 'baiId');
+        if (khoangMayTuSinh(r)) db.update('cambridge_bai_khoang', baiId, { tuNgay: tu, denNgay: den, ghiLuc: ghi }, 'baiId');
         db.update('cambridge_bai_tu_mau', baiId, {
           mauId: m.id, soBlock: m.soBlock, soTuan: m.soTuan, banJSON: JSON.stringify(ban),
         }, 'baiId');
