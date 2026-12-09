@@ -20,7 +20,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
-  batPhanHe, tatPhanHe, khoaVaoCoSo, datChucVu, HOM_NAY,
+  batPhanHe, tatPhanHe, khoaVaoCoSo, datChucVu, HOM_NAY, nhinLaiKemBanCu,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
@@ -156,11 +156,13 @@ try {
     const ke = ((await req('GET', `/api/kehoachbe?classId=c1&thang=${THANG}`, { cookie: GV })).data.danhSach || [])
       .find(x => x.studentId === 's1').ke;
     const dong = (id) => ke.baiHoc.find(b => b.baiHocId === id).id;
-    const nl = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: ke.id, baiHoc: [
+    // Mã của bộ chung (S, "Chưa quan sát thấy") ở bài Montessori: dựng như bản đã
+    // lưu trước 09/12 — xem `nhinLaiKemBanCu` (test/_chung.mjs).
+    const nl = await nhinLaiKemBanCu(req, GV, DIR, ke.id, [
       { id: dong(thapHong.id), mucDo: 'da-vung', tiepTuc: '' },
       { id: dong(cauThang.id), mucDo: 'chua-quan-sat-thay', tiepTuc: '' },
       { id: dong(rotNuoc.id), mucDo: 'dang-hinh-thanh', tiepTuc: 'on-tap' },
-    ] } });
+    ]);
     check('đối chứng — cô nhìn lại ba bài bằng chữ quy ước', nl.status === 200, nl.data);
 
     const mau = await req('POST', '/api/baocaohoctap/mau', { cookie: QT, body: {

@@ -1392,8 +1392,30 @@ App.views.hanhtrinh = {
     const sua = d.ctDuocSua || [];
     const tenGoc = (ma) => ((d.gocLinhVuc || []).find(g => g.ma === ma) || {}).ten || ma;
     const tenNhan = (ma) => ((d.nhanBai || []).find(t => t.ma === ma) || {}).ten || '';
-    const chu = (ma) => { const t = (d.mucDo || []).find(y => y.ma === ma); return t ? `${t.chuCai} · ${t.ten}` : ''; };
+    // Mỗi phần một thang của nhà trường (09/12, mục 9); máy chủ đời cũ chưa
+    // gửi `mucDoTheoCt` thì dùng bộ mức chung như trước. Mã ngoài thang (bản
+    // cũ) tra bộ chung để vẫn hiện đúng chữ.
+    const thang = (ct) => ((d.mucDoTheoCt || {})[ct]) || d.mucDo || [];
+    const timMuc = (ct, ma) => thang(ct).find(y => y.ma === ma) || (d.mucDo || []).find(y => y.ma === ma) || null;
+    const chuMuc = (m) => (m.chuCai ? `${m.chuCai} · ${m.ten}` : m.ten);
+    const chu = (ct, ma) => { const t = timMuc(ct, ma); return t ? chuMuc(t) : ''; };
     const MAU = { 'chua-day': 'gray', 'chua-quan-sat-thay': 'gray', 'dang-hinh-thanh': 'blue', 'da-vung': 'green', 'vuot-troi': 'green' };
+    const mau = (ct, ma) => { const t = timMuc(ct, ma); return (t && t.mau) || MAU[ma] || 'gray'; };
+    // Nút mức của một phần: mức đang dùng, cộng mức đang mang sẵn dù đã ẩn
+    // hay nằm ngoài thang — bỏ nó đi thì lưu lại là mất lựa chọn cũ.
+    const nutMuc = (ct, dang) => {
+      const ds = this.chonDuoc(thang(ct), dang);
+      const cu = dang && !ds.some(m => m.ma === dang) ? timMuc(ct, dang) : null;
+      return (cu ? ds.concat(cu) : ds).map(m => ({ ma: m.ma, chu: chuMuc(m) }));
+    };
+    // "Tiếp tục ở tháng sau" theo nhãn của phần (09/12, mục 10: Montessori &
+    // KNS và Thể chất không còn "Mở rộng"); lựa chọn đã lưu vẫn hiện.
+    const nutTiep = (ct, dang) => {
+      const moi = (d.nhanMoiTheoCt || {})[ct];
+      return (d.tiepTuc || []).filter(m => !moi || moi.includes(m.ma) || m.ma === dang).map(m => ({ ma: m.ma, chu: m.ten }));
+    };
+    // Chọn mức thì "Tiếp tục ở tháng sau" tự chọn theo vai của mức; cô đổi được.
+    const TIEP_THEO_VAI = { 'day-moi': 'hoc-moi', 'on-tap': 'on-tap', 'hoan-thanh': '' };
 
     // Thẻ ba phần theo đúng thứ tự bốn tab của trường, không theo thứ tự máy chủ gửi.
     const thuTu = Object.keys(this.TEN_CT);
@@ -1439,13 +1461,14 @@ App.views.hanhtrinh = {
               ${duocNhin ? `
                 <div style="width:100%">
                   <div class="small muted">Mức độ</div>
-                  ${hangNut('ht-kh-md', b.id, t.ma, this.chonDuoc(d.mucDo, b.mucDo).map(m => ({ ma: m.ma, chu: `${m.chuCai} · ${m.ten}` })), b.mucDo)}
+                  ${hangNut('ht-kh-md', b.id, t.ma, nutMuc(t.ma, b.mucDo), b.mucDo)}
                   <div class="small muted" style="margin-top:8px">Tiếp tục ở tháng sau</div>
-                  ${hangNut('ht-kh-tt', b.id, t.ma, (d.tiepTuc || []).map(m => ({ ma: m.ma, chu: m.ten })), b.tiepTuc, 'Không')}
+                  ${hangNut('ht-kh-tt', b.id, t.ma, nutTiep(t.ma, b.tiepTuc), b.tiepTuc, 'Không')}
                 </div>`
-                : (b.mucDo ? UI.badge(chu(b.mucDo), MAU[b.mucDo] || 'gray') : '')}
+                : (b.mucDo ? UI.badge(chu(t.ma, b.mucDo), mau(t.ma, b.mucDo)) : '')}
             </div>`).join('')}`).join('')
             : '<div class="muted small">Tháng này chưa có bài nào ở phần này.</div>'}
+          ${duocNhin ? this.thangCuaPhan(thang(t.ma)) : ''}
           ${duocNhin ? `<button class="btn primary block mt-8" data-ht-kh-luu="${UI.esc(t.ma)}">${UI.icon('check', 16)} Lưu phần nhìn lại</button>` : ''}
         </div>`;
     }).join('');
@@ -1455,30 +1478,36 @@ App.views.hanhtrinh = {
         <div class="field" style="margin:0"><label>Tháng</label>
           <input type="month" id="ht-kh-thang" value="${UI.esc(this._thangKH)}"></div>
         <div class="muted small mt-8" style="line-height:1.6">
-          Cuối tháng cô nhìn lại từng bài bằng <b>chữ quy ước</b>
-          (${this.chonDuoc(d.mucDo, '').map(m => `${UI.esc(m.chuCai)} = ${UI.esc(m.ten.toLowerCase())}`).join(', ')}).
-          "Chưa quan sát thấy" là cô chưa có dịp thấy, <b>không phải bé không làm được</b>.
-          Bài ở mức ${['da-vung', 'vuot-troi'].map(ma => UI.esc(((d.mucDo || []).find(m => m.ma === ma) || {}).chuCai || '')).join(' hoặc ')} được tính là "Đã thấy con làm được" và tự điền vào bản nháp
+          Cuối tháng cô nhìn lại từng bài bằng <b>chữ quy ước</b> — mỗi phần một thang của nhà trường,
+          ghi ngay dưới phần đó. Mức "chưa dạy / chưa giới thiệu" là việc của cô, <b>không phải bé không làm được</b>.
+          Chọn mức thì "Tiếp tục ở tháng sau" tự chọn theo mức, cô đổi được.
+          Bài ở mức cao được tính là "Đã thấy con làm được" và tự điền vào bản nháp
           Báo cáo tháng ở ô còn trống — cô vẫn đọc lại trước khi gửi. Gia đình chỉ thấy tên bài, không thấy mức độ.
         </div>
-        ${this.chonDuoc(d.mucDo, '').filter(m => m.dienGiai).map(m => `
-          <div class="small ht-kh-dien-giai" style="line-height:1.6"><b>${UI.esc(`${m.chuCai} · ${m.ten}`)}</b> — ${UI.esc(m.dienGiai)}</div>`).join('')}
         ${k ? '' : '<div class="muted small mt-8">Tháng này bé chưa có kế hoạch — cô lập ở mục Kế hoạch của bé.</div>'}
       </div>
       ${k ? phan : ''}`;
 
     const oThang = document.getElementById('ht-kh-thang');
     if (oThang) oThang.onchange = () => { this._thangKH = oThang.value; this.veKeHoachCo(vung, be); };
+    const datHang = (hang, moi) => {
+      hang.dataset.gt = moi;
+      for (const y of hang.querySelectorAll('.ht-kh-nut')) {
+        y.classList.toggle('primary', y.dataset.gt === moi);
+        y.classList.toggle('outline', y.dataset.gt !== moi);
+        y.setAttribute('aria-pressed', y.dataset.gt === moi ? 'true' : 'false');
+      }
+    };
     for (const hang of vung.querySelectorAll('.ht-kh-chon')) {
       for (const b of hang.querySelectorAll('.ht-kh-nut')) {
         b.onclick = () => {
           const moi = hang.dataset.gt === b.dataset.gt ? '' : b.dataset.gt;
-          hang.dataset.gt = moi;
-          for (const y of hang.querySelectorAll('.ht-kh-nut')) {
-            y.classList.toggle('primary', y.dataset.gt === moi);
-            y.classList.toggle('outline', y.dataset.gt !== moi);
-            y.setAttribute('aria-pressed', y.dataset.gt === moi ? 'true' : 'false');
-          }
+          datHang(hang, moi);
+          if (!moi || !hang.classList.contains('ht-kh-md')) return;
+          const m = thang(hang.dataset.ct).find(y => y.ma === moi);
+          const tt = vung.querySelector(`.ht-kh-tt[data-bai-id="${CSS.escape(hang.dataset.baiId)}"]`);
+          const gt = m && TIEP_THEO_VAI[m.vaiTro];
+          if (tt && gt !== undefined && (!gt || tt.querySelector(`.ht-kh-nut[data-gt="${gt}"]`))) datHang(tt, gt);
         };
       }
     }
@@ -1496,6 +1525,18 @@ App.views.hanhtrinh = {
         } catch (err) { UI.toast(err.message, 'error'); }
       };
     }
+  },
+
+  // Thang của một phần ngay dưới danh sách bài: "M = thành thạo, W = …" và
+  // diễn giải từng mức đang dùng.
+  thangCuaPhan(ds) {
+    const dung = this.chonDuoc(ds, '');
+    if (!dung.length) return '';
+    return `
+      <div class="small muted ht-kh-thang-ct" style="line-height:1.6;margin-top:8px">${dung.map(m =>
+        UI.esc(m.chuCai ? `${m.chuCai} = ${m.ten.toLowerCase()}` : m.ten)).join(', ')}</div>
+      ${dung.filter(m => m.dienGiai).map(m => `
+        <div class="small ht-kh-dien-giai" style="line-height:1.6"><b>${UI.esc(m.chuCai ? `${m.chuCai} · ${m.ten}` : m.ten)}</b> — ${UI.esc(m.dienGiai)}</div>`).join('')}`;
   },
 
   // `nut`: nút thao tác của cô dưới thẻ (vd "Kể cho gia đình" ở tab chương trình).

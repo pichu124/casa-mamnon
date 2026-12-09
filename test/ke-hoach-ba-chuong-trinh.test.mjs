@@ -354,7 +354,8 @@ try {
     const s5 = await luuT(T2, 'chu-nhiem', [{ studentId: 's5', capNhatLucGoc: null, baiHoc: [{ baiHocId: thapHong.id, nhan: 'hoc-moi' }] }]);
     let k5 = (await beT(T2, 's5')).ke;
     const nl = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: k5.id,
-      baiHoc: [{ id: k5.baiHoc.find(b => b.baiHocId === thapHong.id).id, mucDo: 'da-vung', tiepTuc: 'mo-rong' }] } });
+      // Thang Montessori (09/12, mục 9) không còn S — dùng W · Đang tập luyện.
+      baiHoc: [{ id: k5.baiHoc.find(b => b.baiHocId === thapHong.id).id, mucDo: 'dang-hinh-thanh', tiepTuc: 'mo-rong' }] } });
     check('(dựng cảnh) s5: Tháp hồng nhìn lại "Mở rộng ở tháng sau"', s5.status === 200 && nl.status === 200, [s5.data, nl.data]);
     const gy = await req('GET', `/api/kehoachbe/goi-y?studentId=s5&thang=${T3}`, { cookie: GV });
     const g = ((gy.data || {}).baiHoc || []).find(b => b.baiHocId === thapHong.id);

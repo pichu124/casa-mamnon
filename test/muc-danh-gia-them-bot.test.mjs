@@ -142,8 +142,17 @@ try {
     const d = (await req('GET', `/api/kehoachbe?classId=c1&thang=${THANG}`, { cookie: GV })).data || {};
     const ht = (d.mucDo || []).find(m => m.ma === HT_MA);
     check('màn nhìn lại nhận HT kèm ký tự và diễn giải', ht?.chuCai === 'HT' && ht?.ten === 'Hoàn thành' && /trọn việc/.test(ht?.dienGiai || ''), ht);
+    // Từ 09/12 (mục 9) nhìn lại cuối tháng theo THANG CỦA CHƯƠNG TRÌNH; mức
+    // trường thêm vào bộ chung nằm ngoài thang Montessori nên không chọn MỚI
+    // được ở đây (thêm mức cho Kế hoạch là việc của thang theo chương trình).
+    // Bản đã lưu HT trước ngày đổi thang vẫn đọc ra chữ và lưu lại được —
+    // phần còn lại của bài (báo cáo, Excel) đọc chính bản ấy.
+    const moiHt = await nhinLai(ke1, [{ id: dongBai(ke1, thapHong.id), mucDo: HT_MA, tiepTuc: '' }]);
+    check('mức bộ chung ngoài thang Montessori: chọn MỚI ở Kế hoạch → 400', moiHt.status === 400, moiHt.data);
+    sql(c => c.prepare(`INSERT INTO kehoachbe_bai_muc_do (mucBaiId, mucDo, tiepTuc, nguoiGhi, capNhatLuc)
+                        VALUES (?, ?, '', 't1', ?)`).run(dongBai(ke1, thapHong.id), HT_MA, new Date().toISOString()));
     const r = await nhinLai(ke1, [{ id: dongBai(ke1, thapHong.id), mucDo: HT_MA, tiepTuc: '' }]);
-    check('cô nhìn lại một bài bằng HT', r.status === 200, r.data);
+    check('bài đang mang sẵn HT (bản cũ): gửi lại nguyên vẫn lưu được', r.status === 200, r.data);
     const r3 = await nhinLai(ke3, [{ id: dongBai(ke3, rotNuoc.id), mucDo: 'vuot-troi', tiepTuc: '' }]);
     check('đối chứng — bé s3 nhìn lại bằng "Vượt trội" (sẽ ẩn ở mục [7])', r3.status === 200, r3.data);
     const sau = ((await req('GET', `/api/kehoachbe?classId=c1&thang=${THANG}`, { cookie: GV })).data.danhSach || [])
@@ -230,7 +239,9 @@ try {
     check('màn của cô vẫn tra ra chữ "Vượt trội" cho bản cũ, kèm cờ đã ẩn', vt?.ten === 'Vượt trội' && vt?.an === true, vt);
     const giu = await nhinLai(ke3, [{ id: dongBai(ke3, rotNuoc.id), mucDo: 'vuot-troi', tiepTuc: '' }]);
     check('ô ĐANG MANG mức đã ẩn: gửi lại nguyên vẫn lưu được (bản cũ không vỡ)', giu.status === 200, giu.data);
-    const moi = await nhinLai(ke1, [{ id: dongBai(ke1, thapHong.id), mucDo: 'vuot-troi', tiepTuc: '' }]);
+    // Kế hoạch của bé theo thang Montessori (09/12): mức đã ẩn ở THANG ấy là
+    // "Đã vững" (S) — chọn mới thì từ chối, như luật bớt = ẩn của bộ chung.
+    const moi = await nhinLai(ke1, [{ id: dongBai(ke1, thapHong.id), mucDo: 'da-vung', tiepTuc: '' }]);
     check('chọn MỚI mức đã ẩn ở ô khác → từ chối', moi.status === 400, moi.status);
     check('dữ liệu cũ không mất: bản ghi "vuot-troi" vẫn nằm trong cơ sở dữ liệu',
       sql(c => c.prepare("SELECT COUNT(*) AS n FROM kehoachbe_bai_muc_do WHERE mucDo = 'vuot-troi'").get().n) === 1);

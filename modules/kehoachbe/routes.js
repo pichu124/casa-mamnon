@@ -1075,6 +1075,9 @@ module.exports = (app, { db, modules }) => {
     [mucBaiId, mucDo || '', tiepTuc || '', nguoiGhi || null, luc]);
   }
 
+  // Thang của từng chương trình cho màn hình (09/12, mục 9).
+  const mucDoTheoCt = () => Object.fromEntries(MA_CT.map(c => [c, ndg.choManHinhCt(db, c)]));
+
   // Mức đang lưu của một bài — để ô mang sẵn một mức nhà trường vừa ẩn vẫn
   // lưu lại được (Đ271, `ndg.maHopLe`).
   function mucDoCu(mucBaiId) {
@@ -1281,17 +1284,29 @@ module.exports = (app, { db, modules }) => {
   // Bài cô kết luận "Tiếp tục cùng con" (hoặc tích "tiếp tục ở tháng sau") ở
   // tháng gần nhất được đưa lên sẵn khi lập tháng này. Chỉ là GỢI Ý: màn hình
   // tích sẵn, cô bỏ tích được, và không có gì được ghi cho tới khi cô bấm Lưu.
+  //
+  // Phản hồi trường 09/12 (mục 9): mức nhìn lại tự quyết tháng sau theo VAI
+  // của mức trong thang chương trình của bài — mức hoàn thành thì không gợi ý
+  // (bài vào "Bài đã hoàn thành"), mức ôn tập thì Ôn tập, mức dạy mới thì Dạy
+  // mới. "Tiếp tục ở tháng sau" cô đã chọn luôn thắng. Mức không có vai (bản
+  // cũ mang mã ngoài thang) thì đi luật cũ.
+  function goiYBai(m) {
+    if (MA_TIEP_TUC.includes(m.tiepTuc)) return nhanTiepTuc(m);
+    const vai = m.mucDo ? ndg.vaiTroCua(db, chuongTrinhCuaGoc(m.gocLinhVuc), m.mucDo) : null;
+    if (vai === 'hoan-thanh') return '';
+    if (vai) return vai === 'day-moi' ? 'hoc-moi' : 'on-tap';
+    // "Tiếp tục ở tháng sau" đời cũ: kết luận hai mức → ôn tập như trước.
+    return m.ketQua === 'tiep-tuc' || m.tiepTucThangSau ? nhanTiepTuc(m) : '';
+  }
   function goiYChoThang(studentId, thang) {
     const cu = keGanNhatTruoc(studentId, thang);
     if (!cu) return { tuThang: '', baiHoc: [], muc: [] };
     return {
       tuThang: cu.thang,
       baiHoc: baiCuaKe(cu.id)
-        .filter(m => m.ketQua === 'tiep-tuc' || m.tiepTucThangSau)
-        // "Tiếp tục ở tháng sau": gợi ý đúng nhãn cô chọn (dạy mới · ôn tập ·
-        // mở rộng); cô chưa chọn (kết luận hai mức đời cũ) thì ôn tập như trước.
-        .map(m => ({ baiHocId: m.baiHocId, ten: m.ten, gocLinhVuc: m.gocLinhVuc, nhanXet: m.nhanXet,
-          nhan: nhanTiepTuc(m) })),
+        .map(m => ({ m, nhan: goiYBai(m) }))
+        .filter(x => x.nhan)
+        .map(({ m, nhan }) => ({ baiHocId: m.baiHocId, ten: m.ten, gocLinhVuc: m.gocLinhVuc, nhanXet: m.nhanXet, nhan })),
       muc: mucCuaKe(cu.id)
         .filter(m => m.tiepTucThangSau)
         .map(m => ({ gocLinhVuc: m.gocLinhVuc, noiDung: m.noiDung, nhanXet: m.nhanXet })),
@@ -1720,6 +1735,9 @@ module.exports = (app, { db, modules }) => {
       // Nhìn lại cuối tháng từng bài (góp ý 06/10, mục 7): các mức kèm chữ quy
       // ước và diễn giải, và hai cách "tiếp tục ở tháng sau".
       mucDo: ndg.choManHinh(db),
+      // Thang riêng từng chương trình (09/12, mục 9) — khoá thêm; `mucDo` giữ
+      // bộ chung để app cũ và mã ngoài thang vẫn ra chữ.
+      mucDoTheoCt: mucDoTheoCt(),
       tiepTuc: TIEP_TUC.map(([ma, ten]) => ({ ma, ten })),
       // Kho của CƠ SỞ của nhóm: bỏ môn hiệu trưởng đã tắt (góp ý 18/11).
       baiHoc: danhMucBai({ tat }),
@@ -3588,7 +3606,10 @@ module.exports = (app, { db, modules }) => {
       const coMucDo = Object.prototype.hasOwnProperty.call(m || {}, 'mucDo')
         || Object.prototype.hasOwnProperty.call(m || {}, 'tiepTuc');
       const mucDo = chuoi((m || {}).mucDo, 40);
-      if (mucDo && !ndg.maHopLe(db, mucDo, () => mucDoCu(cu.id))) {
+      // Thang của chương trình của bài (09/12, mục 9). Mã ngoài thang hay mức
+      // đã ẩn chỉ nhận khi ô đang mang sẵn đúng mã ấy (bản cũ lưu lại được).
+      const ctBai = chuongTrinhCuaGoc(baiGoc ? baiGoc.gocLinhVuc : '');
+      if (mucDo && !ndg.maHopLeCt(db, ctBai, mucDo, () => mucDoCu(cu.id))) {
         return res.status(400).json({ error: 'Mức độ chưa hợp lệ — mức này có thể vừa được nhà trường ẩn, cô chọn mức khác nhé' });
       }
       const tiepTuc = chuoi((m || {}).tiepTuc, 20);
@@ -4585,6 +4606,7 @@ module.exports = (app, { db, modules }) => {
       ke: keChoManHinh(ke),
       nhinLai, roiLoTrinh, tuBlockTruoc,
       mucDo: ndg.choManHinh(db),
+      mucDoTheoCt: mucDoTheoCt(),
       tiepTuc: TIEP_TUC_BLOCK.map(([ma, ten]) => ({ ma, ten })),
       loai: LOAI_MUC_TIEU.map(([ma, ten]) => ({ ma, ten })),
       // Quyền soạn của vai (phần Cambridge của nhóm hiện tại); lời nhắn còn tuỳ
@@ -4888,7 +4910,7 @@ module.exports = (app, { db, modules }) => {
       if (!tap.has(id)) return res.status(400).json({ error: 'Có mục tiêu không thuộc kế hoạch block này' });
       const goc = cu.get(id) || { mucDo: '', tiepTuc: '', nhanXet: '' };
       const mucDo = coTruong(m, 'mucDo') ? chuoi(m.mucDo, 40) : goc.mucDo;
-      if (coTruong(m, 'mucDo') && mucDo && !ndg.maHopLe(db, mucDo, () => goc.mucDo)) {
+      if (coTruong(m, 'mucDo') && mucDo && !ndg.maHopLeCt(db, 'nuoc-ngoai', mucDo, () => goc.mucDo)) {
         return res.status(400).json({ error: 'Mức độ chưa hợp lệ — mức này có thể vừa được nhà trường ẩn, cô chọn mức khác nhé' });
       }
       const tiepTuc = coTruong(m, 'tiepTuc') ? chuoi(m.tiepTuc, 20) : goc.tiepTuc;

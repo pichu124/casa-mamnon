@@ -612,9 +612,15 @@ try {
   const ID_EL8 = idMa('2EL.8');
   const mucLa = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL6, mucDo: 'muc-la' }] });
   check('mức lạ → 400', mucLa.status === 400 && /Mức độ chưa hợp lệ/.test(mucLa.data?.error || ''), mucLa.data);
-  const chuaThay = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL6, mucDo: 'chua-quan-sat-thay' }] });
-  check('chỉ "Chưa quan sát thấy", chưa ghi việc làm tiếp → 200 (không kéo nghĩa vụ QUY TẮC 5)',
-    chuaThay.status === 200 && chuaThay.data.nhinLai[ID_EL6]?.mucDo === 'chua-quan-sat-thay', chuaThay.data);
+  // Thang Cambridge (chủ dự án chốt 09/12): bốn mức của trường, không có
+  // "Chưa quan sát thấy" — mức "chưa" của thang là "Chưa dạy" (chua-day).
+  const ngoaiThang = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL6, mucDo: 'chua-quan-sat-thay' }] });
+  const moiMontessori = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL6, mucDo: 'da-gioi-thieu' }] });
+  check('mức ngoài thang Cambridge ("Chưa quan sát thấy", "Đã giới thiệu" của Montessori) ghi mới → 400',
+    ngoaiThang.status === 400 && moiMontessori.status === 400, [ngoaiThang.data, moiMontessori.data]);
+  const chuaThay = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL6, mucDo: 'chua-day' }] });
+  check('chỉ "Chưa dạy", chưa ghi việc làm tiếp → 200 (không kéo nghĩa vụ QUY TẮC 5)',
+    chuaThay.status === 200 && chuaThay.data.nhinLai[ID_EL6]?.mucDo === 'chua-day', chuaThay.data);
   const vungKhong = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL8, mucDo: 'da-vung' }] });
   check('"Đã vững" mà ở lớp / ở nhà đều trống → 400 câu QUY TẮC 5, không ghi gì',
     vungKhong.status === 400 && /^Mỗi nhận định đi kèm một việc làm tiếp/.test(vungKhong.data?.error || '')
@@ -625,7 +631,7 @@ try {
   check('"Đã vững" kèm "ở nhà" → 200', vungCo.status === 200 && vungCo.data.nhinLai[ID_EL8]?.mucDo === 'da-vung' && vungCo.data.oNha, vungCo.data);
   const giu = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL6, nhanXet: 'Con hát to (thử)' }] });
   check('KHÔNG GỬI = KHÔNG ĐỤNG: chỉ gửi ghi chú → mức cũ và "ở nhà" giữ nguyên',
-    giu.status === 200 && giu.data.nhinLai[ID_EL6]?.mucDo === 'chua-quan-sat-thay' && giu.data.nhinLai[ID_EL6]?.nhanXet === 'Con hát to (thử)'
+    giu.status === 200 && giu.data.nhinLai[ID_EL6]?.mucDo === 'chua-day' && giu.data.nhinLai[ID_EL6]?.nhanXet === 'Con hát to (thử)'
       && giu.data.oNha === 'Cùng con hát bài chào buổi sáng (thử)', giu.data);
   const xoaNha = await nhinLai(GVNN, { id: KE1, oNha: '' });
   check('xoá trắng "ở nhà" khi còn nhận định "Đã vững" → 400 (QUY TẮC 5 xét sau khi lưu)', xoaNha.status === 400, xoaNha.data);
@@ -877,8 +883,8 @@ try {
   const kN = await xemBlock('s1', GVNN, '&soBlock=1');
   check('màn cô (nháp sau mở lại): mục tiêu đúng bằng bản chụp — 2EL.2 còn, mục mới của lộ trình không lẫn vào',
     kN.status === 200 && kN.data.ke?.trangThai === 'nhap' && bang(idsCua(kN.data.block), banN), [idsCua(kN.data.block).size, banN.size]);
-  const nlX = await nhinLai(GVNN, { id: KE1B1, muc: [{ baiHocId: ID_X, mucDo: 'chua-quan-sat-thay' }] });
-  const nlN = await nhinLai(GVNN, { id: KE1B1, muc: [{ baiHocId: ID_N, mucDo: 'chua-quan-sat-thay' }] });
+  const nlX = await nhinLai(GVNN, { id: KE1B1, muc: [{ baiHocId: ID_X, mucDo: 'chua-day' }] });
+  const nlN = await nhinLai(GVNN, { id: KE1B1, muc: [{ baiHocId: ID_N, mucDo: 'chua-day' }] });
   check('nhìn lại khi đang nháp: mục của bản chụp ghi được (200); mục chỉ có trong lộ trình hôm nay → 400',
     nlX.status === 200 && nlN.status === 400, [nlX.data, nlN.data]);
   const guiN = await guiDuyet(GVNN, { studentId: 's1', soBlock: 1 });
