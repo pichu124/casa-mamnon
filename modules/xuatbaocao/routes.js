@@ -855,9 +855,21 @@ module.exports = (app, { db, modules }) => {
       if (!mucDaTra.has(khoa)) mucDaTra.set(khoa, ndg.timMucCt(db, ct, ma));
       return mucDaTra.get(khoa);
     };
+    // Mức ngoài thang mà ký tự trùng một chữ của thang (bản cũ "Chưa quan sát
+    // thấy" là N, trùng N "Đang hình thành" của Thể chất) thì ghi nguyên chữ,
+    // để một ký tự không mang hai nghĩa trong cùng chương trình.
+    const chuCuaThang = new Map();
+    const trungThang = (ct, k) => {
+      if (!chuCuaThang.has(ct)) chuCuaThang.set(ct, new Set(ndg.boMucCt(db, ct).map(x => String(x.kyTu || '').toUpperCase())));
+      return chuCuaThang.get(ct).has(String(k || '').toUpperCase());
+    };
     const kyTu = (g, ma) => {
       const m = ma ? mucCua(g, ma) : null;
-      return m ? m.kyTu || m.nhan : '';
+      if (!m) return '';
+      // Bản cũ "Chưa quan sát thấy" (ba thang nay không có mức này, chủ dự án chốt
+      // 09/12/2026) luôn ghi nguyên chữ — đọc thẳng được, không phải tra chú giải.
+      if (!m.kyTu || ma === 'chua-quan-sat-thay' || (m.ngoaiThang && trungThang(ctCuaGoc(g), m.kyTu))) return m.nhan;
+      return m.kyTu;
     };
     const chuongTrinh = (g) => nhomCo.CHUONG_TRINH[ctCuaGoc(g)] || '';
 

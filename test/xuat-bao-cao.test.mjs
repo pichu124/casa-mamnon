@@ -481,7 +481,7 @@ console.log('\n[8] Kế hoạch của bé');
   check('Thể chất: mức dang-hinh-thanh ra chữ N của thang P.E (bộ chung là W)',
     bai('Ném bóng trúng đích')[8] === 'N', bai('Ném bóng trúng đích'));
   check('mức ngoài thang (trường tự thêm vào bộ chung) vẫn ra chữ', bai('Animals')[8] === 'HT', bai('Animals'));
-  check('"Chưa quan sát thấy" (thang không gán chữ cái) ra nguyên chữ, không để ô trống',
+  check('"Chưa quan sát thấy" bản cũ (ngoài ba thang) ra nguyên chữ, không để ô trống',
     bai('Colours')[8] === 'Chưa quan sát thấy', bai('Colours'));
   const chuGiai = (t.bang || []).find(b => b.ten === 'Chú giải') || { hang: [] };
   const giai = (ct, chu) => chuGiai.hang.find(h => h && h[0] === ct && h[1] === chu) || [];
