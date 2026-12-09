@@ -843,6 +843,40 @@ module.exports = (app, { db, modules }) => {
     console.error('[baocaohoctap] chưa tạo được bản mới của mẫu báo cáo tháng 3–6:', err && err.message);
   }
 
+  // MẪU CỦA HAI LOẠI BÁO CÁO MỚI (Đ281, phản hồi 09/12 mục 8) — chạy MỘT lần lúc
+  // khởi động: trường chưa có mẫu "thể chất" hay "Cambridge" nào thì tạo một mẫu
+  // khởi đầu, để cô thể chất / cô nước ngoài mở báo cáo được ngay mà văn phòng
+  // không phải tự dựng. Đã có mẫu loại ấy (kể cả mẫu tắt) thì không đụng tới.
+  const DOT_MAU_LOAI_MOI = 'd281-mau-the-chat-va-cambridge-block';
+  const IV_TC = ['IV. GIÁO DỤC THỂ CHẤT', 'PHYSICAL EDUCATION'];
+  const MAU_LOAI_MOI = [
+    { loai: 'thechat', ten: 'Báo cáo thể chất tháng', tuThang: 0, denThang: 72, dong: [
+      { nhom: IV_TC[0], nhomEn: IV_TC[1], tieuDe: 'Bài học thể chất trong tháng', tieuDeEn: 'P.E lessons this month', kieu: 'chu', gocLinhVuc: 'the-chat' },
+      { nhom: IV_TC[0], nhomEn: IV_TC[1], tieuDe: 'Nhận xét chung', tieuDeEn: 'General comment', kieu: 'chu' },
+    ] },
+    { loai: 'cambridge', ten: 'Báo cáo Cambridge theo block', tuThang: 36, denThang: 72, dong: [
+      { nhom: 'CAMBRIDGE', nhomEn: 'CAMBRIDGE', tieuDe: 'Nhận xét chung', tieuDeEn: 'General comment', kieu: 'chu' },
+    ] },
+  ];
+  function taoMauLoaiMoi() {
+    const da = db.first('baocaohoctap_dot_nap', 'SELECT dot FROM baocaohoctap_dot_nap WHERE dot = ?', [DOT_MAU_LOAI_MOI]);
+    if (da) return;
+    db.tx(() => {
+      for (const m of MAU_LOAI_MOI) {
+        const co = db.first('baocaohoctap_mau', 'SELECT id FROM baocaohoctap_mau WHERE loai = ? LIMIT 1', [m.loai]);
+        if (co) continue;
+        const kq = ghiMau({ id: null }, m, null);
+        if (kq.status !== 200) throw new Error(kq.body.error);
+      }
+      db.insert('baocaohoctap_dot_nap', { dot: DOT_MAU_LOAI_MOI, luc: ngay.bayGio() });
+    });
+  }
+  try {
+    taoMauLoaiMoi();
+  } catch (err) {
+    console.error('[baocaohoctap] chưa tạo được mẫu báo cáo thể chất / Cambridge theo block:', err && err.message);
+  }
+
   app.post('/api/baocaohoctap/mau', requireRole('admin'), chiNguoiSoanMau,
     (req, res) => traVe(res, ghiMau(req.user, req.body || {}, null)));
 
