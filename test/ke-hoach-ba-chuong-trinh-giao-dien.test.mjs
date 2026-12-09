@@ -12,7 +12,11 @@
 //      mở lại màn thấy đúng lý do.
 //   5. Kho bài học có lọc lứa và ô tích lứa khi sửa bài.
 //   6. Khổ điện thoại: không cuộn ngang.
+//   7. Phản hồi 09/12 mục 10: Montessori & KNS, Thể chất chỉ Dạy mới → Ôn tập →
+//      bỏ; chip "Mở rộng" đã lưu vẫn hiện, bấm là về bỏ; Cambridge giữ Mở rộng.
 import { chromium } from 'playwright';
+import Database from 'better-sqlite3';
+import path from 'path';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem,
   CHROMIUM, tatBannerMoiCai, batPhanHe, goCoNuocNgoaiMau,
@@ -91,6 +95,13 @@ try {
     s1Bai = await chip.getAttribute('data-bai');
     await chip.click();
     check('bấm một lần ra đúng chữ "Dạy mới"', /· Dạy mới$/.test((await chip.innerText()).trim()), await chip.innerText());
+    // 09/12 mục 10: vòng bấm Montessori chỉ còn Dạy mới → Ôn tập → bỏ.
+    const vong = [];
+    for (let i = 0; i < 3; i++) { await chip.click(); vong.push(await chip.getAttribute('data-nhan')); }
+    check('bấm tiếp: Ôn tập → bỏ tích → Dạy mới (không còn "Mở rộng")', vong.join('|') === 'on-tap||hoc-moi', vong);
+    const huongDan = await page.locator('.card:has(#kb-goc)').innerText();
+    check('lời hướng dẫn: "bấm một lần là Dạy mới, lần nữa là Ôn tập, lần nữa là bỏ", không nhắc Mở rộng',
+      /bấm một lần là\s+Dạy mới, lần nữa là Ôn tập, lần nữa là bỏ/.test(huongDan) && !/Mở rộng/.test(huongDan), huongDan);
     await page.click('#kb-luu');
     await page.waitForTimeout(1500);
     await moMan('#/kehoachbe');
@@ -114,6 +125,12 @@ try {
     await page.waitForTimeout(500);
     check('tab Cambridge: một lĩnh vực nên không cần ô chọn lĩnh vực', await page.locator('#kb-goc').count() === 0);
     check('tab Cambridge VẪN có bài để tích (phần này còn nháp)', await page.locator('.kb-vung[data-goc="cambridge"] .kb-bai').count() > 0);
+    const camChip = page.locator('.kb-vung[data-goc="cambridge"] .kb-bai').first();
+    const khoiCam = camChip.locator('xpath=ancestor::details[1]');
+    if (await khoiCam.count() && !(await khoiCam.evaluate(el => el.open))) await khoiCam.locator(':scope > summary').click();
+    const vongCam = [];
+    for (let i = 0; i < 4; i++) { await camChip.click(); vongCam.push(await camChip.getAttribute('data-nhan')); }
+    check('Cambridge (lập theo tháng) giữ vòng Dạy mới → Ôn tập → Mở rộng → bỏ', vongCam.join('|') === 'hoc-moi|on-tap|mo-rong|', vongCam);
   }
 
   // =========================================================================
@@ -164,6 +181,9 @@ try {
   // =========================================================================
   console.log('\n[6] Cô mở lại màn: thấy phần bị gửi lại kèm lý do; khổ điện thoại không cuộn ngang');
   {
+    // Bài s1 đã lưu nhãn "Mở rộng" từ trước 09/12 (ghi thẳng như dữ liệu cũ).
+    const c = new Database(path.join(DIR, 'school.db'));
+    try { c.prepare("UPDATE kehoachbe_muc_bai SET nhan = 'mo-rong' WHERE baiHocId = ? AND keId IN (SELECT id FROM kehoachbe_ke WHERE studentId = 's1')").run(s1Bai); } finally { c.close(); }
     await dangNhap('giaovien', '123456');
     await moMan('#/kehoachbe');
     await page.selectOption('#kb-be', 's1');
@@ -171,6 +191,16 @@ try {
     const t = await chu();
     check('thẻ bé hiện "Quản lý gửi lại" kèm đúng lý do', /Quản lý gửi lại: Cô ghi rõ thêm bài cho lĩnh vực Toán/.test(t), t.slice(0, 400));
     check('phần bị gửi lại thì cô sửa tiếp được (chip bấm được)', await page.locator('.kb-bai').count() > 0);
+    await page.selectOption('#kb-goc', 'giac-quan');
+    await page.waitForTimeout(300);
+    const cu = page.locator(`.kb-bai[data-be="s1"][data-bai="${s1Bai}"]`);
+    check('chip "Mở rộng" đã lưu vẫn hiện đúng chữ', (await cu.getAttribute('data-nhan')) === 'mo-rong' && /· Mở rộng$/.test((await cu.innerText()).trim()),
+      await cu.innerText());
+    await cu.click();
+    const sau1 = await cu.getAttribute('data-nhan');
+    await cu.click();
+    const sau2 = await cu.getAttribute('data-nhan');
+    check('bấm chip "Mở rộng" cũ: về bỏ tích, bấm tiếp là Dạy mới', sau1 === '' && sau2 === 'hoc-moi', [sau1, sau2]);
     const tran = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     check('không cuộn ngang trên khổ điện thoại', tran <= 1, `tràn ${tran}px`);
   }

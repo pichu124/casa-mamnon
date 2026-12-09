@@ -5,11 +5,15 @@
 // Mỗi chương trình (Montessori & KNS / Cambridge / P.E) có thang riêng, hiệu
 // trưởng chỉnh được. Bài này chốt:
 //   1. Ba thang mặc định ra đúng ký tự, đúng chữ hai tiếng, đúng vai trò.
-//   2. "Chưa quan sát thấy" luôn có ở cả ba, xám, không ẩn được (QUY TẮC 2).
+//   2. Ba thang chỉ có bốn mức của trường, KHÔNG có "Chưa quan sát thấy" (chủ
+//      dự án chốt 09/12/2026: bài đã vào kế hoạch dạy thì cô phải dạy). Bản ghi
+//      cũ mang mã ấy vẫn đọc ra chữ, xám, từ bộ mức chung; bộ mức chung giữ nó.
+//      Riêng nguyên cụm "Đạt yêu cầu" được làm nhãn (chủ dự án duyệt 09/12/2026);
+//      mọi chữ "Đạt" khác vẫn bị chặn.
 //   3. Mã cũ — năm mã gốc và mã `muc_*` trường tự thêm — luôn tra ra chữ,
 //      không bao giờ trống, kể cả khi mã không thuộc thang của chương trình.
 //   4. Đường ghi có người gác: chữ xếp loại tiếng Việt và tiếng Anh, phần trăm,
-//      con số, ẩn "Chưa quan sát thấy", trùng chữ, ngoài 2–8 mức — đều bị từ
+//      con số, mã lạ, trùng chữ, ngoài 2–8 mức — đều bị từ
 //      chối, và một dòng sai là cả lượt không ghi gì (QUY TẮC 4).
 //   5. Bộ mức chung (`boMuc`, `choManHinh`) không đổi một byte; không bản ghi
 //      mức độ nào của bé bị đụng tới.
@@ -67,10 +71,8 @@ try {
   {
     check('ba chương trình đúng ba nhóm cô', JSON.stringify(ndg.CHUONG_TRINH_CT) === JSON.stringify(['chu-nhiem', 'nuoc-ngoai', 'the-chat']),
       ndg.CHUONG_TRINH_CT);
-    const cqst = ['chua-quan-sat-thay', '', 'Chưa quan sát thấy', 'Not yet observed', 'on-tap', false];
     check('Montessori & KNS: NA · P · W · M, "Đã vững" còn nhưng ẩn', JSON.stringify(tom('chu-nhiem')) === JSON.stringify([
       ['chua-day', 'NA', 'Chưa giới thiệu', 'Not yet presented', 'day-moi', false],
-      cqst,
       ['da-gioi-thieu', 'P', 'Đã giới thiệu', 'Presented', 'on-tap', false],
       ['dang-hinh-thanh', 'W', 'Đang tập luyện', 'Working / Practicing', 'on-tap', false],
       ['vuot-troi', 'M', 'Thành thạo', 'Mastered', 'hoan-thanh', false],
@@ -78,14 +80,12 @@ try {
     ]), tom('chu-nhiem'));
     check('Cambridge: NA · W · S · M', JSON.stringify(tom('nuoc-ngoai')) === JSON.stringify([
       ['chua-day', 'NA', 'Chưa dạy', 'Not yet taught', 'day-moi', false],
-      cqst,
       ['dang-hinh-thanh', 'W', 'Đang thực hành', 'Working towards', 'on-tap', false],
-      ['da-vung', 'S', 'Tiến bộ vững', 'Strong progress', 'on-tap', false],
+      ['da-vung', 'S', 'Đạt yêu cầu', 'Strong progress', 'on-tap', false],
       ['vuot-troi', 'M', 'Thuần thục', 'Mastered', 'hoan-thanh', false],
     ]), tom('nuoc-ngoai'));
     check('P.E: NA · N · S · M', JSON.stringify(tom('the-chat')) === JSON.stringify([
       ['chua-day', 'NA', 'Chưa dạy', 'Not yet taught', 'day-moi', false],
-      cqst,
       ['dang-hinh-thanh', 'N', 'Đang hình thành', 'Developing', 'on-tap', false],
       ['da-vung', 'S', 'Đã vững', 'Secure', 'on-tap', false],
       ['vuot-troi', 'M', 'Vượt trội', 'Mastered', 'hoan-thanh', false],
@@ -103,8 +103,12 @@ try {
       moiVai.every(v => ['day-moi', 'on-tap', 'hoan-thanh'].includes(v)), moiVai);
     check('mã không có trong thang thì không có vai trò', ndg.vaiTroCua(db, 'the-chat', 'khong-co') === null);
 
-    // Mỗi thang đều đủ năm mã gốc: bản ghi cũ không mã nào rơi khỏi thang.
-    check('mỗi thang có đủ năm mã gốc', ndg.CHUONG_TRINH_CT.every(ct => ndg.MA.every(ma => ndg.boMucCt(db, ct).some(m => m.ma === ma))));
+    // Mỗi thang đủ bốn mã gốc, trừ "Chưa quan sát thấy" — mã ấy không thuộc thang nào.
+    const MA_THANG = ndg.MA.filter(ma => ma !== 'chua-quan-sat-thay');
+    check('mỗi thang có đủ bốn mã gốc (trừ "Chưa quan sát thấy")', ndg.CHUONG_TRINH_CT.every(ct => MA_THANG.every(ma => ndg.boMucCt(db, ct).some(m => m.ma === ma))));
+    check('không thang nào có "Chưa quan sát thấy"', ndg.CHUONG_TRINH_CT.every(ct => !ndg.boMucCt(db, ct).some(m => m.ma === 'chua-quan-sat-thay')));
+    check('mỗi thang đúng bốn mức đang hiện', ndg.CHUONG_TRINH_CT.every(ct => hien(ct).length === 4),
+      ndg.CHUONG_TRINH_CT.map(ct => hien(ct).map(m => m.kyTu)));
     check('chỉ thêm đúng MỘT mã mới (da-gioi-thieu)',
       JSON.stringify([...new Set(ndg.CHUONG_TRINH_CT.flatMap(ct => ndg.boMucCt(db, ct).map(m => m.ma)))].filter(ma => !ndg.MA.includes(ma)))
         === JSON.stringify(['da-gioi-thieu']));
@@ -115,25 +119,30 @@ try {
       const r = ndg.ghiBoMucCt(db, ct, dongGhi(ct), null);
       check(`${ct}: ghi lại nguyên thang mặc định được`, r && r.ok && JSON.stringify(r.boMuc) === JSON.stringify(ndg.boMucCt(db, ct)), r);
     }
-    check('…và đọc ra vẫn y như mặc định', JSON.stringify(tom('the-chat')[3]) === JSON.stringify(['da-vung', 'S', 'Đã vững', 'Secure', 'on-tap', false]));
+    check('…và đọc ra vẫn y như mặc định', JSON.stringify(tom('the-chat')[2]) === JSON.stringify(['da-vung', 'S', 'Đã vững', 'Secure', 'on-tap', false]));
 
     const theo = ndg.theoCt(db);
     check('theoCt trả về cả ba thang', JSON.stringify(Object.keys(theo)) === JSON.stringify(ndg.CHUONG_TRINH_CT)
       && JSON.stringify(theo['the-chat']) === JSON.stringify(ndg.boMucCt(db, 'the-chat')), Object.keys(theo));
     const mh = ndg.choManHinhCt(db, 'nuoc-ngoai');
     check('choManHinhCt mang tên trường màn hình đang đọc (ten / chuCai) cộng tenEn, vaiTro',
-      mh.find(m => m.ma === 'da-vung').ten === 'Tiến bộ vững' && mh.find(m => m.ma === 'da-vung').chuCai === 'S'
+      mh.find(m => m.ma === 'da-vung').ten === 'Đạt yêu cầu' && mh.find(m => m.ma === 'da-vung').chuCai === 'S'
       && mh.find(m => m.ma === 'da-vung').tenEn === 'Strong progress' && mh.find(m => m.ma === 'vuot-troi').vaiTro === 'hoan-thanh', mh);
     check('chương trình lạ: thang rỗng', JSON.stringify(ndg.boMucCt(db, 'khong-co')) === '[]');
   }
 
   // =========================================================================
-  console.log('\n[2] "Chưa quan sát thấy": có ở cả ba, xám, không ký tự, không màu cảnh báo');
+  console.log('\n[2] "Chưa quan sát thấy": ngoài ba thang, bản cũ vẫn đọc ra chữ, xám; bộ chung giữ nguyên');
   {
     for (const ct of ndg.CHUONG_TRINH_CT) {
       const m = ndg.timMucCt(db, ct, 'chua-quan-sat-thay');
-      check(`${ct}: có, xám, không ký tự, không ẩn`, m && m.mau === 'gray' && m.kyTu === '' && m.an === false, m);
+      check(`${ct}: bản cũ tra ra "Chưa quan sát thấy" từ bộ chung, xám, ngoài thang`,
+        m && m.nhan === 'Chưa quan sát thấy' && m.mau === 'gray' && m.ngoaiThang === true, m);
+      check(`${ct}: ô mới không chọn được`, ndg.maHopLeCt(db, ct, 'chua-quan-sat-thay') === false);
+      check(`${ct}: ô đang mang sẵn thì lưu lại được, không mất`,
+        ndg.maHopLeCt(db, ct, 'chua-quan-sat-thay', () => 'chua-quan-sat-thay') === true);
     }
+    check('bộ mức chung vẫn có "Chưa quan sát thấy", không ẩn', ndg.boMuc(db).some(m => m.ma === 'chua-quan-sat-thay' && !m.an));
     const mau = ndg.CHUONG_TRINH_CT.flatMap(ct => ndg.boMucCt(db, ct).map(m => m.mau));
     check('không thang nào có đỏ hay cam', mau.every(x => ['gray', 'blue', 'green'].includes(x)), mau);
     check('hai mức "chưa" của mọi thang đều xám',
@@ -179,14 +188,16 @@ try {
       check(`  …và không ghi gì: ${ten}`, caiDat(ndg.KHOA_BO_MUC_CT) === truoc);
     };
     const cam = [
-      ['nhan', 'Giỏi'], ['nhan', 'Đạt yêu cầu'], ['nhan', 'Khá'], ['nhan', 'Mức 3'], ['nhan', '80%'],
+      ['nhan', 'Giỏi'], ['nhan', 'Đạt'], ['nhan', 'Chưa đạt'], ['nhan', 'Không đạt'], ['nhan', 'Đạt chuẩn'],
+      ['nhan', 'Đạt yêu cầu cao'], ['nhan', 'Rất đạt yêu cầu'], ['nhanEn', 'Đạt yêu cầu'], ['nhan', 'Khá'], ['nhan', 'Mức 3'], ['nhan', '80%'],
       ['nhanEn', 'Excellent'], ['nhanEn', 'Poor'], ['nhanEn', 'Fail'], ['nhanEn', 'Failed'], ['nhanEn', 'Grade A'],
       ['nhanEn', 'Top score'], ['nhanEn', 'Ranked'], ['nhanEn', 'Level 2'], ['nhanEn', '100%'], ['nhanEn', 'Pass'],
     ];
     for (const [truong, chu] of cam) {
       tuChoi(`${truong} = "${chu}"`, 'nuoc-ngoai', sua('nuoc-ngoai', 'da-vung', { [truong]: chu }), /Không dùng được chữ này/);
     }
-    tuChoi('ẩn "Chưa quan sát thấy"', 'the-chat', sua('the-chat', 'chua-quan-sat-thay', { an: true }), /luôn phải còn/);
+    tuChoi('đưa "Chưa quan sát thấy" vào thang', 'the-chat',
+      [...dongGhi('the-chat'), { ma: 'chua-quan-sat-thay', kyTu: '', nhan: 'Chưa quan sát thấy', nhanEn: 'Not yet observed', vaiTro: 'on-tap' }]);
     tuChoi('vai trò là một con số', 'the-chat', sua('the-chat', 'da-vung', { vaiTro: 2 }), /vai trò/);
     tuChoi('vai trò lạ', 'the-chat', sua('the-chat', 'da-vung', { vaiTro: 'xuat-sac' }), /vai trò/);
     tuChoi('trùng ký tự trong một thang', 'the-chat', sua('the-chat', 'da-vung', { kyTu: 'm' }), /trùng ký tự/);
@@ -195,10 +206,10 @@ try {
     tuChoi('thiếu chữ tiếng Anh', 'the-chat', sua('the-chat', 'da-vung', { nhanEn: '  ' }), /tiếng Anh/);
     tuChoi('ký tự có số', 'the-chat', sua('the-chat', 'da-vung', { kyTu: 'S2' }), /chữ cái/);
     tuChoi('ẩn tới còn một mức', 'the-chat',
-      dongGhi('the-chat').map(d => ({ ...d, an: d.ma !== 'chua-quan-sat-thay' })), /từ 2 đến 8/);
+      dongGhi('the-chat').map(d => ({ ...d, an: d.ma !== 'chua-day' })), /từ 2 đến 8/);
     tuChoi('quá tám mức đang dùng', 'nuoc-ngoai', [...dongGhi('nuoc-ngoai'),
-      ...['Bước một', 'Bước hai', 'Bước ba', 'Bước bốn'].map((n, i) => ({
-        kyTu: ['BA', 'BB', 'BC', 'BD'][i], nhan: n, nhanEn: ['Step one', 'Step two', 'Step three', 'Step four'][i], vaiTro: 'on-tap',
+      ...['Bước một', 'Bước hai', 'Bước ba', 'Bước bốn', 'Bước năm'].map((n, i) => ({
+        kyTu: ['BA', 'BB', 'BC', 'BD', 'BE'][i], nhan: n, nhanEn: ['Step one', 'Step two', 'Step three', 'Step four', 'Step five'][i], vaiTro: 'on-tap',
       }))], /từ 2 đến 8/);
     tuChoi('mã lạ (màn hình cũ)', 'the-chat', [...dongGhi('the-chat'), { ma: 'muc_lala', kyTu: 'L', nhan: 'Lạ', nhanEn: 'Odd', vaiTro: 'on-tap' }], /tải lại trang/);
     tuChoi('chương trình lạ', 'khong-co', dongGhi('the-chat'), /chương trình/);
@@ -227,13 +238,19 @@ try {
     check('mức mới ghi được ở thang của nó', moi && ndg.maHopLeCt(db, 'nuoc-ngoai', moi.ma) === true);
     check('thang Montessori không đổi', JSON.stringify(ndg.boMucCt(db, 'chu-nhiem')) === cnTruoc);
 
-    // Hiện lại "Đã vững" ở Montessori, đổi vai trò "Chưa quan sát thấy".
+    // Hiện lại "Đã vững" ở Montessori, đổi ký tự và vai trò một mức.
     const r2 = ndg.ghiBoMucCt(db, 'chu-nhiem', sua('chu-nhiem', 'da-vung', { an: false }), null);
     check('hiện lại mức đã ẩn', r2.ok && ndg.maHopLeCt(db, 'chu-nhiem', 'da-vung') === true, r2);
-    const r3 = ndg.ghiBoMucCt(db, 'chu-nhiem', sua('chu-nhiem', 'chua-quan-sat-thay', { kyTu: 'O', vaiTro: 'day-moi' }), null);
-    check('"Chưa quan sát thấy" đổi ký tự và vai trò được', r3.ok
-      && ndg.timMucCt(db, 'chu-nhiem', 'chua-quan-sat-thay').kyTu === 'O'
-      && ndg.vaiTroCua(db, 'chu-nhiem', 'chua-quan-sat-thay') === 'day-moi', r3);
+    const r3 = ndg.ghiBoMucCt(db, 'chu-nhiem', sua('chu-nhiem', 'da-gioi-thieu', { kyTu: 'GT', vaiTro: 'day-moi' }), null);
+    check('đổi ký tự và vai trò một mức được', r3.ok
+      && ndg.timMucCt(db, 'chu-nhiem', 'da-gioi-thieu').kyTu === 'GT'
+      && ndg.vaiTroCua(db, 'chu-nhiem', 'da-gioi-thieu') === 'day-moi', r3);
+
+    // Nguyên cụm "Đạt yêu cầu" (gõ khác hoa thường, thừa khoảng trắng) ghi được
+    // ở thang theo chương trình; bộ mức chung vẫn chặn nó.
+    const r4 = ndg.ghiBoMucCt(db, 'the-chat', sua('the-chat', 'da-vung', { nhan: '  đạt   Yêu cầu ' }), null);
+    check('"Đạt yêu cầu" ghi được làm nhãn ở thang theo chương trình', r4.ok, r4);
+    check('…bộ mức chung vẫn chặn "Đạt yêu cầu"', !!ndg.kiemTraNhan('Đạt yêu cầu'));
 
     // Sửa thẳng dưới cơ sở dữ liệu thành chữ cấm: đọc ra về chữ mặc định.
     const v = JSON.parse(caiDat(ndg.KHOA_BO_MUC_CT));
@@ -242,9 +259,10 @@ try {
     const dv = ndg.timMucCt(db, 'the-chat', 'da-vung');
     check('chữ cấm sửa thẳng dưới sổ: về chữ mặc định',
       dv.nhan === 'Đã vững' && dv.nhanEn === 'Secure' && dv.kyTu === 'S' && dv.vaiTro === 'on-tap', dv);
-    check('…và "Chưa quan sát thấy" vẫn không ẩn', ndg.timMucCt(db, 'the-chat', 'chua-quan-sat-thay').an === false);
+    check('…và "Chưa quan sát thấy" sửa thẳng dưới sổ không thành mức của thang',
+      ndg.timMucCt(db, 'the-chat', 'chua-quan-sat-thay').ngoaiThang === true && !ndg.boMucCt(db, 'the-chat').some(m => m.ma === 'chua-quan-sat-thay'));
     db.upsert('settings', { key: ndg.KHOA_BO_MUC_CT, value: 'hỏng' }, ['key']);
-    check('sổ hỏng: về ba thang mặc định, không nổ', hien('the-chat').length === 5 && ndg.timMucCt(db, 'nuoc-ngoai', 'da-vung').nhan === 'Tiến bộ vững');
+    check('sổ hỏng: về ba thang mặc định, không nổ', hien('the-chat').length === 4 && ndg.timMucCt(db, 'nuoc-ngoai', 'da-vung').nhan === 'Đạt yêu cầu');
   }
 
   // =========================================================================

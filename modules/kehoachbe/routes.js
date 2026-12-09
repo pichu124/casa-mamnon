@@ -148,6 +148,17 @@ const NHAN_BAI = [
   ['mo-rong', 'Mở rộng'],
 ];
 const MA_NHAN = NHAN_BAI.map(x => x[0]);
+// Phản hồi trường 09/12 (mục 10): Montessori & Kỹ năng sống và Thể chất chỉ
+// còn "Dạy mới" và "Ôn tập". Chỉ chặn GHI MỚI nhãn "Mở rộng" ở hai phần này;
+// bài đã lưu "Mở rộng" từ trước vẫn đọc được và lưu lại giữ nguyên (Nguyên
+// tắc số 1). Cambridge giữ ba nhãn. `NHAN_BAI` vẫn đủ ba để mọi chỗ ra chữ.
+const CT_KHONG_MO_RONG = { 'chu-nhiem': 'Montessori & Kỹ năng sống', 'the-chat': 'Thể chất' };
+const nhanMoiCuaCt = (ct) => (CT_KHONG_MO_RONG[ct] ? MA_NHAN.filter(m => m !== 'mo-rong') : MA_NHAN);
+// Nhãn khi app tự mang bài sang tháng mới (gợi ý, chép tháng trước): hai phần
+// không còn "Mở rộng" thì bài đó sang tháng mới là ôn tập.
+function nhanSangThangMoi(nhan, gocLinhVuc) {
+  return nhan === 'mo-rong' && CT_KHONG_MO_RONG[chuongTrinhCuaGoc(gocLinhVuc)] ? 'on-tap' : nhan;
+}
 
 // HAI MỨC NHÌN LẠI CHO TỪNG BÀI — CHỮ TRUNG TÍNH, ĐÚNG QUY TẮC 2.
 //
@@ -303,7 +314,7 @@ const TIEP_TUC = [
 const MA_TIEP_TUC = TIEP_TUC.map(x => x[0]);
 // Nhãn bài mang sang tháng sau của một dòng bài đã nhìn lại.
 function nhanTiepTuc(m) {
-  return MA_TIEP_TUC.includes(m.tiepTuc) ? m.tiepTuc : 'on-tap';
+  return nhanSangThangMoi(MA_TIEP_TUC.includes(m.tiepTuc) ? m.tiepTuc : 'on-tap', m.gocLinhVuc);
 }
 
 const TRANG_THAI_DUYET = ['nhap', 'cho-duyet', 'da-duyet', 'tra-lai'];
@@ -736,7 +747,8 @@ function napCungCo(db, lua, linhVucCon, luc) {
 
 // LỊCH BLOCK (Đ276): nhóm đặt ngày bắt đầu Block 1 + số tuần mỗi block (mặc
 // định 7 — "áng chừng 7 tuần cho 1 block"); một bé sửa riêng được "đang học
-// Block n từ ngày …". Không trừ tuần nghỉ: lệch thì đặt lại ngày.
+// Block n từ ngày …". Không trừ tuần nghỉ: lệch thì đặt lại ngày — từ 09/12
+// đặt được ngày bắt đầu / kết thúc của từng block (`kehoachbe_block_lich_moc`).
 const NGAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SO_TUAN_BLOCK_MAC_DINH = 7;
 const SO_TUAN_BLOCK_IT_NHAT = 4;
@@ -752,9 +764,7 @@ function congNgay(s, n) {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 }
-function soNgayGiua(tu, den) {
-  return Math.round((Date.parse(`${den}T00:00:00Z`) - Date.parse(`${tu}T00:00:00Z`)) / 86400000);
-}
+const ngayDuCua = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 // Thân yêu cầu có gửi trường này không — KHÔNG GỬI = KHÔNG ĐỤNG.
 function coTruong(o, khoa) {
   return Object.prototype.hasOwnProperty.call(o || {}, khoa);
@@ -769,20 +779,82 @@ function lichHieuLuc(lich, rieng) {
   if (lich) return { nguon: 'nhom', blockBatDau: 1, ngayBatDau: lich.ngayBatDau, soTuanBlock: lich.soTuanBlock };
   return null;
 }
-// Khoảng ngày của Block b0…N; block đang học hôm nay: trước ngày bắt đầu là
-// b0 ("sắp bắt đầu"), qua block N vẫn là N.
-function cacBlockCua(hl, soBlockToiDa, homNay) {
+const blockDauCua = (hl, soBlockToiDa) => Math.min(Math.max(1, hl.blockBatDau), soBlockToiDa);
+// Khoảng ngày của Block b0…N — MỌI chỗ hỏi "ngày X thuộc block nào" / "block n
+// từ ngày nào tới ngày nào" đi qua đây (kế hoạch block, ngày ghi vào kế hoạch
+// mà gia đình và báo cáo đọc, nhìn lại cuối block).
+//
+// `moc` (09/12, mục 6): Map soBlock → { tuNgay, denNgay } của block đã đặt
+// ngày riêng. Block không có mốc bắt đầu ngay sau ngày kết thúc của block
+// trước, dài `soTuanBlock` tuần; block đầu luôn bắt đầu ở `ngayBatDau` (mốc
+// của nó chỉ mang ngày kết thúc). Không có mốc nào thì y như trước 09/12.
+//
+// Block đang học hôm nay = block đầu tiên chưa kết thúc: trước ngày bắt đầu là
+// b0 ("sắp bắt đầu"), giữa hai block (kỳ nghỉ) là block sắp tới, qua block N
+// vẫn là N.
+function cacBlockCua(hl, soBlockToiDa, homNay, moc = null) {
   if (!hl) return [];
   const dai = 7 * hl.soTuanBlock;
-  const b0 = Math.min(Math.max(1, hl.blockBatDau), soBlockToiDa);
-  const hienTai = homNay < hl.ngayBatDau ? b0
-    : Math.min(soBlockToiDa, b0 + Math.floor(soNgayGiua(hl.ngayBatDau, homNay) / dai));
+  const b0 = blockDauCua(hl, soBlockToiDa);
   const ra = [];
+  let tuNgay = hl.ngayBatDau;
   for (let b = b0; b <= soBlockToiDa; b++) {
-    const tuNgay = congNgay(hl.ngayBatDau, (b - b0) * dai);
-    ra.push({ soBlock: b, tuNgay, denNgay: congNgay(tuNgay, dai - 1), hienTai: b === hienTai });
+    const m = moc && moc.get(b);
+    if (m && b > b0) tuNgay = m.tuNgay;
+    const denNgay = m ? m.denNgay : congNgay(tuNgay, dai - 1);
+    ra.push({ soBlock: b, tuNgay, denNgay });
+    tuNgay = congNgay(denNgay, 1);
   }
-  return ra;
+  const hienTai = (ra.find(x => x.denNgay >= homNay) || ra[ra.length - 1]).soBlock;
+  return ra.map(x => ({ ...x, hienTai: x.soBlock === hienTai }));
+}
+// Lỗi đầu tiên của một dãy block (kết thúc không trước bắt đầu, block sau bắt
+// đầu sau khi block trước kết thúc); '' nếu hợp lệ.
+function loiDayBlock(ds) {
+  let truoc = null;
+  for (const x of ds) {
+    if (x.denNgay < x.tuNgay) return `Block ${x.soBlock}: ngày kết thúc phải từ ngày bắt đầu (${ngayDuCua(x.tuNgay)}) trở đi`;
+    if (truoc && x.tuNgay <= truoc.denNgay) {
+      return `Block ${x.soBlock} phải bắt đầu sau ngày kết thúc của Block ${truoc.soBlock} (${ngayDuCua(truoc.denNgay)})`;
+    }
+    truoc = x;
+  }
+  return '';
+}
+// Ngày từng block màn hình gửi lên (`cacBlock`: [{ soBlock, tuNgay, denNgay }])
+// → mốc riêng. Chỉ block có ngày KHÁC dãy mặc định mới thành mốc: lưu lại đúng
+// các ngày đang thấy mà không chỉnh gì thì không sinh mốc nào. Block đầu phải
+// bắt đầu đúng `ngayBatDau`. Trả { moc } hoặc { loi } (chưa kiểm dãy —
+// bên gọi kiểm bằng `loiDayBlock`).
+function docMocBlock(ds, hl, soBlockToiDa) {
+  if (!Array.isArray(ds) || ds.length > soBlockToiDa) return { loi: 'Ngày từng block chưa đúng dạng' };
+  const b0 = blockDauCua(hl, soBlockToiDa);
+  const theo = new Map();
+  for (const x of ds) {
+    const so = Number((x || {}).soBlock);
+    if (!Number.isInteger(so) || so < b0 || so > soBlockToiDa) return { loi: `Block chỉ từ ${b0} đến ${soBlockToiDa}` };
+    if (theo.has(so)) return { loi: `Block ${so} ghi hai lần` };
+    const tuNgay = String(x.tuNgay || '').slice(0, 10);
+    const denNgay = String(x.denNgay || '').slice(0, 10);
+    if (!ngayHopLe(tuNgay) || !ngayHopLe(denNgay)) {
+      return { loi: `Block ${so}: ngày bắt đầu và ngày kết thúc cần dạng ngày, ví dụ 2026-09-07` };
+    }
+    if (so === b0 && tuNgay !== hl.ngayBatDau) {
+      return { loi: `Block ${so} bắt đầu đúng ngày bắt đầu đã chọn (${ngayDuCua(hl.ngayBatDau)})` };
+    }
+    theo.set(so, { tuNgay, denNgay });
+  }
+  const dai = 7 * hl.soTuanBlock;
+  const moc = new Map();
+  let tuNgay = hl.ngayBatDau;
+  for (let b = b0; b <= soBlockToiDa; b++) {
+    const x = theo.get(b);
+    const macDinh = { tuNgay, denNgay: congNgay(tuNgay, dai - 1) };
+    const that = x || macDinh;
+    if (x && (x.tuNgay !== macDinh.tuNgay || x.denNgay !== macDinh.denNgay)) moc.set(b, x);
+    tuNgay = congNgay(that.denNgay, 1);
+  }
+  return { moc };
 }
 // Năm học suy từ một ngày ('2026-2027') với mốc 01/08 — cùng mốc đầu năm học
 // của app (`dauNamHoc`, lib/lich-su-lop.js). Chỉ dùng khi nhóm lớp không ghi
@@ -988,6 +1060,9 @@ module.exports = (app, { db, modules }) => {
       linhVucCon: m.linhVucCon || '', mucDo: m.mucDo || '', tiepTuc: m.tiepTuc || '',
       tiepTucThangSau: m.tiepTucThangSau !== 0 }));
   }
+
+  const nhanCuaKe = (keId) => new Map(db.all('kehoachbe_muc_bai',
+    'SELECT baiHocId, nhan FROM kehoachbe_muc_bai WHERE keId = ?', [keId]).map(o => [o.baiHocId, o.nhan]));
 
   function ghiMucDo(mucBaiId, mucDo, tiepTuc, nguoiGhi, luc) {
     if (!mucDo && !tiepTuc) {
@@ -1235,7 +1310,10 @@ module.exports = (app, { db, modules }) => {
   //
   // `camBlock` (06/12): bé đã lập Cambridge theo block — `ctBe` đã bỏ Cambridge,
   // lời báo nói đúng lý do đó.
-  function docBaiHoc(x, res, ct = null, { tat = null, daTich = null, ctBe = null, tenBe = '', camBlock = false } = {}) {
+  //
+  // `nhanCu` (09/12): Map mã bài → nhãn đang lưu của kế hoạch — bài đã lưu
+  // "Mở rộng" ở phần không còn nhãn đó thì lưu lại vẫn giữ được.
+  function docBaiHoc(x, res, ct = null, { tat = null, daTich = null, ctBe = null, tenBe = '', camBlock = false, nhanCu = null } = {}) {
     if (!x || !Array.isArray(x.baiHoc)) return null;
     const ra = [];
     const daCo = new Set();
@@ -1261,6 +1339,10 @@ module.exports = (app, { db, modules }) => {
       }
       const nhan = chuoi((b || {}).nhan, 20) || 'hoc-moi';
       if (!MA_NHAN.includes(nhan)) { res.status(400).json({ error: 'Nhãn bài học phải là học mới, ôn tập hoặc mở rộng' }); return undefined; }
+      if (!nhanMoiCuaCt(ctBai).includes(nhan) && !(nhanCu && nhanCu.get(id) === nhan)) {
+        res.status(400).json({ error: `Phần ${CT_KHONG_MO_RONG[ctBai]} nay chỉ có Dạy mới hoặc Ôn tập — bài "${bai.ten}" cô chọn một trong hai nhé` });
+        return undefined;
+      }
       daCo.add(id);
       ra.push({ baiHocId: id, nhan });
       const nhom = nhomTranBai(ctBai);
@@ -1632,6 +1714,8 @@ module.exports = (app, { db, modules }) => {
       // Bộ mức hiện hành (Đ271), kể cả mức đã ẩn (`an`) để bản cũ còn ra chữ.
       ketQua: ndg.choManHinh(db),
       nhanBai: NHAN_BAI.map(([ma, ten]) => ({ ma, ten })),
+      // Nhãn được chọn MỚI theo từng chương trình (09/12, mục 10) — khoá thêm.
+      nhanMoiTheoCt: Object.fromEntries(MA_CT.map(c => [c, nhanMoiCuaCt(c)])),
       ketLuanBai: KET_LUAN_BAI.map(([ma, ten]) => ({ ma, ten })),
       // Nhìn lại cuối tháng từng bài (góp ý 06/10, mục 7): các mức kèm chữ quy
       // ước và diễn giải, và hai cách "tiếp tục ở tháng sau".
@@ -2783,7 +2867,7 @@ module.exports = (app, { db, modules }) => {
       // đụng tới bài đã tích — bản app cũ trong điện thoại vẫn lưu ô chữ được.
       const baiHoc = docBaiHoc(x, res, ct, {
         tat: tatNhom, daTich: (tatNhom.size || hepCt) && cu ? new Set(baiCuaKe(cu.id).map(o => o.baiHocId)) : null,
-        ctBe: hepCt ? ctBe : null, tenBe: be.name, camBlock,
+        ctBe: hepCt ? ctBe : null, tenBe: be.name, camBlock, nhanCu: cu ? nhanCuaKe(cu.id) : null,
       });
       if (baiHoc === undefined) return;
       sach.push({ be, cu, muc, baiHoc });
@@ -3101,7 +3185,7 @@ module.exports = (app, { db, modules }) => {
         for (const m of catTheoTran(bai)) {
           db.insert('kehoachbe_muc_bai', {
             id: db.nextId('khmb'), keId: id, baiHocId: m.baiHocId,
-            nhan: laTiep(m) ? nhanTiepTuc(m) : m.nhan,
+            nhan: laTiep(m) ? nhanTiepTuc(m) : nhanSangThangMoi(m.nhan, m.gocLinhVuc),
             ketQua: '', nhanXet: '', tiepTucThangSau: 0, capNhatLuc: luc,
           });
         }
@@ -3638,7 +3722,8 @@ module.exports = (app, { db, modules }) => {
       const daTich = new Set(baiCuaKe(k.id).map(o => o.baiHocId));
       const beDx = db.findStudent(k.studentId) || {};
       const { ctBe, camBlock } = ctGhiThang(beDx, k.thang, luaNhom.khaiCua(db, k.classId), luaCoLoTrinh(k.classId));
-      const bai = docBaiHoc(b.ban, res, ctDx, { tat: tatCuaNhom(k.classId), daTich, ctBe, tenBe: beDx.name || '', camBlock });
+      const bai = docBaiHoc(b.ban, res, ctDx, { tat: tatCuaNhom(k.classId), daTich, ctBe, tenBe: beDx.name || '', camBlock,
+        nhanCu: nhanCuaKe(k.id) });
       if (bai === undefined) return;
       const muc = docMuc(b.ban, res, ctDx, { ctBe, mucCu: mucCuaKe(k.id), tenBe: beDx.name || '', camBlock });
       if (muc === undefined) return;
@@ -3893,6 +3978,33 @@ module.exports = (app, { db, modules }) => {
     return db.first('kehoachbe_block_lich_be',
       'SELECT * FROM kehoachbe_block_lich_be WHERE studentId = ? AND classId = ? AND active = 1', [studentId, classId || '']) || null;
   }
+  // Ngày riêng từng block (09/12, mục 6) của lịch nhóm (`studentId` '') hoặc
+  // lịch riêng của một bé. Bảng chưa có (máy cũ khởi động lỗi giữa chừng) thì
+  // như chưa chỉnh block nào.
+  function mocCua(classId, studentId) {
+    try {
+      return new Map(db.all('kehoachbe_block_lich_moc',
+        'SELECT soBlock, tuNgay, denNgay FROM kehoachbe_block_lich_moc WHERE classId = ? AND studentId = ? AND active = 1',
+        [classId || '', studentId || '']).map(r => [r.soBlock, { tuNgay: r.tuNgay, denNgay: r.denNgay }]));
+    } catch (_) { return new Map(); }
+  }
+  const dsMoc = (moc) => [...moc].sort((a, b) => a[0] - b[0]).map(([soBlock, x]) => ({ soBlock, ...x }));
+  // Thay bộ mốc: dòng cũ không còn → active = 0 (giữ làm vết). Bên gọi bọc giao dịch.
+  function ghiMoc(classId, studentId, moc, nguoiDat, luc) {
+    db.run('UPDATE kehoachbe_block_lich_moc SET active = 0, nguoiDat = ?, capNhatLuc = ? WHERE classId = ? AND studentId = ? AND active = 1',
+      [nguoiDat, luc, classId, studentId]);
+    for (const [soBlock, x] of moc) {
+      db.run(`INSERT INTO kehoachbe_block_lich_moc (classId, studentId, soBlock, tuNgay, denNgay, active, nguoiDat, capNhatLuc)
+              VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+              ON CONFLICT (classId, studentId, soBlock) DO UPDATE SET tuNgay = excluded.tuNgay, denNgay = excluded.denNgay,
+                active = 1, nguoiDat = excluded.nguoiDat, capNhatLuc = excluded.capNhatLuc`,
+      [classId, studentId, soBlock, x.tuNgay, x.denNgay, nguoiDat, luc]);
+    }
+  }
+  // Mốc của đúng lịch đang áp cho bé: lịch riêng có ngày thì mốc riêng của bé,
+  // không thì mốc của nhóm.
+  const mocHieuLuc = (be, hl) => (hl ? mocCua(be.classId, hl.nguon === 'rieng' ? be.id : '') : null);
+
   // Đặt lịch nhóm / lịch riêng: văn phòng – quản lý, hoặc cô giữ phần Cambridge
   // của nhóm (cô nước ngoài là người biết nhịp dạy). Hàm này KHÔNG hỏi quyền
   // xem dữ liệu — bên gọi đã hỏi quyền với nhóm / với bé trước.
@@ -3957,7 +4069,7 @@ module.exports = (app, { db, modules }) => {
     const l = luaCambridgeCuaBe(be, lich, rieng);
     const soBlockToiDa = soBlockToiDaCua(bo, l.lua);
     const hl = lichHieuLuc(lich, rieng);
-    const cacBlock = l.lua ? cacBlockCua(hl, soBlockToiDa, homNay) : [];
+    const cacBlock = l.lua ? cacBlockCua(hl, soBlockToiDa, homNay, mocHieuLuc(be, hl)) : [];
     return { lich, rieng, ...l, namHoc: namHocTheoLich(db.findClass(be.classId), lich, rieng, homNay), soBlockToiDa, hl, cacBlock,
       hienTai: cacBlock.find(b => b.hienTai) || null };
   }
@@ -4201,7 +4313,9 @@ module.exports = (app, { db, modules }) => {
     return {
       studentId: be.id, hoTen: be.name, avatar: be.avatar, lua: info.lua, tenLua: info.lua ? tenLuaDu(info.lua) : '',
       khongHoc: info.khongHoc, chuaRoLua: info.chuaRoLua,
-      rieng: r ? { blockBatDau: r.blockBatDau, ngayBatDau: r.ngayBatDau, lua: r.lua, lyDo: r.lyDo } : null,
+      rieng: r ? { blockBatDau: r.blockBatDau, ngayBatDau: r.ngayBatDau, lua: r.lua, lyDo: r.lyDo,
+        ngayRieng: r.ngayBatDau ? dsMoc(mocCua(be.classId, be.id)) : [] } : null,
+      soBlockToiDa: info.soBlockToiDa,
       blockHienTai: info.hienTai ? { soBlock: info.hienTai.soBlock, tuNgay: info.hienTai.tuNgay, denNgay: info.hienTai.denNgay } : null,
       ke: ke ? { id: ke.id, trangThai: ke.trangThai } : null,
     };
@@ -4213,6 +4327,7 @@ module.exports = (app, { db, modules }) => {
     const lich = lichNhom(classId);
     const soBlockToiDa = soBlockToiDaCua(bo, '');
     const homNay = ngay.homNay();
+    const moc = mocCua(classId, '');
     return {
       classId, tenNhom: lop ? lop.name : '', laNhaTre,
       duocDat: !laNhaTre && quyenDatLich(user, classId),
@@ -4220,7 +4335,9 @@ module.exports = (app, { db, modules }) => {
       lich: lich ? { ngayBatDau: lich.ngayBatDau, soTuanBlock: lich.soTuanBlock, nguoiDatTen: tenNguoi(lich.nguoiDat),
         capNhatLuc: lich.capNhatLuc || lich.datLuc || null } : null,
       soBlockToiDa,
-      cacBlock: cacBlockCua(lichHieuLuc(lich, null), soBlockToiDa, homNay),
+      cacBlock: cacBlockCua(lichHieuLuc(lich, null), soBlockToiDa, homNay, moc),
+      // Block đã đặt ngày riêng (09/12, mục 6) — khoá thêm, app cũ bỏ qua.
+      ngayRieng: dsMoc(moc),
       be: beCuaNhom(classId).map(b => dongBeLich(b, bo, homNay)),
     };
   }
@@ -4281,6 +4398,23 @@ module.exports = (app, { db, modules }) => {
       return res.status(400).json({ error: `Mỗi block từ ${SO_TUAN_BLOCK_IT_NHAT} đến ${SO_TUAN_BLOCK_NHIEU_NHAT} tuần` });
     }
     damBaoCungCo();
+    const bo = boLoTrinh();
+    // NGÀY TỪNG BLOCK (09/12, mục 6). Gửi `cacBlock` = thay bộ ngày riêng của
+    // nhóm (mảng rỗng = về mặc định); không gửi (app cũ) = giữ ngày riêng đã
+    // đặt, và lịch mới phải còn khớp với chúng.
+    const hl = { nguon: 'nhom', blockBatDau: 1, ngayBatDau, soTuanBlock: soTuan };
+    const soBlockToiDa = soBlockToiDaCua(bo, '');
+    const coMoc = coTruong(b, 'cacBlock');
+    let moc;
+    if (coMoc) {
+      const r = docMocBlock(b.cacBlock, hl, soBlockToiDa);
+      if (r.loi) return res.status(400).json({ error: r.loi });
+      moc = r.moc;
+    } else moc = mocCua(classId, '');
+    const loiDay = loiDayBlock(cacBlockCua(hl, soBlockToiDa, ngay.homNay(), moc));
+    if (loiDay) {
+      return res.status(400).json({ error: coMoc ? loiDay : `${loiDay} — nhóm có block đã đặt ngày riêng, sửa ngày từng block ở "Sửa lịch"` });
+    }
     const luc = new Date().toISOString();
     db.tx(() => {
       if (cu) {
@@ -4288,9 +4422,11 @@ module.exports = (app, { db, modules }) => {
       } else {
         db.insert('kehoachbe_block_lich', { classId, ngayBatDau, soTuanBlock: soTuan, nguoiDat: req.user.id, datLuc: luc, capNhatLuc: luc });
       }
-      capNhatNgayKe(beCuaNhom(classId), boLoTrinh());
+      if (coMoc) ghiMoc(classId, '', moc, req.user.id, luc);
+      capNhatNgayKe(beCuaNhom(classId), bo);
     });
-    db.audit(req.user.id, 'kehoachbe-dat-lich-block', classId, { ngayBatDau, soTuanBlock: soTuan });
+    db.audit(req.user.id, 'kehoachbe-dat-lich-block', classId,
+      { ngayBatDau, soTuanBlock: soTuan, ...(coMoc ? { ngayRieng: dsMoc(moc) } : {}) });
     res.json(lichNhomChoManHinh(req.user, classId));
   });
 
@@ -4317,6 +4453,8 @@ module.exports = (app, { db, modules }) => {
         db.tx(() => {
           db.run('UPDATE kehoachbe_block_lich_be SET active = 0, nguoiDat = ?, capNhatLuc = ? WHERE studentId = ? AND classId = ?',
             [req.user.id, luc, be.id, be.classId]);
+          // Ngày riêng từng block của lịch riêng thôi áp theo (giữ làm vết).
+          ghiMoc(be.classId, be.id, new Map(), req.user.id, luc);
           capNhatNgayKe([be], bo);
         });
         db.audit(req.user.id, 'kehoachbe-lich-rieng-be', be.id, { boRieng: true });
@@ -4349,6 +4487,26 @@ module.exports = (app, { db, modules }) => {
       if (coTruong(b, 'blockBatDau') && !coDoi) return res.status(400).json({ error: 'Chọn ngày bé bắt đầu block này' });
       blockBatDau = 1;
     }
+    // NGÀY TỪNG BLOCK của lịch riêng (09/12, mục 6) — cùng luật lịch nhóm.
+    // Không có "từ ngày …" thì bé theo ngày của nhóm: không có ngày riêng.
+    const coMoc = coTruong(b, 'cacBlock');
+    let moc = new Map();
+    if (ngayBatDau) {
+      const lich = lichNhom(be.classId);
+      const hl = { nguon: 'rieng', blockBatDau, ngayBatDau, soTuanBlock: lich ? lich.soTuanBlock : SO_TUAN_BLOCK_MAC_DINH };
+      const toiDa = soBlockToiDaCua(bo, lua || blockCuaBe(be, bo).lua);
+      if (coMoc) {
+        const r = docMocBlock(b.cacBlock, hl, toiDa);
+        if (r.loi) return res.status(400).json({ error: r.loi });
+        moc = r.moc;
+      } else moc = mocCua(be.classId, be.id);
+      const loiDay = loiDayBlock(cacBlockCua(hl, toiDa, ngay.homNay(), moc));
+      if (loiDay) {
+        return res.status(400).json({ error: coMoc ? loiDay : `${loiDay} — bé có block đã đặt ngày riêng, sửa ngày từng block ở "Lịch riêng"` });
+      }
+    } else if (coMoc && Array.isArray(b.cacBlock) && b.cacBlock.length) {
+      return res.status(400).json({ error: 'Chọn ngày bé bắt đầu block trước rồi mới sửa ngày từng block' });
+    }
     db.tx(() => {
       db.run(`INSERT INTO kehoachbe_block_lich_be
                 (studentId, classId, blockBatDau, ngayBatDau, lua, lyDo, active, nguoiDat, datLuc, capNhatLuc)
@@ -4357,10 +4515,11 @@ module.exports = (app, { db, modules }) => {
                 ngayBatDau = excluded.ngayBatDau, lua = excluded.lua, lyDo = excluded.lyDo, active = 1,
                 nguoiDat = excluded.nguoiDat, capNhatLuc = excluded.capNhatLuc`,
       [be.id, be.classId, blockBatDau, ngayBatDau, lua, lyDo, req.user.id, luc, luc]);
+      if (coMoc || !ngayBatDau) ghiMoc(be.classId, be.id, moc, req.user.id, luc);
       capNhatNgayKe([be], bo);
     });
     db.audit(req.user.id, 'kehoachbe-lich-rieng-be', be.id,
-      { blockBatDau, ngayBatDau: ngayBatDau || undefined, lua: lua || undefined });
+      { blockBatDau, ngayBatDau: ngayBatDau || undefined, lua: lua || undefined, ...(coMoc ? { ngayRieng: dsMoc(moc) } : {}) });
     res.json({ ok: true, be: dongBeLich(be, bo, ngay.homNay()) });
   });
 

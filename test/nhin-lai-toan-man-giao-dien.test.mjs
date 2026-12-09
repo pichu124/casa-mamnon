@@ -168,8 +168,9 @@ async function kiemTraKho(nhan, viewport, mobile, sid) {
     await nutS.click();
     const tt = ov.locator('.kb-nl-tt').first();
     const chuTt = (await tt.locator('.kb-nl-nut').allInnerTexts()).map(x => x.trim());
-    check('"Tiếp tục ở tháng sau" là hàng nút, có "Không"',
-      chuTt.join('|') === 'Không|Dạy mới ở tháng sau|Ôn tập ở tháng sau|Mở rộng ở tháng sau', chuTt);
+    // Phản hồi 09/12 mục 10: phần Montessori không còn "Mở rộng".
+    check('"Tiếp tục ở tháng sau" là hàng nút, có "Không" (Montessori: không còn "Mở rộng")',
+      chuTt.join('|') === 'Không|Dạy mới ở tháng sau|Ôn tập ở tháng sau', chuTt);
     check('chưa chọn gì thì "Không" đang được chọn', (await tt.locator('.kb-nl-nut[data-gt=""]').getAttribute('aria-pressed')) === 'true');
     await tt.locator('.kb-nl-nut[data-gt="on-tap"]').click();
     const kq = ov.locator('.kb-nl-kq').first();

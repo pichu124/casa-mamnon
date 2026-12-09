@@ -8,9 +8,13 @@
 //   N7. Số trên tab "Duyệt (N)" đếm đúng thứ danh sách duyệt hiện ra — mọi
 //       nhóm, không chỉ nhóm đang chọn ở tab Lập kế hoạch.
 //   N6. Nhìn lại cuối tháng có lựa chọn "Mở rộng ở tháng sau", lưu và hiện lại.
+//       Phản hồi 09/12 mục 10: phần Montessori & KNS không còn "Mở rộng" —
+//       hàng nút chỉ Dạy mới / Ôn tập; lựa chọn "Mở rộng" đã lưu vẫn hiện.
 //
 // Phần máy chủ có `test/phan-hoi-2010-ke-hoach-be.test.mjs`.
 import { chromium } from 'playwright';
+import Database from 'better-sqlite3';
+import path from 'path';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
   CHROMIUM, tatBannerMoiCai, batPhanHe, HOM_NAY,
@@ -140,7 +144,7 @@ try {
   }
 
   // =========================================================================
-  console.log('\n[N6] Nhìn lại cuối tháng có "Mở rộng ở tháng sau"');
+  console.log('\n[N6] Nhìn lại cuối tháng Montessori: Dạy mới / Ôn tập; "Mở rộng ở tháng sau" đã lưu vẫn hiện');
   {
     await page.goto(sv.BASE, { waitUntil: 'networkidle' });
     await doiTaiKhoan('giaovien', '123456');
@@ -159,11 +163,22 @@ try {
     // `.kb-tt`); giá trị đang chọn đọc ở `data-gt` của hàng.
     const hangTt = page.locator('#modal-overlay .kb-nl-tt').first();
     const chon = (await hangTt.locator('.kb-nl-nut').allInnerTexts()).map(x => x.trim());
-    check('hàng nút "Tiếp tục ở tháng sau" có Không / Dạy mới / Ôn tập / Mở rộng ở tháng sau',
-      chon.join('|') === 'Không|Dạy mới ở tháng sau|Ôn tập ở tháng sau|Mở rộng ở tháng sau', chon);
-    await hangTt.locator('.kb-nl-nut', { hasText: 'Mở rộng ở tháng sau' }).click();
+    check('hàng nút "Tiếp tục ở tháng sau" (Montessori) có Không / Dạy mới / Ôn tập, không còn Mở rộng',
+      chon.join('|') === 'Không|Dạy mới ở tháng sau|Ôn tập ở tháng sau', chon);
+    await hangTt.locator('.kb-nl-nut', { hasText: 'Ôn tập ở tháng sau' }).click();
     await page.click('#kb-nl-luu');
     await page.waitForTimeout(1500);
+    // Lựa chọn "Mở rộng ở tháng sau" lưu từ trước 09/12 (ghi thẳng như dữ liệu cũ).
+    {
+      const c = new Database(path.join(DIR, 'school.db'));
+      try {
+        const n = c.prepare(`UPDATE kehoachbe_bai_muc_do SET tiepTuc = 'mo-rong' WHERE tiepTuc = 'on-tap' AND mucBaiId IN
+          (SELECT mb.id FROM kehoachbe_muc_bai mb JOIN kehoachbe_ke k ON k.id = mb.keId WHERE k.studentId = 's1')`).run().changes;
+        check('(dựng cảnh) lựa chọn Ôn tập vừa lưu, đổi thành "Mở rộng" như dữ liệu cũ', n === 1, n);
+      } finally { c.close(); }
+    }
+    await page.evaluate(() => App.route());
+    await page.waitForTimeout(1200);
     await page.selectOption('#kb-be', 's1');
     await page.waitForTimeout(300);
     await page.locator('[data-nhin-lai]').first().click();
