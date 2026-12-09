@@ -18,6 +18,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Kế hoạch Cambridge theo block (Đ276): lịch block nhóm / bé, đủ 100% mục tiêu, nhìn lại cuối block, gia đình xem** → khung “Đ276” ngay dưới đây
 - **Bốn việc chủ dự án chốt sau Đ276 (Đ277): "Mở lại" giữ bản đã duyệt, chặn Cambridge theo tháng, báo cáo tháng điền Cambridge, siết bộ canh quyền** → khung “Đ277” ngay dưới đây
 - **Phản hồi trường 09/12 (Đ281): 14 việc — thực đơn, ba loại báo cáo, thang bốn mức theo chương trình, xuất / nạp Excel, Cambridge bốn tab** → khung “Đ281” ngay dưới đây, `docs/PHAN-HOI-TRUONG-0912.md`
+- **Độ ổn định sau Đ281 (Đ282): lịch block chỉ một nguồn, bảng góc → chương trình về một chỗ** → khung “Đ282” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -44,6 +45,38 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > `dontra_*` và ảnh trong `uploads/` của máy đã chạy bản cũ không bị đụng tới, vẫn
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
+
+### Đ282 — độ ổn định: lịch block một nguồn, một bảng góc → chương trình (09/12/2026)
+
+Chủ dự án duyệt hai việc tôi nêu sau khi gộp Đ281 ("sửa 2 việc này luôn đi").
+
+1. **Lịch block chỉ một nguồn** (`lib/lich-block.js`). Trước đây phân hệ đăng ký
+   sau lặng lẽ thay phân hệ trước. Thêm một phân hệ thứ hai có "lịch" thì Cambridge
+   đọc nhầm, số tuần và lịch dự kiến gửi gia đình lệch ngày mà không có dấu vết.
+   - Nay phân hệ **khác tên** xin đăng ký khi đã có nguồn thì bị **từ chối** và ghi log một lần.
+   - Chính phân hệ đang giữ (`kehoachbe`) đăng ký lại vẫn được.
+   - Bài canh: `test/lich-block.test.mjs` [10]. Đỏ 4 phép trên mã cũ, xanh trên mã mới.
+2. **Một bảng góc lĩnh vực → chương trình** (`lib/goc-linh-vuc.js`). Trước có 4 bản
+   chép, ở Kế hoạch của bé, Hành trình, Báo cáo học tập và Xuất báo cáo.
+   - Nay cả 4 `require` cùng một bảng. Bảng đóng băng; `chuongTrinhCuaGoc` dùng
+     `Object.hasOwn`, nên mã lạ như "constructor" cũng về cô phụ trách nhóm.
+   - Quy ước "phân hệ không phụ thuộc nhau" chỉ cấm gọi sang **phân hệ**. Gọi vào
+     `lib/` thì phân hệ nào cũng đang làm.
+   - Bài so bản chép (`chuong-trinh-ba-nhom` [1], `xuat-bao-cao` [12]) đổi thành
+     bài **chặt hơn**: 4 phân hệ phải đọc từ lib, và không tệp nào trong `modules/`
+     (kể cả thư mục con) được tự khai lại bản đồ.
+   - Thêm phép kiểm hành vi của bảng chung.
+   - Đánh đổi đã nói với chủ dự án: tệp lib hỏng thì 4 phân hệ cùng nạp lỗi.
+     App vẫn khởi động, đăng nhập và các phần khác vẫn chạy (cô lập lỗi theo phân hệ).
+   - Còn chép riêng, chưa gom: `LINH_VUC_CON` (mục con) ở Hành trình và
+     `MON_CUA_GOC` ở Báo cáo học tập. Cả hai vẫn có bài đối chiếu.
+
+**Kiểm thử**:
+- `CHECK_FULL=1 ./scripts/check.sh`: 245 bộ, 0 lỗi.
+- Bộ nhanh xanh.
+- Không chạm `public/`, nên không cần chạy bộ giao diện, không tăng VERSION.
+- Review đối kháng: không chặn. Hai góp ý tuỳ chọn đã làm: quét cả thư mục con và
+  mọi kiểu khai; sửa một chú thích lỗi thời.
 
 ### Đ281 — phản hồi trường 09/12: 14 việc, làm một lần (09/12/2026)
 
