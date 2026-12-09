@@ -275,6 +275,36 @@ function chayTrenCsdl(dir, ma, doiSo = []) {
     db.close();`, path.join(dir, 'school.db'), ...doiSo], { cwd: GOC, stdio: 'inherit' });
 }
 
+// NHÌN LẠI CUỐI THÁNG MANG MÃ CỦA BỘ CHUNG (Đ281, phản hồi 09/12 mục 9).
+//
+// Từ 09/12 đường `PUT /api/kehoachbe/nhin-lai` kiểm mức theo THANG CỦA CHƯƠNG
+// TRÌNH: thang Montessori không còn S "Đã vững" và "Chưa quan sát thấy", nên
+// hai mã ấy không chọn MỚI được nữa — chỉ ô đang mang sẵn đúng mã mới lưu lại
+// được. Nhưng bản đã lưu trước ngày đổi thang vẫn mang chúng, và báo cáo tháng,
+// Excel… phải đọc ra đúng chữ. Bài nào canh chỗ ĐỌC ấy dựng bản cũ bằng hàm
+// này: mức trong `ngoaiThang` ghi thẳng vào bảng y như đường nhìn lại từng ghi
+// (kèm kết luận hai mức suy ra cùng luật), phần còn lại đi qua đường thật.
+// Trả về `{ status, data }` của lượt gọi đường thật (200 khi không còn gì gửi).
+export async function nhinLaiKemBanCu(req, cookie, dir, keId, baiHoc, ngoaiThang = ['da-vung', 'chua-quan-sat-thay']) {
+  const cu = baiHoc.filter(b => ngoaiThang.includes(b.mucDo));
+  const moi = baiHoc.filter(b => !ngoaiThang.includes(b.mucDo));
+  if (cu.length) {
+    chayTrenCsdl(dir, `
+      const luc = new Date().toISOString();
+      for (const b of JSON.parse(process.argv[2])) {
+        const kl = b.tiepTuc ? 'tiep-tuc' : (['da-vung', 'vuot-troi'].includes(b.mucDo) ? 'da-thay' : '');
+        db.prepare(\`INSERT INTO kehoachbe_bai_muc_do (mucBaiId, mucDo, tiepTuc, nguoiGhi, capNhatLuc) VALUES (?, ?, ?, 't1', ?)
+                    ON CONFLICT(mucBaiId) DO UPDATE SET mucDo = excluded.mucDo, tiepTuc = excluded.tiepTuc\`)
+          .run(b.id, b.mucDo, b.tiepTuc || '', luc);
+        db.prepare('UPDATE kehoachbe_muc_bai SET ketQua = ?, tiepTucThangSau = ?, nhanXet = COALESCE(?, nhanXet) WHERE id = ?')
+          .run(kl, kl === 'tiep-tuc' ? 1 : 0, b.nhanXet == null ? null : b.nhanXet, b.id);
+      }
+    `, [JSON.stringify(cu)]);
+  }
+  if (!moi.length) return { status: 200, data: { ok: true } };
+  return req('PUT', '/api/kehoachbe/nhin-lai', { cookie, body: { id: keId, baiHoc: moi } });
+}
+
 // GỠ CÔ NƯỚC NGOÀI CỦA DỮ LIỆU MẪU khỏi các nhóm (Đ242F — F6b).
 //
 // Từ F6b dữ liệu mẫu cho MỖI nhóm một cô nước ngoài (t5 ở cơ sở 1, t6 ở Mầm 1)

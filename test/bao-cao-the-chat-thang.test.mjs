@@ -148,6 +148,27 @@ try {
   check('tới ngày công bố: gia đình đọc được, có dòng Thể chất và nhận xét chung',
     d2.status === 200 && ph3.status === 200 && JSON.stringify(ph3.data.ban).includes('Bò chui qua cổng (học mới · M)')
       && JSON.stringify(ph3.data.ban).includes('Con rất hăng hái'), [d2.data, ph3.status]);
+
+  // =========================================================================
+  console.log('\n[5] Thu hồi luôn chạy: bản đã gửi trước khi nhóm khai cô thể chất');
+  // Cô phụ trách c2 soạn và gửi bản P.E khi nhóm chưa khai cô thể chất; sau đó
+  // trường khai cô thể chất cho c2. Bản đã gửi của cô phụ trách phải thu về
+  // được — không thì nó kẹt lại phía gia đình (ghi chú `thu-hoi` phải LUÔN chạy).
+  const B2 = c2.data.ban?.id;
+  const oNx2 = (c2.data.ban?.dong || []).find(d => !d.gocLinhVuc);
+  await req('PUT', `/api/baocaohoctap/ban/${B2}`, { cookie: GV2, body: { o: [{ dongId: oNx2?.id, chu: 'Con thích chơi bóng.' }] } });
+  const gui2 = await req('POST', `/api/baocaohoctap/ban/${B2}/gui`, { cookie: GV2, body: {} });
+  check('chuẩn bị: cô phụ trách c2 gửi bản P.E', gui2.status === 200, gui2.data);
+  {
+    const c = new Database(path.join(DIR, 'school.db'));
+    c.prepare("INSERT OR IGNORE INTO class_teachers (classId, teacherId, vaiTro, ganLuc) VALUES ('c2', 't3', 'phu', ?)").run(new Date().toISOString());
+    c.prepare("INSERT OR REPLACE INTO class_teacher_nhom (classId, teacherId, nhom) VALUES ('c2', 't3', 'the-chat')").run();
+    c.close();
+  }
+  const sua2 = await req('PUT', `/api/baocaohoctap/ban/${B2}`, { cookie: GV2, body: { tongHop: 'thử' } });
+  check('nhóm c2 nay đã khai cô thể chất: cô phụ trách không sửa bản P.E nữa → 403', sua2.status === 403, sua2.data);
+  const thu2 = await req('POST', `/api/baocaohoctap/ban/${B2}/thu-hoi`, { cookie: GV2, body: {} });
+  check('…nhưng vẫn thu hồi được bản mình đã gửi → 200, về nháp', thu2.status === 200 && thu2.data.ban?.trangThai === 'nhap', thu2.data);
 } finally {
   await sv.dung();
   donThuMucTam(DIR);

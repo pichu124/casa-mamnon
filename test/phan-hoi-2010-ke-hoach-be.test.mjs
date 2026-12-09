@@ -66,7 +66,8 @@ try {
   console.log('\n[N6] Lưu "Mở rộng ở tháng sau" và đọc lại');
   {
     const r = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: ke1.id, baiHoc: [
-      { id: dong(ke1, thapHong.id).id, mucDo: 'da-vung', tiepTuc: 'mo-rong' },
+      // Thang Montessori (09/12, mục 9) không còn S — dùng W · Đang tập luyện.
+      { id: dong(ke1, thapHong.id).id, mucDo: 'dang-hinh-thanh', tiepTuc: 'mo-rong' },
       { id: dong(ke1, rotNuoc.id).id, mucDo: 'dang-hinh-thanh', tiepTuc: 'on-tap' },
     ] } });
     check('lưu được lựa chọn mở rộng', r.status === 200, r.data);
@@ -74,7 +75,7 @@ try {
     check('đọc lại: Tháp hồng mang "mở rộng ở tháng sau"', dong(k, thapHong.id).tiepTuc === 'mo-rong', dong(k, thapHong.id));
     check('mở rộng là một việc của tháng sau (tiếp tục cùng con), không phải dấu trừ',
       dong(k, thapHong.id).ketQua === 'tiep-tuc' && !!dong(k, thapHong.id).tiepTucThangSau, dong(k, thapHong.id));
-    check('mức độ cô chọn giữ nguyên (S · Đã vững)', dong(k, thapHong.id).mucDo === 'da-vung');
+    check('mức độ cô chọn giữ nguyên (W · Đang tập luyện)', dong(k, thapHong.id).mucDo === 'dang-hinh-thanh');
     const sai = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: ke1.id, baiHoc: [{ id: dong(ke1, thapHong.id).id, tiepTuc: 'nghi-luon' }] } });
     check('lựa chọn lạ vẫn bị chặn (400)', sai.status === 400, sai.status);
   }

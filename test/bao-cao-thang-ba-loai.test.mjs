@@ -23,7 +23,7 @@
 //       không mang môn thì giữ môn cũ.
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, daDoiMatKhau, dungMayChu, taoBoDem, taoReq, taoLogin,
-  batPhanHe, goCoNuocNgoaiMau, HOM_NAY, GOC,
+  batPhanHe, goCoNuocNgoaiMau, HOM_NAY, GOC, nhinLaiKemBanCu,
 } from './_chung.mjs';
 import Database from 'better-sqlite3';
 import path from 'path';
@@ -149,11 +149,13 @@ try {
   const ke = ((await req('GET', `/api/kehoachbe?classId=c4&thang=${THANG}`, { cookie: GV4b })).data.danhSach || [])
     .find(x => x.studentId === 's10')?.ke || { baiHoc: [] };
   const dongBai = (id) => (ke.baiHoc.find(x => x.baiHocId === id) || {}).id;
-  const nl = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV4b, body: { id: ke.id, baiHoc: [
+  // Đ281 U11: "Chưa quan sát thấy" không còn chọn MỚI được (ba thang không có
+  // mức này) — dựng như bản cũ đã lưu từ trước; hai bài kia đi PUT /nhin-lai.
+  const nl = await nhinLaiKemBanCu(req, GV4b, DIR, ke.id, [
     { id: dongBai(dongDao.id), mucDo: 'vuot-troi', tiepTuc: '' },
     { id: dongBai(hello.id), mucDo: 'dang-hinh-thanh', tiepTuc: 'on-tap' },
     { id: dongBai(thapHong.id), mucDo: 'chua-quan-sat-thay', tiepTuc: '' },
-  ] } });
+  ]);
   check('chuẩn bị: cô nhìn lại ba bài', nl.status === 200, nl.data);
 
   const mau = await req('POST', '/api/baocaohoctap/mau', { cookie: QL2, body: {

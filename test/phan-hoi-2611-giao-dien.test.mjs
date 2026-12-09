@@ -31,7 +31,7 @@ import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
-  batPhanHe, HOM_NAY, CHROMIUM, tatBannerMoiCai, khoaVaoCoSo, datChucVu, GOC,
+  batPhanHe, HOM_NAY, CHROMIUM, tatBannerMoiCai, khoaVaoCoSo, datChucVu, GOC, nhinLaiKemBanCu,
 } from './_chung.mjs';
 
 const xlsx = createRequire(import.meta.url)(path.join(GOC, 'lib', 'xlsx.js'));
@@ -135,8 +135,10 @@ try {
       danhSach: [{ studentId: 's6', baiHoc: [{ baiHocId: thapHong.id, nhan: 'hoc-moi' }] }] } });
     const ke = ((await req('GET', `/api/kehoachbe?classId=c1&thang=${THANG}`, { cookie: GV })).data.danhSach || [])
       .find(x => x.studentId === 's6').ke;
-    await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: ke.id,
-      baiHoc: [{ id: ke.baiHoc.find(b => b.baiHocId === thapHong.id).id, mucDo: 'da-vung', tiepTuc: '' }] } });
+    // Mã của bộ chung (S, "Chưa quan sát thấy") ở bài Montessori: dựng như bản đã
+    // lưu trước 09/12 — xem `nhinLaiKemBanCu` (test/_chung.mjs).
+    await nhinLaiKemBanCu(req, GV, DIR, ke.id,
+      [{ id: ke.baiHoc.find(b => b.baiHocId === thapHong.id).id, mucDo: 'da-vung', tiepTuc: '' }]);
     const mau = await req('POST', '/api/baocaohoctap/mau', { cookie: QT, body: {
       loai: 'thang', ten: 'Báo cáo tháng thử (Đ261e)', tuThang: 0, denThang: 72,
       dong: [{ nhom: 'II. NHẬN THỨC', tieuDe: 'Giác quan', kieu: 'chu', gocLinhVuc: 'giac-quan' }] } });

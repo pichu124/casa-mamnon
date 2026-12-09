@@ -116,16 +116,24 @@ try {
 
     await page.selectOption('#ht-chon-be', 's1');
     await page.waitForTimeout(1500);
-    check('chọn bé xong: tab Kế hoạch có ô tháng và lời giải thích chữ quy ước',
-      await page.locator('#ht-kh-thang').count() === 1 && /S = đã vững/.test(await chuCua('#ht-be-than')));
+    // Thang theo chương trình (09/12, mục 9): phần Montessori ghi thang riêng.
+    check('chọn bé xong: tab Kế hoạch có ô tháng và lời giải thích chữ quy ước của thang Montessori',
+      await page.locator('#ht-kh-thang').count() === 1 && /M = thành thạo/.test(await chuCua('.ht-kh-phan[data-ct="chu-nhiem"]')));
     // Chủ dự án đổi 03/12: mức độ và "tiếp tục" thành hàng nút bấm (trước là
     // <select>), giống màn Nhìn lại cuối tháng của Kế hoạch.
     const md = page.locator('.ht-kh-md').first();
     check('có hàng chọn mức độ cho bài của phần mình', await md.count() === 1);
     const chu = (await md.locator('.ht-kh-nut').allInnerTexts()).map(x => x.trim());
-    check('nút mức độ đọc chữ quy ước kèm tên', chu.includes('M · Vượt trội') && chu.includes('N · Chưa quan sát thấy'), chu);
+    check('nút mức độ đọc chữ quy ước của thang Montessori, không có "Chưa quan sát thấy"',
+      chu.join('|') === 'NA · Chưa giới thiệu|P · Đã giới thiệu|W · Đang tập luyện|M · Thành thạo', chu);
+    const ttKh = page.locator('.ht-kh-tt').first();
+    check('hàng "Tiếp tục ở tháng sau" của Montessori không còn "Mở rộng" (09/12, mục 10)',
+      (await ttKh.locator('.ht-kh-nut').allInnerTexts()).map(x => x.trim()).join('|') === 'Không|Dạy mới ở tháng sau|Ôn tập ở tháng sau');
+    await md.locator('.ht-kh-nut[data-gt="dang-hinh-thanh"]').click();
+    check('chọn "W · Đang tập luyện": tháng sau tự chọn Ôn tập', (await ttKh.getAttribute('data-gt')) === 'on-tap');
     await md.locator('.ht-kh-nut[data-gt="vuot-troi"]').click();
-    await page.locator('.ht-kh-tt').first().locator('.ht-kh-nut[data-gt="on-tap"]').click();
+    check('đổi sang "M · Thành thạo": tháng sau tự về Không', (await ttKh.getAttribute('data-gt')) === '');
+    await ttKh.locator('.ht-kh-nut[data-gt="on-tap"]').click();
     await page.locator('[data-ht-kh-luu="chu-nhiem"]').click();
     await page.waitForTimeout(1500);
     const sau = ((await req('GET', `/api/kehoachbe?classId=c1&thang=${THANG}`, { cookie: GV })).data.danhSach || [])

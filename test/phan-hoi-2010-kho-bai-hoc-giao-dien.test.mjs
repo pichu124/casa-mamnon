@@ -9,7 +9,9 @@
 //       Hộp sửa bài có ô mục con và bốn ô tích lứa (có nhà trẻ).
 //   [2] Lập kế hoạch: bài Cambridge gom theo mục con, mỗi bài một hàng có số.
 //       Tích bài trong một khối, gập khối lại, Lưu nháp: bài vẫn được lưu.
-//   [3] "Đã học các tháng trước" dưới thẻ bé: tên tháng, tên bài, nhãn; bản
+//   [3] Lịch sử các tháng trước dưới thẻ bé. Đ281 (09/12, mục 13) đổi luật:
+//       khối dưới thẻ chỉ còn "Việc khác các tháng trước"; tên bài và nhãn
+//       nay ở cột bên trái từng bài (test/ke-hoach-bai-da-xong-giao-dien). Bản
 //       chưa duyệt ghi rõ "chưa duyệt", duyệt rồi thì thôi ghi.
 //   [4] Cô nhóm nhà trẻ: bé dưới 3 tuổi thấy bài nhà trẻ, không thấy Tháp
 //       hồng; Tiếng Anh nằm trong góc Ngôn ngữ, không có tab Cambridge
@@ -232,16 +234,21 @@ try {
   }
 
   // =========================================================================
-  console.log('\n[3] "Đã học các tháng trước" dưới thẻ bé');
+  console.log('\n[3] "Việc khác các tháng trước" dưới thẻ bé; bài ở cột bên trái (Đ281)');
   {
     await page.click('#kb-ct [data-ct="chu-nhiem"]');
     await page.waitForTimeout(400);
     const ls = page.locator('details.kb-lich-su');
-    check('có khối "Đã học các tháng trước", mở sẵn khi xem một bé',
-      await ls.count() === 1 && await ls.evaluate(el => el.open) && /Đã học các tháng trước/.test(await ls.locator('summary').innerText()));
+    check('có khối "Việc khác các tháng trước", mở sẵn khi xem một bé',
+      await ls.count() === 1 && await ls.evaluate(el => el.open) && /Việc khác các tháng trước/.test(await ls.locator('summary').innerText()));
     const t = await ls.innerText();
-    check('hiện tên tháng trước, tên bài và nhãn "Dạy mới"',
-      t.includes(TEN_THANG_TRUOC) && /Tháp hồng/.test(t) && /Dạy mới/.test(t), t);
+    check('hiện tên tháng trước; tên bài KHÔNG còn ở khối này', t.includes(TEN_THANG_TRUOC) && !/Tháp hồng/.test(t), t);
+    // Cùng năm học (từ tháng 8) thì bài tháng trước hiện ở cột bên trái của bài.
+    const [yT, mT] = THANG.split('-').map(Number);
+    if (THANG_TRUOC >= (mT >= 8 ? `${yT}-08` : `${yT - 1}-08`)) {
+      const cot = await page.locator('.kb-dong-bai', { has: page.locator(`.kb-bai[data-bai="${thapHong.id}"]`) }).locator('.kb-ls-bai').textContent();
+      check('Tháp hồng: cột bên trái ghi tháng trước "dạy mới"', new RegExp(`^T${Number(THANG_TRUOC.slice(5, 7))}: dạy mới$`).test((cot || '').trim()), cot);
+    }
     check('hiện cả chữ tự do của tháng trước', /Đếm hạt cùng cô/.test(t), t);
     check('bản còn nháp ghi rõ "chưa duyệt"', /chưa duyệt/.test(t), t);
     check('không có phần trăm hay điểm', !/%|điểm/.test(t), t);

@@ -11,7 +11,7 @@
 // báo cáo tháng (test/quyet-dinh-0710.test.mjs canh vế đó).
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
-  batPhanHe, HOM_NAY,
+  batPhanHe, HOM_NAY, nhinLaiKemBanCu,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
@@ -53,7 +53,9 @@ try {
     const ke = ((await req('GET', `/api/kehoachbe?classId=c1&thang=${THANG}`, { cookie: GV })).data.danhSach || [])
       .find(x => x.studentId === studentId).ke;
     const dong = (id) => ke.baiHoc.find(b => b.baiHocId === id).id;
-    const r = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: ke.id, baiHoc: nhinLai(dong) } });
+    // Mã của bộ chung (S, "Chưa quan sát thấy") ở bài Montessori: dựng như bản đã
+    // lưu trước 09/12 — xem `nhinLaiKemBanCu` (test/_chung.mjs).
+    const r = await nhinLaiKemBanCu(req, GV, DIR, ke.id, nhinLai(dong));
     check(`đối chứng — cô nhìn lại kế hoạch của bé ${studentId}`, r.status === 200, r.data);
   }
 

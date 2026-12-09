@@ -22,7 +22,7 @@
 //   [4] Quản lý: số trên tab Duyệt, khối "#kb-dy-block", xem mục tiêu, gửi lại
 //       phải có lý do, bản của chính mình không có nút duyệt; duyệt.
 //   [5] Cô thấy "Đã duyệt"; nhìn lại cuối block toàn màn hình: mỗi mục có nút
-//       "Chưa quan sát thấy"; chọn "Đã vững" mà chưa ghi việc làm tiếp → báo
+//       "Chưa dạy"; chọn "Đạt yêu cầu" mà chưa ghi việc làm tiếp → báo
 //       lỗi (QUY TẮC 5); ghi "ở nhà" → lưu được.
 //   [5c] Bé thiếu ngày sinh: hộp "Lịch riêng" để trống ô ngày, khoá ô block;
 //       chỉ chọn lứa → lưu được, bé theo block đang học của nhóm; mở lại chỉ
@@ -424,25 +424,29 @@ async function chay(nhan, viewport, mobile, cong0) {
     check('nhìn lại mở toàn màn hình', await page.locator('#modal-overlay.kb-toan-man').count() === 1 && Math.abs(kichThuoc[0] - kichThuoc[1]) <= 1, kichThuoc);
     const soMucNl = await hop.locator('.kb-bnl-muc').count();
     check(`mỗi mục tiêu khác nhau một lần (${soMuc} mục)`, soMucNl === soMuc, soMucNl);
-    const nutCq = await hop.locator('.kb-bnl-md [data-gt="chua-quan-sat-thay"]').allTextContents();
-    check('mỗi mục có nút "Chưa quan sát thấy"', nutCq.length === soMucNl && nutCq.every(t => /Chưa quan sát thấy/.test(t)), nutCq.length);
+    // Thang Cambridge (chủ dự án chốt 09/12): bốn mức của trường, không có nút
+    // "Chưa quan sát thấy" (trước đây Đ271 đòi nút này ở mọi mục).
+    const nutMd = (await hop.locator('.kb-bnl-muc').first().locator('.kb-bnl-md .kb-nl-nut').allInnerTexts()).map(x => x.trim());
+    check('mỗi mục có đúng bốn mức của thang Cambridge', nutMd.join('|') === 'NA · Chưa dạy|W · Đang thực hành|S · Đạt yêu cầu|M · Thuần thục'
+      && await hop.locator('.kb-bnl-md .kb-nl-nut').count() === soMucNl * 4, nutMd);
+    check('không mục nào có nút "Chưa quan sát thấy"', await hop.locator('.kb-bnl-md [data-gt="chua-quan-sat-thay"]').count() === 0);
     check('có hai ô việc làm tiếp: ở lớp, ở nhà', await hop.locator('#kb-bnl-o-lop').count() === 1 && await hop.locator('#kb-bnl-o-nha').count() === 1);
     check('hàng "Ở block sau": Không / Củng cố ở block sau / Mở rộng ở block sau',
       (await hop.locator('.kb-bnl-tt').first().locator('.kb-nl-nut').allInnerTexts()).map(x => x.trim()).join('|') === 'Không|Củng cố ở block sau|Mở rộng ở block sau');
     check('ô ghi chú chưa vẽ sẵn — mở bằng nút', await hop.locator('textarea.kb-bnl-nx').count() === 0 && await hop.locator('.kb-bnl-mo-nx').count() === soMucNl);
     const muc1 = hop.locator('.kb-bnl-muc').nth(0);
     const muc2 = hop.locator('.kb-bnl-muc').nth(1);
-    await muc2.locator('.kb-bnl-md [data-gt="chua-quan-sat-thay"]').click();
+    await muc2.locator('.kb-bnl-md [data-gt="chua-day"]').click();
     await muc2.locator('.kb-bnl-tt [data-gt="cung-co"]').click();
     await soiMan('#modal-overlay', 'màn nhìn lại cuối block');
     await muc1.locator('.kb-bnl-md [data-gt="da-vung"]').click();
-    check('bấm "Đã vững": nút sáng lên, hàng nhớ giá trị', (await muc1.locator('.kb-bnl-md').getAttribute('data-gt')) === 'da-vung'
+    check('bấm "Đạt yêu cầu": nút sáng lên, hàng nhớ giá trị', (await muc1.locator('.kb-bnl-md').getAttribute('data-gt')) === 'da-vung'
       && (await muc1.locator('.kb-bnl-md [data-gt="da-vung"]').getAttribute('aria-pressed')) === 'true');
     await muc1.locator('.kb-bnl-mo-nx').click();
     await muc1.locator('textarea.kb-bnl-nx').fill('Con đếm vỏ sò rất chắc tay (thử)');
     await page.click('#kb-bnl-luu');
     await page.waitForTimeout(800);
-    check('chọn "Đã vững" mà chưa ghi việc làm tiếp → báo QUY TẮC 5, hộp vẫn mở',
+    check('chọn "Đạt yêu cầu" mà chưa ghi việc làm tiếp → báo QUY TẮC 5, hộp vẫn mở',
       /Mỗi nhận định đi kèm một việc làm tiếp/.test(await toastCuoi()) && await page.locator('#modal-overlay .kb-bnl').count() === 1, await toastCuoi());
     check('máy chủ chưa ghi gì', Object.keys((await blockApi('s1')).nhinLai || {}).length === 0);
     await page.fill('#kb-bnl-o-nha', 'Cùng con đếm bát đũa khi dọn cơm (thử)');
@@ -452,12 +456,12 @@ async function chay(nhan, viewport, mobile, cong0) {
     const id1 = await muc1.getAttribute('data-bai').catch(() => null);
     const nl = sau.nhinLai || {};
     const daVung = Object.values(nl).filter(x => x.mucDo === 'da-vung');
-    check('ghi "ở nhà" → lưu được: một mục "Đã vững" kèm ghi chú, một mục "Chưa quan sát thấy" củng cố ở block sau',
+    check('ghi "ở nhà" → lưu được: một mục "Đạt yêu cầu" kèm ghi chú, một mục "Chưa dạy" củng cố ở block sau',
       daVung.length === 1 && daVung[0].nhanXet === 'Con đếm vỏ sò rất chắc tay (thử)'
-        && Object.values(nl).some(x => x.mucDo === 'chua-quan-sat-thay' && x.tiepTuc === 'cung-co')
+        && Object.values(nl).some(x => x.mucDo === 'chua-day' && x.tiepTuc === 'cung-co')
         && sau.ke.oNha === 'Cùng con đếm bát đũa khi dọn cơm (thử)', { nl, oNha: sau.ke && sau.ke.oNha, id1 });
     check('lưu xong hộp đóng, kế hoạch hiện mức đã nhìn lại cạnh mục tiêu',
-      await page.locator('#modal-overlay .kb-bnl').count() === 0 && /Đã vững/.test(await chuCua('#kb-blk-ke')));
+      await page.locator('#modal-overlay .kb-bnl').count() === 0 && /S · Đạt yêu cầu/.test(await chuCua('#kb-blk-ke')));
     await soiMan('#kb-blk', 'kế hoạch sau khi nhìn lại');
 
     // =======================================================================

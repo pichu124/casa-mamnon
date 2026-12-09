@@ -72,14 +72,15 @@ try {
   console.log('\n[2] Cô nhìn lại từng bài bằng chữ quy ước — kết luận hai mức suy ra cho các chỗ đang đọc');
   {
     const r = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: ke1.id, baiHoc: [
-      { id: dong(ke1, thapHong.id).id, mucDo: 'da-vung', tiepTuc: '' },
+      // Thang Montessori (09/12, mục 9) không còn S — dùng M · Thành thạo.
+      { id: dong(ke1, thapHong.id).id, mucDo: 'vuot-troi', tiepTuc: '' },
       { id: dong(ke1, hopMau.id).id, mucDo: 'chua-day', tiepTuc: 'hoc-moi' },
       { id: dong(ke1, rotNuoc.id).id, mucDo: 'dang-hinh-thanh', tiepTuc: 'on-tap' },
     ] } });
     check('lưu được phần nhìn lại trên bản ĐÃ DUYỆT', r.status === 200, r.data);
     const k = (await cuaBe('s1')).ke;
-    check('Tháp hồng mang mức S (đã vững)', dong(k, thapHong.id).mucDo === 'da-vung', dong(k, thapHong.id));
-    check('Đã vững → kết luận "đã thấy con làm được" (báo cáo tháng đọc cột này)', dong(k, thapHong.id).ketQua === 'da-thay');
+    check('Tháp hồng mang mức M (thành thạo)', dong(k, thapHong.id).mucDo === 'vuot-troi', dong(k, thapHong.id));
+    check('Thành thạo → kết luận "đã thấy con làm được" (báo cáo tháng đọc cột này)', dong(k, thapHong.id).ketQua === 'da-thay');
     check('Hộp màu: chưa dạy + tiếp tục DẠY MỚI tháng sau', dong(k, hopMau.id).mucDo === 'chua-day'
       && dong(k, hopMau.id).tiepTuc === 'hoc-moi' && dong(k, hopMau.id).ketQua === 'tiep-tuc' && dong(k, hopMau.id).tiepTucThangSau);
     check('Rót nước: đang hình thành + ÔN TẬP tháng sau', dong(k, rotNuoc.id).tiepTuc === 'on-tap' && dong(k, rotNuoc.id).ketQua === 'tiep-tuc');
@@ -90,7 +91,7 @@ try {
     check('lựa chọn tiếp tục lạ → 400', sai2.status === 400, sai2.status);
     const cu = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: ke1.id, baiHoc: [{ id: dong(ke1, thapHong.id).id, ketQua: 'da-thay' }] } });
     check('app đời cũ gửi kết luận hai mức vẫn lưu được', cu.status === 200, cu.status);
-    check('và không xoá mức độ chữ quy ước đã ghi', dong((await cuaBe('s1')).ke, thapHong.id).mucDo === 'da-vung');
+    check('và không xoá mức độ chữ quy ước đã ghi', dong((await cuaBe('s1')).ke, thapHong.id).mucDo === 'vuot-troi');
   }
 
   // =========================================================================
@@ -100,7 +101,7 @@ try {
     const g = (id) => (gy.data.baiHoc || []).find(b => b.baiHocId === id);
     check('Hộp màu gợi ý DẠY MỚI (tháng này bé chưa học)', g(hopMau.id)?.nhan === 'hoc-moi', gy.data.baiHoc);
     check('Rót nước gợi ý ÔN TẬP', g(rotNuoc.id)?.nhan === 'on-tap', gy.data.baiHoc);
-    check('Tháp hồng (đã vững, không tiếp tục) KHÔNG lên', !g(thapHong.id));
+    check('Tháp hồng (thành thạo, không tiếp tục) KHÔNG lên', !g(thapHong.id));
     const chep = await req('POST', '/api/kehoachbe/chep-thang-truoc', { cookie: GV, body: { classId: 'c1', thang: THANG_SAU, chiTiepTuc: true, chuongTrinh: 'chu-nhiem' } });
     check('chép phần Montessori sang tháng sau (chỉ bài tiếp tục)', chep.status === 200 && chep.data.daChep >= 1, chep.data);
     const k2 = (await cuaBe('s1', GV, THANG_SAU)).ke;

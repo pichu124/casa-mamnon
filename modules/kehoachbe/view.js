@@ -88,10 +88,36 @@ App.views.kehoachbe = {
   laQuanLy() { return App.state.user.role === 'admin'; },
 
   // "S · Đã vững" — chữ quy ước đọc kèm tên trạng thái (góp ý 06/10, mục 7).
-  chuMucDo(ma) {
-    const t = ((this._data || {}).mucDo || []).find(x => x.ma === ma);
+  // Có `ct` thì tra thang của chương trình ấy trước (09/12, mục 9).
+  chuMucDo(ma, ct, d = this._data) {
+    const t = this.timMucCt(ct, ma, d);
     return t ? (t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten) : '';
   },
+
+  // THANG THEO CHƯƠNG TRÌNH (09/12, mục 9). Máy chủ đời cũ chưa gửi
+  // `mucDoTheoCt` thì dùng bộ mức chung `mucDo` như trước.
+  thangCt(ct, d = this._data) {
+    const x = d || {};
+    return ((x.mucDoTheoCt || {})[ct]) || x.mucDo || [];
+  },
+  // Một mã ở thang của `ct`; mã ngoài thang (bản cũ) tra bộ chung để vẫn ra chữ.
+  timMucCt(ct, ma, d = this._data) {
+    if (!ma) return null;
+    return this.thangCt(ct, d).find(x => x.ma === ma) || ((d || {}).mucDo || []).find(x => x.ma === ma) || null;
+  },
+  mauMuc(ma, ct, d = this._data) {
+    const t = this.timMucCt(ct, ma, d);
+    return (t && t.mau) || this.MAU_KET_QUA[ma] || 'gray';
+  },
+  // Nút chọn mức: mức đang dùng của thang, cộng mức ô đang mang sẵn dù đã ẩn
+  // hay nằm ngoài thang — bỏ nó đi thì lưu lại là xoá mất lựa chọn cũ.
+  nutMucCt(ct, dang, d = this._data) {
+    const ds = this.chonDuoc(this.thangCt(ct, d), dang);
+    const cu = dang && !ds.some(t => t.ma === dang) ? this.timMucCt(ct, dang, d) : null;
+    return (cu ? ds.concat(cu) : ds).map(t => ({ ma: t.ma, chu: t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten }));
+  },
+  // Chọn mức thì "Tiếp tục ở tháng sau" tự chọn theo vai của mức; cô đổi được.
+  TIEP_THEO_VAI: { 'day-moi': 'hoc-moi', 'on-tap': 'on-tap', 'hoan-thanh': '' },
 
   // Ô chọn mức (Đ271): mức đang dùng, cộng mức nhà trường đã ẩn nếu ô đang
   // mang sẵn đúng mức ấy — bỏ nó đi thì lưu lại là xoá mất lựa chọn cũ.
@@ -190,6 +216,7 @@ App.views.kehoachbe = {
           </select>
         </div>
         <div class="muted small mt-8" id="kb-tong" style="line-height:1.6">${this.htmlTong(d.tong)}</div>
+        ${d.classId ? `<a class="btn outline block mt-8" id="kb-xuat-excel" href="#" download>📤 Xuất Excel để in</a>` : ''}
       </div>` : ''}
 
       <div id="kb-than"></div>`;
@@ -215,6 +242,14 @@ App.views.kehoachbe = {
         if (this._be) this._camThang = false;
         this._be = e.target.value;
         this.veLap(document.getElementById('kb-than'));
+      };
+    }
+    // Xuất Excel (09/12, mục 11): cả nhóm, hoặc đúng bé đang chọn.
+    const xuat = document.getElementById('kb-xuat-excel');
+    if (xuat) {
+      xuat.onclick = () => {
+        xuat.href = `/api/kehoachbe/xuat-excel?classId=${encodeURIComponent(d.classId)}&thang=${encodeURIComponent(this._thang)}`
+          + (this._be ? `&studentId=${encodeURIComponent(this._be)}` : '');
       };
     }
     const tabs = document.getElementById('kb-tabs');
@@ -637,15 +672,32 @@ App.views.kehoachbe = {
   // Mục tiêu lộ trình Cambridge hiện mã trước câu ("2Mn.01 · …") — chỉ ở màn
   // của cô; gia đình chỉ đọc câu (chủ dự án 03/12). Khối có lộ trình thì thêm ô
   // "Chọn nhanh cả tuần…" (sự kiện gắn trong `gangChip`).
-  veKhoiChon(nho, goc, ds, be, nhanSan) {
+  //
+  // Đ281 (phản hồi 09/12, mục 12–13), chỉ ở màn từng bé: bài mà lần nhìn lại
+  // gần nhất ở mức hoàn thành và tháng này chưa tích thì vào khối "Bài đã hoàn
+  // thành" gập sẵn — chỉ đọc, KHÔNG phải chip (không gửi khi Lưu, nên không xoá
+  // gì), KHÔNG ghi số bài (QUY TẮC 4). Bài đã tích tháng này vẫn là chip. Bên
+  // trái mỗi bài: các tháng đã dạy mới / ôn tập và mức gần nhất, chữ trung tính.
+  veKhoiChon(nho, goc, ds0, be, nhanSan) {
     const lvc = (this._data || {}).linhVucCon;
+    const ls = be === '*' ? {} : this.lichSuBaiCua(be);
+    const daXong = ds0.filter(b => (ls[b.id] || {}).hoanThanh && !nhanSan(b.id));
+    const ds = daXong.length ? ds0.filter(b => !daXong.includes(b)) : ds0;
     const khoi = this.khoiBai(goc, ds, lvc).filter(k => k.ds.length);
-    const hang = k => k.ds.map((b, i) => `
-      <div class="kb-dong-bai" style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
-        <span class="muted small kb-stt" style="flex:none;min-width:22px;text-align:right">${i + 1}.</span>
-        ${this.chip(be, b.maMucTieu ? { ...b, ten: `${b.maMucTieu} · ${b.ten}` } : b, nhanSan(b.id))}
-      </div>`).join('');
-    if (!this.coMucCon(goc, lvc)) return khoi.map(hang).join('');
+    const hang = k => k.ds.map((b, i) => {
+      const chip = this.chip(be, b.maMucTieu ? { ...b, ten: `${b.maMucTieu} · ${b.ten}` } : b, nhanSan(b.id));
+      const lsChu = this.chuLichSuBai(ls[b.id]);
+      return `
+      <div class="kb-dong-bai" style="display:flex;gap:8px;align-items:${lsChu ? 'flex-start' : 'center'};margin-bottom:6px">
+        <span class="muted small kb-stt" style="flex:none;min-width:22px;text-align:right${lsChu ? ';padding-top:8px' : ''}">${i + 1}.</span>
+        ${lsChu ? `<div style="flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center">
+          <div class="muted small kb-ls-bai" style="flex:1 1 180px;min-width:0;line-height:1.5;overflow-wrap:anywhere">${UI.esc(lsChu)}</div>
+          <div style="flex:2 1 240px;min-width:0;display:flex">${chip}</div>
+        </div>` : chip}
+      </div>`;
+    }).join('');
+    const khoiXong = this.veBaiDaXong(nho, goc, daXong, ls);
+    if (!this.coMucCon(goc, lvc)) return khoi.map(hang).join('') + khoiXong;
     const lua = goc === 'cambridge' ? this.luaLoTrinh(be) : '';
     // Lối kế hoạch tháng Cambridge cũ (Đ277) chỉ hoàn tất phần đã lập: không
     // có "Chọn nhanh cả tuần" — chọn tuần là thêm mục mới, máy chủ không nhận.
@@ -671,7 +723,49 @@ App.views.kehoachbe = {
           ${chonTuan(k)}
           ${hang(k)}
         </details>`;
-    }).join('');
+    }).join('') + khoiXong;
+  },
+
+  lichSuBaiCua(be) {
+    return (((this._data || {}).danhSach || []).find(x => x.studentId === be) || {}).lichSuBai || {};
+  },
+
+  // "T9, T10: ôn tập · T11: dạy mới · Gần nhất: M · Thành thạo" — tháng liền
+  // nhau cùng nhãn gộp một cụm. Chưa có lịch sử thì chuỗi rỗng.
+  chuLichSuBai(x) {
+    if (!x || !(x.thang || []).length) return '';
+    const cum = [];
+    for (const t of x.thang) {
+      const nhan = this.tenNhan(t.nhan).toLowerCase() || t.nhan;
+      const cuoi = cum[cum.length - 1];
+      const thg = `T${Number(String(t.thang).slice(5, 7))}`;
+      if (cuoi && cuoi.nhan === nhan) cuoi.thang.push(thg);
+      else cum.push({ nhan, thang: [thg] });
+    }
+    const phan = cum.map(c => `${c.thang.join(', ')}: ${c.nhan}`);
+    const g = x.ganNhat;
+    if (g && (g.chuCai || g.ten)) phan.push(`Gần nhất: ${[g.chuCai, g.ten].filter(Boolean).join(' · ')}`);
+    return phan.join(' · ');
+  },
+
+  // Khối "Bài đã hoàn thành" của một góc — gập sẵn, chỉ đọc, không có số bài.
+  veBaiDaXong(nho, goc, ds, ls) {
+    if (!ds.length) return '';
+    const khoa = `${nho}|${goc}|da-xong`;
+    return `
+      <details class="kb-da-xong" data-nho="${UI.esc(khoa)}" ${this.moKhoi(khoa, false) ? 'open' : ''}
+        style="margin:4px 0 8px;border-top:1px dashed var(--line)">
+        <summary style="cursor:pointer;padding:8px 0;font-weight:600">Bài đã hoàn thành</summary>
+        <div class="muted small" style="line-height:1.5;margin-bottom:6px">Chỉ để xem lại. Muốn dạy lại bài nào, cô chọn
+          "Ôn tập ở tháng sau" ở phần nhìn lại tháng trước.</div>
+        ${ds.map(b => {
+          const lsChu = this.chuLichSuBai(ls[b.id]);
+          return `
+          <div class="kb-bai-xong small" data-bai="${UI.esc(b.id)}" style="line-height:1.5;padding:4px 0;overflow-wrap:anywhere">
+            <span style="font-weight:600">${UI.esc(b.maMucTieu ? `${b.maMucTieu} · ${b.ten}` : b.ten)}</span>${
+              lsChu ? ` <span class="muted">— ${UI.esc(lsChu)}</span>` : ''}</div>`;
+        }).join('')}
+      </details>`;
   },
 
   // "Tháng 10/2026" từ "2026-10".
@@ -686,24 +780,23 @@ App.views.kehoachbe = {
     return t ? `${Number(t)}/${n}` : String(thang || '');
   },
 
-  // ĐÃ HỌC CÁC THÁNG TRƯỚC (góp ý 20/10, N3) — chỉ phần của tab đang mở. Ghi
-  // nhãn bài (dạy mới / ôn tập / mở rộng), không mang mức độ nhìn lại.
+  // VIỆC KHÁC CÁC THÁNG TRƯỚC (góp ý 20/10, N3) — chỉ phần của tab đang mở.
+  // Đ281 (09/12, mục 13): lịch sử từng BÀI đã chuyển sang cột bên trái mỗi bài
+  // (`chuLichSuBai`); ở đây chỉ còn các dòng "Việc khác" cô gõ tay.
   veLichSu(x, maGoc) {
     const ds = (x.lichSu || []).map(t => ({
       thang: t.thang,
       trangThai: t.trangThai,
-      bai: (t.baiHoc || []).filter(b => maGoc.includes(b.gocLinhVuc)),
       muc: (t.muc || []).filter(m => maGoc.includes(m.gocLinhVuc) && m.noiDung),
-    })).filter(t => t.bai.length || t.muc.length);
+    })).filter(t => t.muc.length);
     if (!ds.length) return '';
     return `
       <details class="kb-lich-su" ${this._be ? 'open' : ''} style="margin-top:8px;border-top:1px solid var(--line);padding-top:4px">
-        <summary style="cursor:pointer;padding:6px 0;font-weight:600" class="small">Đã học các tháng trước</summary>
+        <summary style="cursor:pointer;padding:6px 0;font-weight:600" class="small">Việc khác các tháng trước</summary>
         ${ds.map(t => `
           <div class="small" style="line-height:1.6;margin-bottom:6px">
             <b>${UI.esc(this.tenThang(t.thang))}</b>${t.trangThai === 'da-duyet' ? '' : ' <span class="muted">· chưa duyệt</span>'}:
-            ${t.bai.map(b => `${UI.esc(b.ten)} <span class="muted">(${UI.esc(this.tenNhan(b.nhan))})</span>`).join(', ')}${
-              t.bai.length && t.muc.length ? '; ' : ''}${t.muc.map(m => UI.esc(m.noiDung)).join('; ')}
+            ${t.muc.map(m => UI.esc(m.noiDung)).join('; ')}
           </div>`).join('')}
       </details>`;
   },
@@ -752,7 +845,7 @@ App.views.kehoachbe = {
         if (!gt && !bg.length) return `<div class="kb-vung" data-goc="${UI.esc(g.ma)}"></div>`;
         const dsBai = (ds) => `<div class="small" style="line-height:1.7">${ds.map((b, i) =>
           `${i + 1}. ${UI.esc(b.ten)} <span class="muted">· ${UI.esc(this.tenNhan(b.nhan))}</span>${
-            b.mucDo ? ` ${UI.badge(this.chuMucDo(b.mucDo), this.MAU_KET_QUA[b.mucDo] || 'gray')}`
+            b.mucDo ? ` ${UI.badge(this.chuMucDo(b.mucDo, ct), this.mauMuc(b.mucDo, ct))}`
               : (b.ketQua ? ` ${UI.badge(this.ten(d.ketLuanBai, b.ketQua), this.MAU_KET_LUAN[b.ketQua] || 'gray')}` : '')}${
             b.tiepTuc ? ` <span class="muted small">· ${UI.esc(this.ten(d.tiepTuc, b.tiepTuc).toLowerCase())}</span>` : ''}`).join('<br>')}</div>`;
         // Góp ý 18/11: phần Cambridge / Thể chất đã khoá cũng chia theo mục
@@ -1175,7 +1268,9 @@ App.views.kehoachbe = {
     const nhieuGoc = goc.length > 1;
 
     const hangNut = (...a) => this.hangNut(...a);
-    const mucDoNut = (dang, bo = d.mucDo) => this.chonDuoc(bo, dang).map(t => ({ ma: t.ma, chu: t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten }));
+    const ct = this._ct;
+    const mucDoNut = (dang, bo) => (bo ? this.chonDuoc(bo, dang).map(t => ({ ma: t.ma, chu: t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten }))
+      : this.nutMucCt(ct, dang));
     const nhanO = (chu) => `<div class="small muted" style="margin-top:10px">${chu}</div>`;
     // "Tiếp tục ở tháng sau" theo nhãn của phần đang mở (09/12, mục 10); lựa
     // chọn đã lưu từ trước thì vẫn hiện để không mất.
@@ -1237,12 +1332,12 @@ App.views.kehoachbe = {
             <div class="row-sub">${UI.esc(this.tenThang(k.thang))} · ${UI.esc(this.TEN_CT[this._ct] || '')}</div></div>
         </div>
         <div class="muted small" style="line-height:1.6;margin-bottom:12px">
-          Đây là chỗ <b>nhìn lại</b>, không phải chỗ chấm điểm. "Chưa quan sát thấy" nghĩa là
-          cô chưa có dịp thấy, <b>không phải bé không làm được</b> — chọn nó là bình thường.
-          Bấm nút để chọn, bấm lại để bỏ chọn. Việc gì cần làm tiếp thì chọn ở "Tiếp tục ở tháng sau",
-          nút <i>Chép tháng trước</i> sẽ mang nó sang giúp cô.
+          Đây là chỗ <b>nhìn lại</b>, không phải chỗ chấm điểm. Mức "chưa dạy / chưa giới thiệu" là
+          việc của cô, <b>không phải bé không làm được</b> — chọn nó là bình thường.
+          Bấm nút để chọn, bấm lại để bỏ chọn. Chọn mức thì "Tiếp tục ở tháng sau" tự chọn theo mức,
+          cô đổi được; nút <i>Chép tháng trước</i> sẽ mang nó sang giúp cô.
         </div>
-        ${this.bangDienGiai(coMucDo ? d.mucDo : d.ketQua)}
+        ${this.bangDienGiai(coMucDo ? this.thangCt(ct) : d.ketQua)}
         ${nhom.length > 1 ? `
           <div class="flex" style="gap:8px;margin-bottom:10px;flex-wrap:wrap">
             <button type="button" class="btn sm outline" id="kb-nl-mo-het">Mở hết</button>
@@ -1268,7 +1363,12 @@ App.views.kehoachbe = {
     this.toanManHinh(ov);
 
     for (const hang of ov.querySelectorAll('.kb-nl-chon')) {
-      for (const nut of hang.querySelectorAll('.kb-nl-nut')) nut.onclick = () => this.chonNut(hang, nut.dataset.gt);
+      for (const nut of hang.querySelectorAll('.kb-nl-nut')) {
+        nut.onclick = () => {
+          this.chonNut(hang, nut.dataset.gt);
+          if (hang.classList.contains('kb-nl-md') && hang.dataset.gt) this.tiepTheoVai(ov, hang, ct);
+        };
+      }
     }
     for (const n of ov.querySelectorAll('.kb-nl-nhom')) {
       n.addEventListener('toggle', () => { n.querySelector('.kb-nl-mo').textContent = n.open ? 'Thu gọn' : 'Mở rộng'; });
@@ -1324,6 +1424,18 @@ App.views.kehoachbe = {
         App.route();
       } catch (err) { UI.toast(err.message, 'error'); }
     };
+  },
+
+  // Cô vừa chọn mức cho một bài: hàng "Tiếp tục ở tháng sau" của bài ấy chọn
+  // theo vai của mức (hoàn thành → Không, ôn tập → Ôn tập, dạy mới → Dạy mới).
+  // Chỉ đặt khi hàng có đúng nút đó; cô bấm lại để đổi như mọi nút.
+  tiepTheoVai(ov, hangMuc, ct) {
+    const m = this.thangCt(ct).find(t => t.ma === hangMuc.dataset.gt);
+    const gt = m ? this.TIEP_THEO_VAI[m.vaiTro] : undefined;
+    const tt = ov.querySelector(`.kb-nl-tt[data-bai-id="${CSS.escape(hangMuc.dataset.baiId)}"]`);
+    if (!tt || gt === undefined || tt.dataset.gt === gt) return;
+    if (gt && !tt.querySelector(`.kb-nl-nut[data-gt="${gt}"]`)) return;
+    this.chonNut(tt, gt);
   },
 
   // Một hàng nút chọn của màn nhìn lại: giá trị đang chọn nằm ở `data-gt` của
@@ -1667,10 +1779,8 @@ App.views.kehoachbe = {
     if (m.chuaNap) return '<div class="muted small" style="padding:2px 0 10px">Môn này chưa có lộ trình — văn phòng nạp ở Kho bài học.</div>';
     if (!m.tuan.length) return '<div class="muted small" style="padding:2px 0 10px">Lộ trình của môn này chưa có tuần nào trong block.</div>';
     const nl = p.nhinLai || {};
-    const chuMuc = (ma) => {
-      const t = (p.mucDo || []).find(x => x.ma === ma);
-      return t ? (t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten) : '';
-    };
+    // Thang Cambridge (09/12, mục 9); mã ngoài thang tra bộ chung.
+    const chuMuc = (ma) => this.chuMucDo(ma, 'nuoc-ngoai', p);
     return m.tuan.map(t => `
       <div class="kb-blk-tuan" data-tuan="${UI.esc(t.id)}" style="border-top:1px solid var(--line);padding:8px 0 6px 6px">
         <div style="font-weight:600">${UI.esc(t.nhan)}${t.laCungCo ? ' <span class="muted small" style="font-weight:400">· tuần củng cố</span>' : ''}</div>
@@ -1680,7 +1790,7 @@ App.views.kehoachbe = {
           <div class="kb-blk-dong" data-bai="${UI.esc(x.baiHocId)}" style="line-height:1.5;padding:4px 0;overflow-wrap:anywhere">${
             x.ma ? `<b class="kb-blk-ma">${UI.esc(x.ma)}</b> · ` : ''}${UI.esc(x.ten)}${
             x.loai ? ` · <span class="muted small kb-blk-loai">${UI.esc(this.ten(p.loai, x.loai) || x.loai)}</span>` : ''}${
-            md && chuMuc(md) ? ` ${UI.badge(chuMuc(md), this.MAU_KET_QUA[md] || 'gray')}` : ''}</div>`;
+            md && chuMuc(md) ? ` ${UI.badge(chuMuc(md), this.mauMuc(md, 'nuoc-ngoai', p))}` : ''}</div>`;
         }).join('') || `<div class="muted small" style="padding:2px 0">${t.laCungCo
           ? 'Tuần củng cố — cô ôn lại, giúp các bạn hoàn thiện kỹ năng của block' : 'Tuần này chưa có mục tiêu.'}</div>`}
       </div>`).join('');
@@ -1955,7 +2065,7 @@ App.views.kehoachbe = {
     }
     if (!nhom.length) return UI.toast('Block này chưa có mục tiêu nào để nhìn lại', 'error');
     const nhanO = (chu) => `<div class="small muted" style="margin-top:10px">${chu}</div>`;
-    const mucDoNut = (dang) => this.chonDuoc(p.mucDo, dang).map(t => ({ ma: t.ma, chu: t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten }));
+    const mucDoNut = (dang) => this.nutMucCt('nuoc-ngoai', dang, p);
     const tiepTuc = (p.tiepTuc || []).map(t => ({ ma: t.ma, chu: t.ten }));
     const theMuc = (x) => {
       const cu = nl[x.baiHocId] || {};
@@ -1979,11 +2089,11 @@ App.views.kehoachbe = {
             <div class="row-sub">Cambridge · ${UI.esc(this.tenBlock(p.block))}</div></div>
         </div>
         <div class="muted small" style="line-height:1.6;margin-bottom:12px">
-          Đây là chỗ <b>nhìn lại</b>, không phải chỗ chấm điểm. "Chưa quan sát thấy" nghĩa là
-          cô chưa có dịp thấy, <b>không phải bé không làm được</b> — chọn nó là bình thường.
+          Đây là chỗ <b>nhìn lại</b>, không phải chỗ chấm điểm. "Chưa dạy" là việc của cô,
+          <b>không phải bé không làm được</b> — chọn nó là bình thường.
           Bấm nút để chọn, bấm lại để bỏ chọn. Mục nào cần làm tiếp thì chọn ở "Ở block sau".
         </div>
-        ${this.bangDienGiai(p.mucDo)}
+        ${this.bangDienGiai(this.thangCt('nuoc-ngoai', p))}
         <div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px">
           <div class="field"><label for="kb-bnl-o-lop">Ở lớp, cô làm gì tiếp</label>
             <textarea id="kb-bnl-o-lop" rows="2" maxlength="1000" placeholder="Ví dụ: cô cho các con đếm đồ vật trong giờ chơi góc">${UI.esc(k.oLop || '')}</textarea></div>
@@ -1991,7 +2101,7 @@ App.views.kehoachbe = {
             <textarea id="kb-bnl-o-nha" rows="2" maxlength="1000" placeholder="Ví dụ: cùng con đếm bát đũa khi dọn cơm">${UI.esc(k.oNha || '')}</textarea></div>
           <div class="muted small" style="line-height:1.6">
             Mỗi nhận định đi kèm một việc làm tiếp: cô chọn mức cho mục tiêu nào thì ghi ít nhất một trong hai ô này.
-            Mục cô chưa có dịp quan sát thì không cần ghi.
+            Mục còn ở mức "Chưa dạy" thì không cần ghi.
           </div>
         </div>
         ${nhom.length > 1 ? `
@@ -2471,6 +2581,10 @@ App.views.kehoachbe = {
               <button class="btn sm outline" data-sua-bai="${UI.esc(b.id)}" style="min-height:36px;padding:6px 10px">Sửa</button>
             </div>`;
           }).join('') : '<div class="muted small" style="padding-top:8px">Chưa có bài nào ở khối này cho lứa đang xem.</div>'}
+          <div class="grid-2 mt-8 kb-khoi-excel">
+            <a class="btn sm outline" data-mau-goc="${UI.esc(g.ma)}" href="/api/kehoachbe/bai-hoc/mau-excel?goc=${encodeURIComponent(g.ma)}">📥 Tải tệp mẫu ${UI.esc(g.ten)}</a>
+            <button class="btn sm outline" data-nap-goc="${UI.esc(g.ma)}" data-ten-goc="${UI.esc(g.ten)}">📤 Nạp Excel vào ${UI.esc(g.ten)}</button>
+          </div>
         </details>`;
     };
     than.innerHTML = `
@@ -2518,8 +2632,13 @@ App.views.kehoachbe = {
     }
     document.getElementById('kb-bh-them').onclick = () => this.moSuaBai(null, goc, d.baiHoc || [], lvc);
     const oTep = document.getElementById('kb-bh-tep');
-    document.getElementById('kb-bh-nap').onclick = () => oTep.click();
-    oTep.onchange = () => this.napTepBai(oTep);
+    // Nạp cả kho (nút chung) hoặc vào đúng một khối lĩnh vực (09/12, mục 5).
+    let gocNap = null;
+    document.getElementById('kb-bh-nap').onclick = () => { gocNap = null; oTep.click(); };
+    for (const b of than.querySelectorAll('[data-nap-goc]')) {
+      b.onclick = () => { gocNap = { ma: b.dataset.napGoc, ten: b.dataset.tenGoc }; oTep.click(); };
+    }
+    oTep.onchange = () => this.napTepBai(oTep, gocNap);
     for (const b of than.querySelectorAll('[data-sua-bai]')) {
       b.onclick = () => this.moSuaBai(b.dataset.suaBai, goc, d.baiHoc || [], lvc);
     }
@@ -2630,7 +2749,7 @@ App.views.kehoachbe = {
   // TẢI DANH SÁCH BÀI LÊN (phiếu thử 02/12) — xem trước rồi mới lưu, cùng nếp
   // nạp Excel của thực đơn và mẫu báo cáo. Bài trùng tên với bài đang có thì
   // giữ bài đang có; "ẩn bài cũ" kể tên từng bài sẽ ẩn trước khi cô bấm Lưu.
-  async napTepBai(oTep) {
+  async napTepBai(oTep, gocNap = null) {
     const f = oTep.files && oTep.files[0];
     oTep.value = '';
     if (!f) return;
@@ -2645,7 +2764,8 @@ App.views.kehoachbe = {
       });
     } catch (err) { return UI.toast(err.message, 'error'); }
     let xem;
-    try { xem = await API.post('/api/kehoachbe/bai-hoc/nap-excel', { tep }); } catch (err) {
+    const goc = gocNap ? { goc: gocNap.ma } : {};
+    try { xem = await API.post('/api/kehoachbe/bai-hoc/nap-excel', { tep, ...goc }); } catch (err) {
       return UI.modal(`
         <div id="kb-nap-loi" class="card" style="line-height:1.6">${UI.esc(err.message)}</div>
         <div class="muted small mt-8">Chưa lưu gì vào kho bài.</div>
@@ -2685,14 +2805,14 @@ App.views.kehoachbe = {
         </details>` : ''}
       ${xem.soLoi ? `<div class="small mt-14" id="kb-nap-con-loi" style="line-height:1.6">Tệp còn ${UI.esc(String(xem.soLoi))} hàng cần sửa. Sửa trong tệp rồi nạp lại nhé.</div>`
         : (xem.soThem || seAn.length ? `<button class="btn primary block mt-14" id="kb-nap-luu">${UI.icon('check', 18)} Lưu vào kho bài</button>` : '')}
-    `, 'Xem trước danh sách bài');
+    `, gocNap ? `Xem trước bài cho khối ${gocNap.ten}` : 'Xem trước danh sách bài');
     const nut = document.getElementById('kb-nap-luu');
     if (!nut) return;
     nut.onclick = async () => {
       const oAn = document.getElementById('kb-nap-an-cu');
       nut.disabled = true;
       try {
-        const r = await API.post('/api/kehoachbe/bai-hoc/nap-excel', { tep, luu: true, anCu: !!(oAn && oAn.checked) });
+        const r = await API.post('/api/kehoachbe/bai-hoc/nap-excel', { tep, ...goc, luu: true, anCu: !!(oAn && oAn.checked) });
         UI.closeModal();
         UI.toast(`Đã thêm ${r.soThem} bài vào kho${r.soAn ? `, ẩn ${r.soAn} bài cũ` : ''}`, 'success');
         App.route();

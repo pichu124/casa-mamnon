@@ -2094,7 +2094,8 @@ module.exports = (app, { db, modules }) => {
     if (!coQuyenSoan(req.user, ban)) {
       return res.status(403).json({ error: 'Bé này không thuộc phạm vi của tài khoản' });
     }
-    if (chanNeuSaiChuongTrinh(res, req.user, ban.studentId, layMau(ban.mauId))) return;
+    // KHÔNG chặn theo chương trình ở đây (Đ281): bản đã gửi trước khi nhóm khai
+    // cô của chương trình vẫn phải thu về được — cùng lý do `thu-hoi` luôn chạy.
     const luc = ngay.bayGio();
     db.update('baocaohoctap_ban', ban.id, { trangThai: 'nhap', guiLuc: null, capNhatLuc: luc });
     db.audit(req.user.id, 'baocaohoctap-thu-hoi', ban.studentId, { id: ban.id });
