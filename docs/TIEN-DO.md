@@ -17,6 +17,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Lộ trình Cambridge theo Block / Tuần (Đ275): nạp 9 tệp, chèn tuần ôn tập / kiểm tra** → khung “Đ275” ngay dưới đây
 - **Kế hoạch Cambridge theo block (Đ276): lịch block nhóm / bé, đủ 100% mục tiêu, nhìn lại cuối block, gia đình xem** → khung “Đ276” ngay dưới đây
 - **Bốn việc chủ dự án chốt sau Đ276 (Đ277): "Mở lại" giữ bản đã duyệt, chặn Cambridge theo tháng, báo cáo tháng điền Cambridge, siết bộ canh quyền** → khung “Đ277” ngay dưới đây
+- **Phản hồi trường 09/12 (Đ281): 14 việc — thực đơn, ba loại báo cáo, thang bốn mức theo chương trình, xuất / nạp Excel, Cambridge bốn tab** → khung “Đ281” ngay dưới đây, `docs/PHAN-HOI-TRUONG-0912.md`
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -43,6 +44,64 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > `dontra_*` và ảnh trong `uploads/` của máy đã chạy bản cũ không bị đụng tới, vẫn
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
+
+### Đ281 — phản hồi trường 09/12: 14 việc, làm một lần (09/12/2026)
+
+Danh sách việc và quyết định của chủ dự án: `docs/PHAN-HOI-TRUONG-0912.md`. Chủ dự án chốt: *"Làm hết một lần"*,
+lịch dự kiến Cambridge *"theo lịch block của nhóm"*, hai thẻ Excel / tệp của thực đơn tuần *"bỏ hẳn"*; thêm ba
+quyết định về thang (S Cambridge = "Đạt yêu cầu"; ba thang chỉ bốn mức, không "Chưa quan sát thấy"; mức Cambridge
+tới gia đình qua báo cáo Cambridge đã duyệt).
+
+- **(1) Thực đơn K1** — tuần đã công bố bấm Lưu nay có ô lý do điều chỉnh; dải trên ghi đúng trạng thái công bố.
+- **(2) Bỏ hẳn hai thẻ "Thực đơn bằng tệp Excel" và "Tệp thực đơn tuần này"** ở tab "Thực đơn tuần". Nạp Excel chỉ
+  còn ở "Kho thực đơn mẫu". Tệp / dữ liệu đã treo giữ nguyên. Hướng dẫn thử 7.3, 7.14, 7.15 viết lại.
+- **(3)** Thực đơn gia đình: cả tuần một hàng khi đủ rộng. **(4)** Icon nền navy + logo trường (iPhone phải gỡ ra
+  thêm lại vào màn hình chính mới đổi).
+- **(5) Kho bài: mỗi khối lĩnh vực có "Tệp mẫu" + "Nạp Excel" riêng.** Hàng ghi lĩnh vực khác bị chặn có lời báo;
+  "Ẩn bài cũ" chỉ chạm đúng khối đang nạp; không xoá dòng nào. Nạp cả tệp như cũ không đổi.
+- **(6) Lịch block sửa được ngày bắt đầu và ngày kết thúc từng block** (7 tuần vẫn là mặc định).
+- **(7) "Chờ duyệt 0"** — dòng đếm nay tính cả kế hoạch block chờ duyệt ở tab Cambridge.
+- **(8) Ba loại báo cáo**: báo cáo tháng không còn Cambridge (mẫu 3–6 có dòng Cambridge thành bản mới, bản cũ giữ
+  cho báo cáo đã viết; lứa 0–3 điền sẵn chữ từ kế hoạch vào ngôn ngữ Tiếng Anh); báo cáo Cambridge theo block (cô
+  nước ngoài, điền sẵn từ kế hoạch block, mức từng mục tiêu, nhận xét chung; gia đình xem dạng bảng sau duyệt);
+  báo cáo thể chất theo tháng (cô thể chất). Trường chưa có mẫu hai loại mới thì máy tạo một mẫu khởi đầu (một lần).
+  Mẫu 0–3 cũ của trường **không** tự tách — văn phòng sửa ở "Mẫu báo cáo". Thu hồi báo cáo đã gửi không chặn theo
+  chương trình (bản gửi trước khi nhóm có cô thể chất vẫn thu về được).
+- **(9) Thang theo chương trình** (`lib/nhan-danh-gia.js`: Montessori & KNS NA·P·W·M, Cambridge NA·W·S·M, P.E
+  NA·N·S·M; hiệu trưởng chỉnh nhãn). Nhìn lại cuối tháng / cuối block chỉ bày bốn mức của thang; mã cũ (kể cả
+  "Chưa quan sát thấy") vẫn đọc ra nguyên chữ và lưu lại được khi ô đang mang sẵn. Tháng sau tự tích theo vai của
+  mức (cao nhất → "Bài đã hoàn thành"; giữa → Ôn tập; NA → Dạy mới); cô chọn hẳn Dạy mới / Ôn tập thì thắng.
+- **(10)** Bỏ "Mở rộng" ở Montessori & KNS và Thể chất (mục đã lưu vẫn đọc). **(11) Xuất Excel kế hoạch tháng của
+  nhóm** (cô, quản lý): ba trang Kế hoạch tháng / Cambridge Block n / Chú giải, không %, không cột đếm, chỉ bé của
+  nhóm; văn phòng 403 như GET /api/kehoachbe. **(12)** "Bài đã hoàn thành" (chỉ xem). **(13)** Cột lịch sử bên trái
+  từng bài (chỉ cô).
+- **(14) Cambridge & Kết nối ở nhà bốn tab**: Letter for Parent, Cambridge Weekly Plan, Kho mẫu, Lịch dự kiến (hai
+  tab sau từ văn phòng / quản lý trở lên). Kho mẫu nạp tệp Word của trường (lứa lấy từ tên tệp EY1/2/3 — giữ nguyên
+  tên tệp). Lịch dự kiến đọc lịch block thật của nhóm qua `lib/lich-block.js` (do "Kế hoạch của bé" đăng ký); tự
+  công bố theo giờ hẹn, "Gửi ngay", thu hồi → sửa mẫu → "Gửi ngay" làm lại đúng bài cũ (UPDATE, không DELETE; tiêu
+  đề / khoảng văn phòng sửa tay được giữ), chỉ báo gia đình của phần mới.
+  - **Luật tuần block (một luật chung)**: tuần thứ Hai → Chủ nhật thuộc block có nhiều ngày thứ Hai–thứ Sáu nhất;
+    bằng nhau → block bắt đầu trước; không ngày học nào → không thuộc block. Số tuần = thứ tự tuần được gán cho
+    block. (Sửa lỗi reviewer: Block 2 rút về thứ Sáu thì Tuần 1 của Block 3 từng bị bỏ.)
+- **Vòng rà**: lần 1 chặn 2 (luật tuần block, giờ hẹn tuần xa) → đã sửa, bài đỏ trước / xanh sau. Lần 2 không chặn;
+  2 góp ý: giữ phần văn phòng sửa tay khi làm lại (đã sửa, `cambridge-lich-du-kien` [13b]); chú thích gợi ý tháng
+  sau (đã sửa lời).
+- **Kiểm chứng trên app thật** (Playwright, đủ vai): 5/6 luồng ĐẠT ngay; luồng Kế hoạch thấy ô "Việc khác" ở nhìn lại
+  Montessori còn bộ mức chung có "Chưa quan sát thấy" → sửa (máy chủ `maHopLeCt` theo góc, màn hình bày thang;
+  `ke-hoach-thang-ct-0912` [2b] đỏ trước / xanh sau). Chú giải Excel bỏ dòng mức đã ẩn khi tệp không dùng.
+- **Bộ kiểm**: `npm test` đầy đủ 245 bộ FAIL 0 (sau khi sửa nhật ký thao tác của hai việc chạy một lần lúc khởi
+  động — `co-so-quan-tri` [8] đòi mọi dòng biết ai làm; nay việc của hệ thống không ghi nhật ký, dấu vết ở
+  `baocaohoctap_dot_nap`).
+- **Hạn chế còn biết**: "Chọn nhanh cả tuần" không tích bài đã hoàn thành; nhìn lại block không tự chọn "Ở block
+  sau"; tự gửi Cambridge tạo dòng mỗi tuần (nên thêm lối tắt "tuần này đã xong" về sau); ánh xạ gốc → chương trình
+  có 3 bản sao (nhom-co.ctSoanDuoc, kehoachbe, hanhtrinh); `lib/lich-block` chỉ giữ MỘT nguồn (ai đăng ký sau
+  thắng — bài nào cần nguồn giả khi kehoachbe bật phải đăng ký sau, xem `cambridge-bon-tab-giao-dien`).
+- Bài mới: `thang-theo-ct`, `thang-theo-ct-api`, `lich-block`, `cambridge-doc-word`, `cambridge-kho-mau`,
+  `cambridge-lich-du-kien`, `bao-cao-thang-ba-loai`, `bao-cao-the-chat-thang`, `bao-cao-mau-loai-moi`,
+  `bao-cao-cambridge-theo-block`, `ke-hoach-thang-ct-0912`, `ke-hoach-xuat-excel`, `ke-hoach-nap-theo-goc`,
+  `ke-hoach-lich-block-dang-ky`, `giao-dien-thuong-hieu`; giao diện: `thang-theo-ct-giao-dien`,
+  `bao-cao-cambridge-block-giao-dien`, `cambridge-bon-tab-giao-dien`, `ke-hoach-nap-theo-goc-giao-dien`,
+  `ke-hoach-bai-da-xong-giao-dien`. Các bài cũ sửa theo quyết định thang bốn mức (không bỏ phép kiểm).
 
 ### Đ277 — bốn việc chủ dự án chốt sau Đ276 (06/12/2026)
 
