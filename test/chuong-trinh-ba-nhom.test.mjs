@@ -66,16 +66,21 @@ try {
       const s = fs.readFileSync(path.join(GOC, 'modules', m, 'routes.js'), 'utf8');
       check(`phân hệ ${m} đọc bản đồ từ lib/goc-linh-vuc.js`, /require\('\.\.\/\.\.\/lib\/goc-linh-vuc'\)/.test(s));
     }
+    // Quét MỌI tệp .js trong modules/ (cả thư mục con), bắt cả dạng khai
+    // Object.freeze({…}) lẫn chuỗi nháy kép — chỉ cần một dòng "góc thực hành
+    // cuộc sống → cô phụ trách nhóm" xuất hiện là đã có một bản chép thứ hai.
     const coBanChep = [];
-    for (const m of fs.readdirSync(path.join(GOC, 'modules'))) {
-      const thuMuc = path.join(GOC, 'modules', m);
-      if (!fs.statSync(thuMuc).isDirectory()) continue;
-      for (const tep of fs.readdirSync(thuMuc).filter(t => t.endsWith('.js'))) {
-        const s = fs.readFileSync(path.join(thuMuc, tep), 'utf8');
-        if (/const\s+CHUONG_TRINH_CUA_GOC\s*=\s*\{/.test(s)
-          || /'thuc-hanh-cuoc-song'\s*:\s*'chu-nhiem'/.test(s)) coBanChep.push(`${m}/${tep}`);
+    const quet = (thuMuc) => {
+      for (const ten of fs.readdirSync(thuMuc)) {
+        const p = path.join(thuMuc, ten);
+        if (fs.statSync(p).isDirectory()) { quet(p); continue; }
+        if (!ten.endsWith('.js')) continue;
+        const s = fs.readFileSync(p, 'utf8');
+        if (/\bCHUONG_TRINH_CUA_GOC\s*=/.test(s)
+          || /['"]thuc-hanh-cuoc-song['"]\s*:\s*['"]chu-nhiem['"]/.test(s)) coBanChep.push(path.relative(GOC, p));
       }
-    }
+    };
+    quet(path.join(GOC, 'modules'));
     check('KHÔNG tệp nào trong modules/ tự khai lại bản đồ góc → chương trình', coBanChep.length === 0, coBanChep);
 
     // Hành vi của bảng chung: góc lạ về cô phụ trách nhóm, mã trùng tên thuộc

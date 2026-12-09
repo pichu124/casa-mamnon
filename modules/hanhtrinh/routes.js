@@ -129,8 +129,8 @@ const { chuongTrinhCuaGoc } = gocLv;
 // MỤC CON CỦA KẾ HOẠCH (góp ý 18/11; chủ dự án đổi 03/12): Cambridge chia
 // Communication and Language / Maths / Let's Explore, Ngôn ngữ chia Tiếng
 // Việt / Tiếng Anh, Thể chất không chia. Chép từ `LINH_VUC_CON` của Kế hoạch
-// (mã, tên, góc cha), cùng lý do và cùng bài đối chiếu với bản chép
-// `GOC_KE_HOACH` ở trên.
+// (mã, tên, góc cha) — bản chép này vẫn còn (chưa gom về lib như bảng góc ở
+// trên); `test/chuong-trinh-ba-nhom.test.mjs` đối chiếu nó với Kế hoạch.
 const LINH_VUC_CON_KH = [
   ['cam-giao-tiep', 'Communication and Language', 'cambridge'],
   ['cam-toan', 'Maths', 'cambridge'],
