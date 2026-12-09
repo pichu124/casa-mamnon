@@ -183,3 +183,31 @@ CREATE TABLE IF NOT EXISTS baocaohoctap_dot_nap (
   dot TEXT PRIMARY KEY,
   luc TEXT
 );
+
+-- BÁO CÁO CAMBRIDGE THEO BLOCK (Đ281, mục 8b). Bản báo cáo loại Cambridge mở
+-- theo MỘT kế hoạch block của Kế hoạch của bé (kỳ = ngày của block). Bản không
+-- có dòng ở đây là bản theo kỳ ngày như trước.
+CREATE TABLE IF NOT EXISTS baocaohoctap_ban_block (
+  banId     TEXT PRIMARY KEY,
+  keBlockId TEXT NOT NULL,
+  soBlock   INTEGER,
+  chupLuc   TEXT
+);
+CREATE INDEX IF NOT EXISTS baocaohoctap_ban_block_ke ON baocaohoctap_ban_block(keBlockId);
+
+-- MỤC TIÊU VÀ MỨC CỦA BẢN THEO BLOCK — chép từ bản chụp của kế hoạch block và
+-- Nhìn lại cuối block lúc mở bản, lúc cô bấm "làm mới", và lần cuối lúc gửi.
+-- Bản đã gửi giữ nguyên: kế hoạch đổi sau đó không đổi điều gia đình đã đọc.
+-- `mucDo` là mã mức Nhìn lại đã ghi; màn hình tra ký tự theo thang Cambridge.
+CREATE TABLE IF NOT EXISTS baocaohoctap_cam_muc (
+  banId    TEXT NOT NULL,
+  baiHocId TEXT NOT NULL,
+  mon      TEXT NOT NULL DEFAULT '',
+  tenMon   TEXT NOT NULL DEFAULT '',
+  nhom     TEXT NOT NULL DEFAULT '',
+  mang     TEXT NOT NULL DEFAULT '',
+  cau      TEXT NOT NULL DEFAULT '',
+  mucDo    TEXT NOT NULL DEFAULT '',
+  thuTu    INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (banId, baiHocId)
+);

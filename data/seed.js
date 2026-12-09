@@ -544,6 +544,12 @@ function sinh(db, moc) {
     [...IV_THE_CHAT, 'Nhận xét chung', 'General comment', 'chu'],
   ]);
 
+  // Báo cáo Cambridge theo block (Đ281) — của cô nước ngoài: mục tiêu và mức
+  // lấy từ kế hoạch block và Nhìn lại cuối block; mẫu chỉ cần ô nhận xét chung.
+  mauBaoCao('cambridge', 'Báo cáo Cambridge theo block', 36, 72, [
+    ['CAMBRIDGE', 'CAMBRIDGE', 'Nhận xét chung', 'General comment', 'chu'],
+  ]);
+
   // Báo cáo 6 tháng — kiểu bảng chọn mức, sáu nhóm lĩnh vực.
   const XH = ['PHÁT TRIỂN VỀ MẶT XÃ HỘI VÀ CẢM XÚC', 'SOCIAL AND EMOTIONAL DEVELOPMENT'];
   const THCS = ['THỰC HÀNH CUỘC SỐNG', 'PRACTICAL LIFE'];
