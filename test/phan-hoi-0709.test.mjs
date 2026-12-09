@@ -83,7 +83,8 @@ try {
     // Ô "dán từ bảng" của Đ132 đã GỠ ở Đ231 — chủ dự án chốt 07/10: đổ thực
     // đơn từ Excel chỉ qua tệp mẫu (Đ226, canh ở test/thuc-don-excel.test.mjs).
     check('ô dán từ bảng đã gỡ khỏi màn soạn tuần', !/id="td-dan"/.test(v) && typeof menu.docBangDan !== 'function');
-    check('đường tải tệp Excel mẫu vẫn còn ở màn thực đơn', /mn-xl-tai/.test(v) && /\/api\/menu\/nap-excel/.test(v));
+    // Phản hồi 09/12 (Đ281): thẻ Excel theo tuần đã bỏ — nạp Excel chỉ còn ở Kho thực đơn mẫu.
+    check('nạp Excel còn ở Kho thực đơn mẫu của màn thực đơn', /data-nap-mau=/.test(v) && /\/nap-excel`/.test(v) && !/mn-xl-tai/.test(v));
   }
 
   // =========================================================================

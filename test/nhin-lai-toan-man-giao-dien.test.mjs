@@ -155,23 +155,35 @@ async function kiemTraKho(nhan, viewport, mobile, sid) {
     await page.waitForTimeout(200);
     check('"Mở hết": mọi nhóm mở lại', (await nhom.evaluateAll(els => els.map(e => e.open))).every(Boolean));
 
-    // Mức độ là nút bấm "S · Đã vững"; bấm lại để bỏ chọn.
+    // Mức độ là nút bấm theo THANG MONTESSORI (09/12, mục 9: NA / P / W / M,
+    // không có "Chưa quan sát thấy"); bấm lại để bỏ chọn.
     const md = ov.locator('.kb-nl-md').first();
     const chuMd = (await md.locator('.kb-nl-nut').allInnerTexts()).map(x => x.trim());
-    check('mức độ là hàng nút ghi chữ quy ước kèm tên ("S · Đã vững")',
-      chuMd.includes('S · Đã vững') && chuMd.includes('N · Chưa quan sát thấy'), chuMd);
-    const nutS = md.locator('.kb-nl-nut[data-gt="da-vung"]');
-    await nutS.click();
-    check('bấm "S · Đã vững": nút được chọn', (await nutS.getAttribute('aria-pressed')) === 'true' && (await md.getAttribute('data-gt')) === 'da-vung');
-    await nutS.click();
-    check('bấm lại: bỏ chọn', (await nutS.getAttribute('aria-pressed')) === 'false' && (await md.getAttribute('data-gt')) === '');
-    await nutS.click();
+    check('mức độ là hàng nút ghi chữ quy ước của thang Montessori ("W · Đang tập luyện")',
+      chuMd.join('|') === 'NA · Chưa giới thiệu|P · Đã giới thiệu|W · Đang tập luyện|M · Thành thạo', chuMd);
     const tt = ov.locator('.kb-nl-tt').first();
     const chuTt = (await tt.locator('.kb-nl-nut').allInnerTexts()).map(x => x.trim());
-    check('"Tiếp tục ở tháng sau" là hàng nút, có "Không"',
-      chuTt.join('|') === 'Không|Dạy mới ở tháng sau|Ôn tập ở tháng sau|Mở rộng ở tháng sau', chuTt);
+    // Phản hồi 09/12 mục 10: phần Montessori không còn "Mở rộng".
+    check('"Tiếp tục ở tháng sau" là hàng nút, có "Không" (Montessori: không còn "Mở rộng")',
+      chuTt.join('|') === 'Không|Dạy mới ở tháng sau|Ôn tập ở tháng sau', chuTt);
     check('chưa chọn gì thì "Không" đang được chọn', (await tt.locator('.kb-nl-nut[data-gt=""]').getAttribute('aria-pressed')) === 'true');
-    await tt.locator('.kb-nl-nut[data-gt="on-tap"]').click();
+    const nutW = md.locator('.kb-nl-nut[data-gt="dang-hinh-thanh"]');
+    await nutW.click();
+    check('bấm "W · Đang tập luyện": nút được chọn', (await nutW.getAttribute('aria-pressed')) === 'true' && (await md.getAttribute('data-gt')) === 'dang-hinh-thanh');
+    // Chọn mức thì "Tháng sau" tự chọn theo vai của mức (09/12, mục 9).
+    check('… và "Tiếp tục ở tháng sau" tự chọn Ôn tập (W là mức ôn tập)', (await tt.getAttribute('data-gt')) === 'on-tap');
+    await md.locator('.kb-nl-nut[data-gt="vuot-troi"]').click();
+    check('đổi sang "M · Thành thạo": tháng sau tự về "Không" (bài vào "Bài đã hoàn thành")', (await tt.getAttribute('data-gt')) === '');
+    await md.locator('.kb-nl-nut[data-gt="chua-day"]').click();
+    check('"NA · Chưa giới thiệu": tháng sau tự chọn Dạy mới', (await tt.getAttribute('data-gt')) === 'hoc-moi');
+    await nutW.click();
+    await tt.locator('.kb-nl-nut[data-gt="hoc-moi"]').click();
+    check('cô tự đổi "Tháng sau" được sau khi chọn mức', (await tt.getAttribute('data-gt')) === 'hoc-moi'
+      && (await md.getAttribute('data-gt')) === 'dang-hinh-thanh');
+    await nutW.click();
+    check('bấm lại: bỏ chọn', (await nutW.getAttribute('aria-pressed')) === 'false' && (await md.getAttribute('data-gt')) === '');
+    await nutW.click();
+    check('chọn lại W: tháng sau về Ôn tập', (await tt.getAttribute('data-gt')) === 'on-tap');
     const kq = ov.locator('.kb-nl-kq').first();
     check('việc tự do: "bé đang ở đâu" là hàng nút', await kq.locator('.kb-nl-nut').count() >= 4);
     await kq.locator('.kb-nl-nut[data-gt="dang-hinh-thanh"]').click();
@@ -192,22 +204,22 @@ async function kiemTraKho(nhan, viewport, mobile, sid) {
     await ov.locator('#kb-nl-dong').click();
     await page.waitForTimeout(300);
     check('bấm Đóng khi chưa lưu, chọn "không": hộp vẫn mở, giữ phần đã chọn',
-      await ov.locator('.kb-nl').count() === 1 && (await md.getAttribute('data-gt')) === 'da-vung');
+      await ov.locator('.kb-nl').count() === 1 && (await md.getAttribute('data-gt')) === 'dang-hinh-thanh');
 
     await ov.locator('#kb-nl-luu').click();
     await page.waitForTimeout(1500);
     check('Lưu xong hộp đóng lại', await page.locator('#modal-overlay .kb-nl').count() === 0);
     const ke = (await beApi(sid)).ke || {};
     const dau = (ke.baiHoc || []).find(b => b.mucDo) || {};
-    check('API đọc lại: bài đầu "Đã vững", tiếp tục "Ôn tập", có ghi chú',
-      dau.mucDo === 'da-vung' && dau.tiepTuc === 'on-tap' && dau.nhanXet === 'Bé tự xếp lại khay', ke.baiHoc);
+    check('API đọc lại: bài đầu "Đang tập luyện", tiếp tục "Ôn tập", có ghi chú',
+      dau.mucDo === 'dang-hinh-thanh' && dau.tiepTuc === 'on-tap' && dau.nhanXet === 'Bé tự xếp lại khay', ke.baiHoc);
     check('chỉ đúng một bài có mức độ (các bài khác chưa chọn vẫn trống)', (ke.baiHoc || []).filter(b => b.mucDo).length === 1);
     check('API đọc lại: việc tự do "Đang hình thành"', ((ke.muc || [])[0] || {}).ketQua === 'dang-hinh-thanh', ke.muc);
 
     await moNhinLai(page, sid);
     const md2 = page.locator('#modal-overlay .kb-nl-md').first();
-    check('mở lại: nút "S · Đã vững" đang được chọn',
-      (await md2.locator('.kb-nl-nut[data-gt="da-vung"]').getAttribute('aria-pressed')) === 'true');
+    check('mở lại: nút "W · Đang tập luyện" đang được chọn',
+      (await md2.locator('.kb-nl-nut[data-gt="dang-hinh-thanh"]').getAttribute('aria-pressed')) === 'true');
     check('mở lại: nút "Ôn tập ở tháng sau" đang được chọn',
       (await page.locator('#modal-overlay .kb-nl-tt').first().locator('.kb-nl-nut[data-gt="on-tap"]').getAttribute('aria-pressed')) === 'true');
     await page.locator('#modal-overlay #kb-nl-dong').click();

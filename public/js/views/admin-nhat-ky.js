@@ -196,6 +196,7 @@ Object.assign(App.views.admin, {
       'kehoachbe-dat-ca-nhom': 'Đặt kế hoạch cho cả nhóm',
       'kehoachbe-chep-thang': 'Chép kế hoạch tháng trước',
       'kehoachbe-nhin-lai': 'Ghi nhìn lại cuối tháng',
+      'kehoachbe-xuat-excel': 'Tải kế hoạch tháng của nhóm ra tệp Excel',
       'kehoachbe-sap-xep-bai': 'Sắp xếp thứ tự bài trong kho bài học',
       'kehoachbe-nap-bai': 'Nạp danh sách bài học từ tệp Excel',
       'kehoachbe-nap-lo-trinh': 'Nạp lộ trình Cambridge theo tuần từ tệp Excel',
@@ -234,6 +235,14 @@ Object.assign(App.views.admin, {
       'cambridge-block-sua': 'Sửa block Cambridge',
       'cambridge-tep-them': 'Thêm tệp Cambridge',
       'cambridge-tep-xoa': 'Xoá tệp Cambridge',
+      'cambridge-kho-mau-nap': 'Nạp tệp Word vào Kho mẫu Cambridge',
+      'cambridge-kho-mau-tao': 'Thêm mẫu Cambridge',
+      'cambridge-kho-mau-sua': 'Sửa mẫu Cambridge',
+      'cambridge-kho-mau-an': 'Ẩn mẫu Cambridge',
+      'cambridge-kho-mau-hien': 'Hiện lại mẫu Cambridge',
+      'cambridge-lich-hen': 'Hẹn giờ gửi Letter / Weekly Plan',
+      'cambridge-lich-gui-ngay': 'Gửi ngay Letter / Weekly Plan',
+      'cambridge-lich-cai-dat': 'Đổi giờ tự gửi Letter / Weekly Plan',
 
       // Học phí và tiền ăn
       'hocphi-create': 'Ghi một khoản thu',

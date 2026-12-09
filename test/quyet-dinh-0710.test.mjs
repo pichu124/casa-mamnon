@@ -20,7 +20,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
-  batPhanHe, tatPhanHe, khoaVaoCoSo, datChucVu, HOM_NAY,
+  batPhanHe, tatPhanHe, khoaVaoCoSo, datChucVu, HOM_NAY, nhinLaiKemBanCu,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
@@ -156,11 +156,13 @@ try {
     const ke = ((await req('GET', `/api/kehoachbe?classId=c1&thang=${THANG}`, { cookie: GV })).data.danhSach || [])
       .find(x => x.studentId === 's1').ke;
     const dong = (id) => ke.baiHoc.find(b => b.baiHocId === id).id;
-    const nl = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: ke.id, baiHoc: [
+    // Mã của bộ chung (S, "Chưa quan sát thấy") ở bài Montessori: dựng như bản đã
+    // lưu trước 09/12 — xem `nhinLaiKemBanCu` (test/_chung.mjs).
+    const nl = await nhinLaiKemBanCu(req, GV, DIR, ke.id, [
       { id: dong(thapHong.id), mucDo: 'da-vung', tiepTuc: '' },
       { id: dong(cauThang.id), mucDo: 'chua-quan-sat-thay', tiepTuc: '' },
       { id: dong(rotNuoc.id), mucDo: 'dang-hinh-thanh', tiepTuc: 'on-tap' },
-    ] } });
+    ]);
     check('đối chứng — cô nhìn lại ba bài bằng chữ quy ước', nl.status === 200, nl.data);
 
     const mau = await req('POST', '/api/baocaohoctap/mau', { cookie: QT, body: {
@@ -176,13 +178,15 @@ try {
     const gq = o('giac-quan');
     const th = o('thuc-hanh-cuoc-song');
     check('mỗi bài mang chữ của mình ngay ở dòng "Bài học tháng này"',
-      /Tháp hồng \(học mới · S\)/.test(gq) && /Cầu thang nâu \(học mới · N\)/.test(gq), gq);
+      // Đ281 (mục 9): ký tự theo thang Montessori; thang không có "Chưa quan sát
+      // thấy" nên bản cũ ghi nguyên chữ, không ký tự, không vào chú giải.
+      /Tháp hồng \(học mới · S\)/.test(gq) && /Cầu thang nâu \(học mới · chưa quan sát thấy\)/.test(gq), gq);
     check('bài mức N (chưa quan sát thấy) KHÔNG bị xếp vào "Đã thấy" hay "Tiếp tục"',
       !/(Đã thấy con làm được|Tiếp tục cùng con):[^\n]*Cầu thang nâu/.test(gq), gq);
     check('ô Giác quan có MỘT dòng chú giải đúng các chữ đã dùng, xếp từ cao xuống',
-      (gq.match(/Chữ quy ước:/g) || []).length === 1 && /Chữ quy ước: S = đã vững, N = chưa quan sát thấy\./.test(gq), gq);
+      (gq.match(/Chữ quy ước:/g) || []).length === 1 && /Chữ quy ước: S = đã vững\./.test(gq), gq);
     check('bài "tiếp tục" nói rõ tháng sau làm gì', /Tiếp tục cùng con: Rót nước \(tháng sau ôn tập\)/.test(th)
-      && /Rót nước \(ôn tập · W\)/.test(th) && /Chữ quy ước: W = đang hình thành\./.test(th), th);
+      && /Rót nước \(ôn tập · W\)/.test(th) && /Chữ quy ước: W = đang tập luyện\./.test(th), th);
     check('không phần trăm, không điểm số (QUY TẮC 4)', !/%|điểm/i.test(gq + th));
     check('chú giải không gọi "N" là thất bại (QUY TẮC 2)', !/chưa đạt|không làm được|yếu|kém/i.test(gq + th));
   }

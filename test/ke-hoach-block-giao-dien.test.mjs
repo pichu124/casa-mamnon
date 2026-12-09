@@ -22,7 +22,7 @@
 //   [4] Quản lý: số trên tab Duyệt, khối "#kb-dy-block", xem mục tiêu, gửi lại
 //       phải có lý do, bản của chính mình không có nút duyệt; duyệt.
 //   [5] Cô thấy "Đã duyệt"; nhìn lại cuối block toàn màn hình: mỗi mục có nút
-//       "Chưa quan sát thấy"; chọn "Đã vững" mà chưa ghi việc làm tiếp → báo
+//       "Chưa dạy"; chọn "Đạt yêu cầu" mà chưa ghi việc làm tiếp → báo
 //       lỗi (QUY TẮC 5); ghi "ở nhà" → lưu được.
 //   [5c] Bé thiếu ngày sinh: hộp "Lịch riêng" để trống ô ngày, khoá ô block;
 //       chỉ chọn lứa → lưu được, bé theo block đang học của nhóm; mở lại chỉ
@@ -232,6 +232,62 @@ async function chay(nhan, viewport, mobile, cong0) {
     check('cuối thẻ có nút gửi duyệt cả nhóm', await page.locator('#kb-blk-gui-nhom').count() === 1);
     await soiMan('#kb-blk', 'lịch và danh sách bé');
 
+    // Phản hồi 09/12 mục 6: sửa ngày bắt đầu / kết thúc của từng block.
+    {
+      const BLOCK3_NGAN = tenBlock(3, cong(D0, 98), cong(D0, 132));
+      const BLOCK4_SAU_TET = tenBlock(4, cong(D0, 147), cong(D0, 195));
+      const BLOCK5_NOI = tenBlock(5, cong(D0, 196), cong(D0, 244));
+      const dongNgay = (so) => page.locator(`#kb-blk-sua-ngay .kb-blk-ngay-dong[data-so="${so}"]`);
+      const datNgay = async (so, lop, gt) => {
+        await dongNgay(so).locator(lop).fill(gt);
+        await dongNgay(so).locator(lop).dispatchEvent('change');
+        await page.waitForTimeout(150);
+      };
+      await page.click('#kb-blk-dat-lich');
+      await page.waitForSelector('#kb-blk-sua-ngay', { timeout: 5000 });
+      check('hộp sửa lịch có mục "Sửa ngày bắt đầu, ngày kết thúc từng block", gập sẵn khi chưa block nào sửa',
+        /Sửa ngày bắt đầu, ngày kết thúc từng block/.test(await chuCua('#kb-blk-sua-ngay > summary'))
+          && !(await page.locator('#kb-blk-sua-ngay').evaluate(el => el.open)));
+      await page.click('#kb-blk-sua-ngay > summary');
+      check('mỗi block một hàng hai ô ngày, Block 1 bắt đầu theo ô ngày phía trên (khoá)',
+        await page.locator('#kb-blk-sua-ngay .kb-blk-ngay-dong').count() === 6 && await dongNgay(1).locator('.kb-blk-tu').isDisabled()
+          && await dongNgay(2).locator('.kb-blk-tu').inputValue() === cong(D0, 49));
+      await datNgay(3, '.kb-blk-den', cong(D0, 132));
+      await datNgay(4, '.kb-blk-tu', cong(D0, 147));
+      await datNgay(4, '.kb-blk-den', cong(D0, 195));
+      const xem6 = await chuCua('#kb-blk-xem-truoc');
+      check(`xem trước: "${BLOCK3_NGAN} · ngày riêng", "${BLOCK4_SAU_TET} · ngày riêng", Block 5 nối liền "${BLOCK5_NOI}"`,
+        xem6.includes(`${BLOCK3_NGAN} · ngày riêng`) && xem6.includes(`${BLOCK4_SAU_TET} · ngày riêng`) && xem6.includes(BLOCK5_NOI)
+          && !xem6.includes(`${BLOCK5_NOI} · ngày riêng`), xem6);
+      await page.click('#kb-blk-luu-lich');
+      await page.waitForTimeout(1200);
+      const lich6 = await chuCua('#kb-blk-lich');
+      const l6 = (await req('GET', '/api/kehoachbe/block/lich?classId=c1', { cookie: NN })).data || {};
+      check('lưu → thẻ lịch ghi "Block 3, Block 4 đã sửa ngày riêng" và khoảng ngày mới; máy chủ giữ đúng hai block',
+        lich6.includes('Block 3, Block 4 đã sửa ngày riêng') && lich6.includes(BLOCK3_NGAN) && lich6.includes(BLOCK4_SAU_TET)
+          && lich6.includes(BLOCK5_NOI) && (l6.ngayRieng || []).map(x => x.soBlock).join() === '3,4', [lich6, l6.ngayRieng]);
+      await page.click('#kb-blk-dat-lich');
+      await page.waitForSelector('#kb-blk-sua-ngay', { timeout: 5000 });
+      check('mở lại hộp: mục sửa ngày mở sẵn vì đã có block sửa ngày', await page.locator('#kb-blk-sua-ngay').evaluate(el => el.open));
+      await datNgay(4, '.kb-blk-tu', cong(D0, 120));
+      await page.click('#kb-blk-luu-lich');
+      await page.waitForTimeout(800);
+      check('Block 4 chồng lên Block 3 → báo "Block 4 phải bắt đầu sau ngày kết thúc của Block 3 (…)", hộp vẫn mở',
+        (await toastCuoi()).includes(`Block 4 phải bắt đầu sau ngày kết thúc của Block 3 (${duNgay(cong(D0, 132))})`)
+          && await page.locator('#kb-blk-luu-lich').count() === 1, await toastCuoi());
+      await soiMan('#modal-overlay', 'hộp sửa ngày từng block');
+      await page.click('#kb-blk-sua-ngay .kb-blk-mac-dinh');
+      await page.waitForTimeout(150);
+      check('"Về ngày mặc định": xem trước về các block liền nhau', (await chuCua('#kb-blk-xem-truoc')).includes(BLOCK2)
+        && !(await chuCua('#kb-blk-xem-truoc')).includes('ngày riêng'));
+      await page.click('#kb-blk-luu-lich');
+      await page.waitForTimeout(1200);
+      const l6b = (await req('GET', '/api/kehoachbe/block/lich?classId=c1', { cookie: NN })).data || {};
+      check('lưu → hết ngày riêng, thẻ lịch không còn dòng "đã sửa ngày riêng"',
+        (l6b.ngayRieng || []).length === 0 && !/đã sửa ngày riêng/.test(await chuCua('#kb-blk-lich')) && (await chuCua('#kb-blk-lich')).includes(BLOCK2),
+        l6b.ngayRieng);
+    }
+
     // =======================================================================
     console.log('\n[3] Kế hoạch block của bé: chọn block, mục tiêu theo môn → tuần, lưu, gửi, rút lại');
     await page.click('[data-blk-mo="s1"]');
@@ -335,6 +391,27 @@ async function chay(nhan, viewport, mobile, cong0) {
     await moKeHoach();
     await page.waitForSelector('.kb-blk-be[data-be="s1"]', { timeout: 10000 });
     check('danh sách bé: s1 "Đã duyệt"', /Đã duyệt/.test(await chuCua('.kb-blk-be[data-be="s1"]')));
+    // Phản hồi 09/12 mục 7: dòng đếm dưới ô "Bé" ở tab Cambridge đếm kế hoạch
+    // BLOCK (s1 đã duyệt, s5 chờ duyệt), không đếm kế hoạch tháng (chưa có bản nào).
+    {
+      const dsBe = ((await req('GET', '/api/kehoachbe/block/lich?classId=c1', { cookie: NN })).data || {}).be || [];
+      const hoc = dsBe.filter(b => !b.khongHoc && !b.chuaRoLua);
+      const dem = (tt) => hoc.filter(b => b.ke && b.ke.trangThai === tt).length;
+      const muon = `${dsBe.length} bé · chưa lập ${hoc.filter(b => !b.ke).length} · chờ duyệt ${dem('cho-duyet')} · đã duyệt ${dem('da-duyet')}`;
+      await page.waitForTimeout(300);
+      const dongDem = await chuCua('.card:has(#kb-be) .muted.small');
+      check(`tab Cambridge: dòng đếm theo kế hoạch block "${muon}" (chờ duyệt 1, đã duyệt 1)`,
+        dem('cho-duyet') === 1 && dem('da-duyet') === 1 && dongDem.trim() === muon, dongDem);
+      await page.click('#kb-ct [data-ct="chu-nhiem"]');
+      await page.waitForTimeout(500);
+      const dongThang = await chuCua('.card:has(#kb-be) .muted.small');
+      check('sang tab Montessori & KNS: dòng đếm về kế hoạch tháng (chưa bé nào có bản tháng)',
+        dongThang.trim() === `${dsBe.length} bé · chưa lập ${dsBe.length} · chờ duyệt 0 · đã duyệt 0`, dongThang);
+      await page.click('#kb-ct [data-ct="nuoc-ngoai"]');
+      await page.waitForSelector('.kb-blk-be[data-be="s1"]', { timeout: 10000 });
+      await page.waitForTimeout(300);
+      check('về tab Cambridge: dòng đếm lại theo kế hoạch block', (await chuCua('.card:has(#kb-be) .muted.small')).trim() === muon);
+    }
     await page.selectOption('#kb-be', 's1');
     await page.waitForSelector('#kb-blk-nhin-lai', { timeout: 10000 });
     const keDuyet = await chuCua('#kb-blk-ke');
@@ -347,25 +424,29 @@ async function chay(nhan, viewport, mobile, cong0) {
     check('nhìn lại mở toàn màn hình', await page.locator('#modal-overlay.kb-toan-man').count() === 1 && Math.abs(kichThuoc[0] - kichThuoc[1]) <= 1, kichThuoc);
     const soMucNl = await hop.locator('.kb-bnl-muc').count();
     check(`mỗi mục tiêu khác nhau một lần (${soMuc} mục)`, soMucNl === soMuc, soMucNl);
-    const nutCq = await hop.locator('.kb-bnl-md [data-gt="chua-quan-sat-thay"]').allTextContents();
-    check('mỗi mục có nút "Chưa quan sát thấy"', nutCq.length === soMucNl && nutCq.every(t => /Chưa quan sát thấy/.test(t)), nutCq.length);
+    // Thang Cambridge (chủ dự án chốt 09/12): bốn mức của trường, không có nút
+    // "Chưa quan sát thấy" (trước đây Đ271 đòi nút này ở mọi mục).
+    const nutMd = (await hop.locator('.kb-bnl-muc').first().locator('.kb-bnl-md .kb-nl-nut').allInnerTexts()).map(x => x.trim());
+    check('mỗi mục có đúng bốn mức của thang Cambridge', nutMd.join('|') === 'NA · Chưa dạy|W · Đang thực hành|S · Đạt yêu cầu|M · Thuần thục'
+      && await hop.locator('.kb-bnl-md .kb-nl-nut').count() === soMucNl * 4, nutMd);
+    check('không mục nào có nút "Chưa quan sát thấy"', await hop.locator('.kb-bnl-md [data-gt="chua-quan-sat-thay"]').count() === 0);
     check('có hai ô việc làm tiếp: ở lớp, ở nhà', await hop.locator('#kb-bnl-o-lop').count() === 1 && await hop.locator('#kb-bnl-o-nha').count() === 1);
     check('hàng "Ở block sau": Không / Củng cố ở block sau / Mở rộng ở block sau',
       (await hop.locator('.kb-bnl-tt').first().locator('.kb-nl-nut').allInnerTexts()).map(x => x.trim()).join('|') === 'Không|Củng cố ở block sau|Mở rộng ở block sau');
     check('ô ghi chú chưa vẽ sẵn — mở bằng nút', await hop.locator('textarea.kb-bnl-nx').count() === 0 && await hop.locator('.kb-bnl-mo-nx').count() === soMucNl);
     const muc1 = hop.locator('.kb-bnl-muc').nth(0);
     const muc2 = hop.locator('.kb-bnl-muc').nth(1);
-    await muc2.locator('.kb-bnl-md [data-gt="chua-quan-sat-thay"]').click();
+    await muc2.locator('.kb-bnl-md [data-gt="chua-day"]').click();
     await muc2.locator('.kb-bnl-tt [data-gt="cung-co"]').click();
     await soiMan('#modal-overlay', 'màn nhìn lại cuối block');
     await muc1.locator('.kb-bnl-md [data-gt="da-vung"]').click();
-    check('bấm "Đã vững": nút sáng lên, hàng nhớ giá trị', (await muc1.locator('.kb-bnl-md').getAttribute('data-gt')) === 'da-vung'
+    check('bấm "Đạt yêu cầu": nút sáng lên, hàng nhớ giá trị', (await muc1.locator('.kb-bnl-md').getAttribute('data-gt')) === 'da-vung'
       && (await muc1.locator('.kb-bnl-md [data-gt="da-vung"]').getAttribute('aria-pressed')) === 'true');
     await muc1.locator('.kb-bnl-mo-nx').click();
     await muc1.locator('textarea.kb-bnl-nx').fill('Con đếm vỏ sò rất chắc tay (thử)');
     await page.click('#kb-bnl-luu');
     await page.waitForTimeout(800);
-    check('chọn "Đã vững" mà chưa ghi việc làm tiếp → báo QUY TẮC 5, hộp vẫn mở',
+    check('chọn "Đạt yêu cầu" mà chưa ghi việc làm tiếp → báo QUY TẮC 5, hộp vẫn mở',
       /Mỗi nhận định đi kèm một việc làm tiếp/.test(await toastCuoi()) && await page.locator('#modal-overlay .kb-bnl').count() === 1, await toastCuoi());
     check('máy chủ chưa ghi gì', Object.keys((await blockApi('s1')).nhinLai || {}).length === 0);
     await page.fill('#kb-bnl-o-nha', 'Cùng con đếm bát đũa khi dọn cơm (thử)');
@@ -375,12 +456,12 @@ async function chay(nhan, viewport, mobile, cong0) {
     const id1 = await muc1.getAttribute('data-bai').catch(() => null);
     const nl = sau.nhinLai || {};
     const daVung = Object.values(nl).filter(x => x.mucDo === 'da-vung');
-    check('ghi "ở nhà" → lưu được: một mục "Đã vững" kèm ghi chú, một mục "Chưa quan sát thấy" củng cố ở block sau',
+    check('ghi "ở nhà" → lưu được: một mục "Đạt yêu cầu" kèm ghi chú, một mục "Chưa dạy" củng cố ở block sau',
       daVung.length === 1 && daVung[0].nhanXet === 'Con đếm vỏ sò rất chắc tay (thử)'
-        && Object.values(nl).some(x => x.mucDo === 'chua-quan-sat-thay' && x.tiepTuc === 'cung-co')
+        && Object.values(nl).some(x => x.mucDo === 'chua-day' && x.tiepTuc === 'cung-co')
         && sau.ke.oNha === 'Cùng con đếm bát đũa khi dọn cơm (thử)', { nl, oNha: sau.ke && sau.ke.oNha, id1 });
     check('lưu xong hộp đóng, kế hoạch hiện mức đã nhìn lại cạnh mục tiêu',
-      await page.locator('#modal-overlay .kb-bnl').count() === 0 && /Đã vững/.test(await chuCua('#kb-blk-ke')));
+      await page.locator('#modal-overlay .kb-bnl').count() === 0 && /S · Đạt yêu cầu/.test(await chuCua('#kb-blk-ke')));
     await soiMan('#kb-blk', 'kế hoạch sau khi nhìn lại');
 
     // =======================================================================
@@ -477,6 +558,13 @@ async function chay(nhan, viewport, mobile, cong0) {
     await page.fill('#kb-blk-rieng-ngay', HOM_NAY());
     await page.dispatchEvent('#kb-blk-rieng-ngay', 'input');
     check('gõ ngày vào → ô "Bé đang học" mở ra', !(await page.locator('#kb-blk-rieng-block').isDisabled()));
+    // 09/12 mục 6: lịch riêng cũng sửa được ngày từng block, bắt đầu từ block bé đang học.
+    await page.selectOption('#kb-blk-rieng-block', '2');
+    await page.waitForTimeout(150);
+    const dongRieng = await page.locator('#kb-blk-sua-ngay .kb-blk-ngay-dong').evaluateAll(els => els.map(e => e.dataset.so));
+    check('lịch riêng có ngày: hiện mục sửa ngày từng block, từ Block 2 trở đi, Block 2 bắt đầu đúng ngày đã chọn',
+      !(await page.locator('#kb-blk-sua-ngay').evaluate(el => el.hidden)) && dongRieng[0] === '2'
+        && await page.locator('#kb-blk-sua-ngay .kb-blk-ngay-dong[data-so="2"] .kb-blk-tu').inputValue() === HOM_NAY(), dongRieng);
     await page.evaluate(() => UI.closeModal());
 
     // =======================================================================

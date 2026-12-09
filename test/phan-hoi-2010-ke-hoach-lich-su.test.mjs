@@ -10,6 +10,12 @@
 //   [D] Quy mô: 60 bé × 3 tháng × 10 bài — số truy vấn không tăng theo số tháng
 //       lịch sử (gom theo nhóm, không hỏi từng bé).
 //   [E] Bảng lĩnh vực con hỏng giữa lúc chạy: màn chính vẫn đọc được.
+//   [F] Đ281 (phản hồi 09/12, mục 12–13): LUẬT MỚI cho lịch sử TỪNG BÀI. Khoá
+//       `lichSu` ở trên giữ nguyên (không mức độ — app cũ và "Việc khác" đọc
+//       nó). Lịch sử từng bài nay đi ở khoá RIÊNG `lichSuBai`, tính từ đầu năm
+//       học, và CÓ mức gần nhất theo thang của chương trình — chỉ màn của cô
+//       đọc (đường cả nhóm, cô / quản lý; gia đình 403 như [C]); bài mức hoàn
+//       thành mà cô không chọn tiếp tục mang `hoanThanh`.
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
   batPhanHe, HOM_NAY, GOC,
@@ -82,8 +88,10 @@ function ghiKe(c, keId, studentId, classId, thang, trangThai, bai = [], muc = []
     // s4: đúng 12 tháng trước (mép trong). s5: 13 tháng trước (ngoài tầm).
     ghiKe(c, 'khls_s4_m12', 's4', 'c1', lui(THANG, 12), 'da-duyet', [['khls_gay_so', 'hoc-moi']]);
     ghiKe(c, 'khls_s5_m13', 's5', 'c1', lui(THANG, 13), 'da-duyet', [['khls_gay_so', 'hoc-moi']]);
-    // s6: tháng trước có bài "tiếp tục ở tháng sau" → có gợi ý.
-    ghiKe(c, 'khls_s6_m1', 's6', 'c1', lui(THANG, 1), 'da-duyet', [['khls_gay_so', 'hoc-moi', { tiepTuc: true }]]);
+    // s6: tháng trước có bài "tiếp tục ở tháng sau" → có gợi ý. Bài Cambridge
+    // "M · Thuần thục", không tiếp tục → hoanThanh, không gợi ý ([F]).
+    ghiKe(c, 'khls_s6_m1', 's6', 'c1', lui(THANG, 1), 'da-duyet', [['khls_gay_so', 'hoc-moi', { tiepTuc: true }],
+      ['khls_shapes', 'hoc-moi', { mucDo: 'vuot-troi' }]]);
   } finally { c.close(); }
 
   const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 3881), dir: DIR });
@@ -150,6 +158,28 @@ function ghiKe(c, keId, studentId, classId, thang, trangThai, bai = [], muc = []
     check('cô nhóm khác → 403', r2.status === 403, r2.status);
     const r3 = await nhom(PH);
     check('phụ huynh → 403', r3.status === 403, r3.status);
+
+    console.log('\n[F] lichSuBai: từng bài từ đầu năm học, có mức gần nhất (09/12, mục 12–13)');
+    {
+      const [y, m] = THANG.split('-').map(Number);
+      const dau = m >= 8 ? `${y}-08` : `${y - 1}-08`;
+      const trongNam = (n) => lui(THANG, n) >= dau;
+      const lsb = be('s1').lichSuBai || {};
+      const gay = lsb.khls_gay_so || null;
+      const kyVong = [[4, 'on-tap'], [1, 'hoc-moi']].filter(([n]) => trongNam(n)).map(([n, nhan]) => ({ thang: lui(THANG, n), nhan }));
+      check('s1 Gậy số: các tháng trong năm học (cũ trước), không có tháng đang xem hay năm học trước',
+        kyVong.length ? JSON.stringify(gay && gay.thang) === JSON.stringify(kyVong) : !gay, gay);
+      if (trongNam(1)) {
+        check('mức gần nhất theo thang Montessori (bản cũ "Đã vững" vẫn ra chữ S)',
+          gay && gay.ganNhat && gay.ganNhat.thang === lui(THANG, 1) && gay.ganNhat.mucDo === 'da-vung'
+            && gay.ganNhat.chuCai === 'S' && gay.ganNhat.ten === 'Đã vững' && gay.hoanThanh === false, gay);
+        const s6 = (be('s6').lichSuBai || {}).khls_shapes || {};
+        check('s6 Shapes: mức theo thang Cambridge "M · Thuần thục", không tiếp tục → hoanThanh',
+          s6.hoanThanh === true && s6.ganNhat?.chuCai === 'M' && s6.ganNhat?.ten === 'Thuần thục', s6);
+      }
+      check('bé chưa có kế hoạch nào: lichSuBai = {}', JSON.stringify(be('s3').lichSuBai) === '{}', be('s3').lichSuBai);
+      check('lichSuBai không mang con số đếm hay phần trăm', !/"so[A-Z]|%|tiLe/.test(JSON.stringify(r.data.danhSach.map(x => x.lichSuBai))));
+    }
 
     console.log('\n[E] Bảng lĩnh vực con hỏng giữa lúc chạy');
     const doiTen = (a, b) => { const x = new Database(path.join(DIR, 'school.db')); try { x.exec(`ALTER TABLE ${a} RENAME TO ${b}`); } finally { x.close(); } };

@@ -842,9 +842,36 @@ module.exports = (app, { db, modules }) => {
       return i < 0 ? GOC_LINH_VUC.length : i;
     };
     const tenGoc = (g) => (GOC_LINH_VUC.find(x => x[0] === g) || [g, g || ''])[1];
-    const boMuc = ndg.choManHinh(db);
-    const kyTu = (ma) => (boMuc.find(x => x.ma === ma) || {}).chuCai || '';
-    const chuongTrinh = (g) => nhomCo.CHUONG_TRINH[CHUONG_TRINH_CUA_GOC[g] || nhomCo.MAC_DINH] || '';
+    // Mức tra theo THANG CỦA CHƯƠNG TRÌNH mà lĩnh vực thuộc về (Đ281, mục 9):
+    // cùng mã `dang-hinh-thanh` là W ở Montessori nhưng N ở Thể chất. Mã ngoài
+    // thang (mức trường tự thêm vào bộ chung từ trước) `timMucCt` vẫn tra ra
+    // chữ. Mức không có chữ cái ("Chưa quan sát thấy") thì ghi nguyên chữ, để
+    // ô không bao giờ trống như chưa nhìn lại.
+    const ctCuaGoc = (g) => CHUONG_TRINH_CUA_GOC[g] || nhomCo.MAC_DINH;
+    const mucDaTra = new Map();
+    const mucCua = (g, ma) => {
+      const ct = ctCuaGoc(g);
+      const khoa = `${ct}\n${ma}`;
+      if (!mucDaTra.has(khoa)) mucDaTra.set(khoa, ndg.timMucCt(db, ct, ma));
+      return mucDaTra.get(khoa);
+    };
+    // Mức ngoài thang mà ký tự trùng một chữ của thang (bản cũ "Chưa quan sát
+    // thấy" là N, trùng N "Đang hình thành" của Thể chất) thì ghi nguyên chữ,
+    // để một ký tự không mang hai nghĩa trong cùng chương trình.
+    const chuCuaThang = new Map();
+    const trungThang = (ct, k) => {
+      if (!chuCuaThang.has(ct)) chuCuaThang.set(ct, new Set(ndg.boMucCt(db, ct).map(x => String(x.kyTu || '').toUpperCase())));
+      return chuCuaThang.get(ct).has(String(k || '').toUpperCase());
+    };
+    const kyTu = (g, ma) => {
+      const m = ma ? mucCua(g, ma) : null;
+      if (!m) return '';
+      // Bản cũ "Chưa quan sát thấy" (ba thang nay không có mức này, chủ dự án chốt
+      // 09/12/2026) luôn ghi nguyên chữ — đọc thẳng được, không phải tra chú giải.
+      if (!m.kyTu || ma === 'chua-quan-sat-thay' || (m.ngoaiThang && trungThang(ctCuaGoc(g), m.kyTu))) return m.nhan;
+      return m.kyTu;
+    };
+    const chuongTrinh = (g) => nhomCo.CHUONG_TRINH[ctCuaGoc(g)] || '';
 
     const keTheoBe = new Map();
     for (const x of ke) {
@@ -866,12 +893,12 @@ module.exports = (app, { db, modules }) => {
         const dong = [
           ...(baiTheoKe.get(x.id) || []).map(b => ({
             goc: b.gocLinhVuc || '', bai: b.ten || '(bài đã gỡ khỏi danh mục)', nhan: NHAN_BAI[b.nhan] || '',
-            nhinLai: b.mucDo ? kyTu(b.mucDo) : (KET_LUAN_BAI[b.ketQua] || ''),
+            nhinLai: b.mucDo ? kyTu(b.gocLinhVuc, b.mucDo) : (KET_LUAN_BAI[b.ketQua] || ''),
             tiepTuc: TIEP_TUC[b.tiepTuc] || (b.tiepTucThangSau ? 'Có' : ''),
           })),
           ...(mucTheoKe.get(x.id) || []).map(mc => ({
             goc: mc.gocLinhVuc || '', bai: mc.noiDung, nhan: '',
-            nhinLai: kyTu(mc.ketQua), tiepTuc: mc.tiepTucThangSau ? 'Có' : '',
+            nhinLai: kyTu(mc.gocLinhVuc, mc.ketQua), tiepTuc: mc.tiepTucThangSau ? 'Có' : '',
           })),
         ].map((d, i) => ({ ...d, i })).sort((a, b) => thuTuGoc(a.goc) - thuTuGoc(b.goc) || a.i - b.i);
         if (!dong.length) hang.push([...dau, '', '', '', '', '', '', tinhTrang, ghiChu]);
@@ -880,17 +907,26 @@ module.exports = (app, { db, modules }) => {
         }
       }
     }
-    const chuGiai = [['Chữ', 'Nghĩa'],
-      // Cả mức đã ẩn: tệp có thể mang bản cũ chấm bằng mức ấy (Đ271).
-      ...boMuc.map(m => [m.chuCai, [m.ten, m.dienGiai].filter(Boolean).join(' — ') + (m.an ? ' (đã ẩn, chỉ còn ở bản cũ)' : '')]),
-      [],
-      ['', 'Chữ chỉ là nhãn đọc kèm, đúng bộ chữ trên tờ giấy của trường; không dùng để so các bé với nhau.'],
-      ['', `${kyTu('chua-quan-sat-thay')}: cô chưa có dịp thấy con làm — không phải con không làm được.`]];
+    // Chú giải theo từng chương trình: cả mức đã ẩn (tệp có thể mang bản cũ
+    // chấm bằng mức ấy, Đ271), cộng mức ngoài thang mà tệp này thật sự dùng.
+    const dongGiai = (ct, m, ghiThem) => [nhomCo.CHUONG_TRINH[ct], m.kyTu || m.nhan,
+      [[...new Set([m.nhan, m.nhanEn].filter(Boolean))].join(' · '), m.dienGiai].filter(Boolean).join(' — ') + ghiThem];
+    const chuGiai = [['Chương trình', 'Chữ', 'Nghĩa']];
+    for (const ct of ndg.CHUONG_TRINH_CT) {
+      for (const m of ndg.boMucCt(db, ct)) chuGiai.push(dongGiai(ct, m, m.an ? ' (đã ẩn, chỉ còn ở bản cũ)' : ''));
+      for (const [khoa, m] of mucDaTra) {
+        if (m && m.ngoaiThang && khoa.startsWith(`${ct}\n`)) chuGiai.push(dongGiai(ct, m, ' (mức chung của trường, ngoài thang này)'));
+      }
+    }
+    const chuaQuanSat = ndg.timMucCt(db, nhomCo.MAC_DINH, 'chua-quan-sat-thay');
+    chuGiai.push([],
+      ['', '', 'Chữ chỉ là nhãn đọc kèm, đúng bộ chữ trên tờ giấy của trường; không dùng để so các bé với nhau.'],
+      ['', '', `${chuaQuanSat ? chuaQuanSat.nhan : ''}: cô chưa có dịp thấy con làm — không phải con không làm được.`]);
     db.audit(req.user.id, 'xuatbaocao-kehoach-be', null,
       { pham: req.query.pham, phamVi: pv.moTa, tu: k.tu.slice(0, 7), den: k.den.slice(0, 7), soBe: pv.ds.length });
     return guiTep(res, `ke-hoach-be-${k.tu.slice(0, 7)}${k.tu.slice(0, 7) === k.den.slice(0, 7) ? '' : `_${k.den.slice(0, 7)}`}`, [
       { ten: 'Kế hoạch của bé', dongTieuDe: true, cot: [12, 26, 14, 10, 18, 22, 40, 14, 12, 22, 18, 22], hang },
-      { ten: 'Chú giải', dongTieuDe: true, cot: [8, 90], hang: chuGiai },
+      { ten: 'Chú giải', dongTieuDe: true, cot: [20, 18, 90], hang: chuGiai },
     ]);
   }));
 

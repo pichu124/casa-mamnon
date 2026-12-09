@@ -3,8 +3,10 @@
 // Chạy bằng:  node test/phan-hoi-2010-ke-hoach-be.test.mjs
 //
 //   N6. "Nhìn lại cuối tháng" có thêm "Mở rộng ở tháng sau" bên cạnh "Dạy mới"
-//       và "Ôn tập": lưu được, đọc lại được, và tháng sau bài được gợi ý / chép
-//       sang đúng nhãn MỞ RỘNG (không bị đổi thành ôn tập).
+//       và "Ôn tập": lưu được, đọc lại được. Phản hồi 09/12 (mục 10):
+//       Montessori & KNS và Thể chất không còn nhãn "Mở rộng", nên bài
+//       Montessori "mở rộng ở tháng sau" sang tháng sau là ÔN TẬP — xem
+//       test/ke-hoach-ba-chuong-trinh.test.mjs [12].
 //   N8. Máy chủ cho cô giaovien2 xem đúng nhóm của mình, kể cả theo bảng phân
 //       công nhiều cô – một nhóm; lời "Không có quyền" chỉ dành cho nhóm KHÔNG
 //       phải của cô. (Lỗi N8 nằm ở màn hình — bài giao diện cùng tên canh nó.)
@@ -64,7 +66,8 @@ try {
   console.log('\n[N6] Lưu "Mở rộng ở tháng sau" và đọc lại');
   {
     const r = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: ke1.id, baiHoc: [
-      { id: dong(ke1, thapHong.id).id, mucDo: 'da-vung', tiepTuc: 'mo-rong' },
+      // Thang Montessori (09/12, mục 9) không còn S — dùng W · Đang tập luyện.
+      { id: dong(ke1, thapHong.id).id, mucDo: 'dang-hinh-thanh', tiepTuc: 'mo-rong' },
       { id: dong(ke1, rotNuoc.id).id, mucDo: 'dang-hinh-thanh', tiepTuc: 'on-tap' },
     ] } });
     check('lưu được lựa chọn mở rộng', r.status === 200, r.data);
@@ -72,24 +75,24 @@ try {
     check('đọc lại: Tháp hồng mang "mở rộng ở tháng sau"', dong(k, thapHong.id).tiepTuc === 'mo-rong', dong(k, thapHong.id));
     check('mở rộng là một việc của tháng sau (tiếp tục cùng con), không phải dấu trừ',
       dong(k, thapHong.id).ketQua === 'tiep-tuc' && !!dong(k, thapHong.id).tiepTucThangSau, dong(k, thapHong.id));
-    check('mức độ cô chọn giữ nguyên (S · Đã vững)', dong(k, thapHong.id).mucDo === 'da-vung');
+    check('mức độ cô chọn giữ nguyên (W · Đang tập luyện)', dong(k, thapHong.id).mucDo === 'dang-hinh-thanh');
     const sai = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: ke1.id, baiHoc: [{ id: dong(ke1, thapHong.id).id, tiepTuc: 'nghi-luon' }] } });
     check('lựa chọn lạ vẫn bị chặn (400)', sai.status === 400, sai.status);
   }
 
-  console.log('\n[N6] Tháng sau: bài "mở rộng" được gợi ý và chép sang đúng nhãn Mở rộng');
+  console.log('\n[N6] Tháng sau: bài Montessori "mở rộng" được gợi ý và chép sang là Ôn tập (09/12, mục 10)');
   {
     const gy = await req('GET', `/api/kehoachbe/goi-y?studentId=s1&thang=${THANG_SAU}`, { cookie: GV });
     const g = (id) => ((gy.data || {}).baiHoc || []).find(b => b.baiHocId === id);
-    check('gợi ý Tháp hồng là MỞ RỘNG', g(thapHong.id)?.nhan === 'mo-rong', (gy.data || {}).baiHoc);
+    check('gợi ý Tháp hồng (Montessori) là ÔN TẬP — phần này không còn Mở rộng', g(thapHong.id)?.nhan === 'on-tap', (gy.data || {}).baiHoc);
     check('gợi ý Rót nước vẫn là ÔN TẬP', g(rotNuoc.id)?.nhan === 'on-tap', (gy.data || {}).baiHoc);
     const x = await cuaBe('s1', GV, THANG_SAU);
-    check('màn tháng sau tích sẵn Tháp hồng · mở rộng', ((x.goiY || {}).baiHoc || []).find(b => b.baiHocId === thapHong.id)?.nhan === 'mo-rong', x.goiY);
+    check('màn tháng sau tích sẵn Tháp hồng · ôn tập', ((x.goiY || {}).baiHoc || []).find(b => b.baiHocId === thapHong.id)?.nhan === 'on-tap', x.goiY);
     const chep = await req('POST', '/api/kehoachbe/chep-thang-truoc', { cookie: GV, body: { classId: 'c1', thang: THANG_SAU, chiTiepTuc: true, chuongTrinh: 'chu-nhiem' } });
     check('chép phần Montessori sang tháng sau', chep.status === 200 && chep.data.daChep >= 1, chep.data);
     const k2 = (await cuaBe('s1', GV, THANG_SAU)).ke;
-    check('bài chép sang mang đúng nhãn: Tháp hồng mở rộng, Rót nước ôn tập',
-      dong(k2, thapHong.id).nhan === 'mo-rong' && dong(k2, rotNuoc.id).nhan === 'on-tap', (k2 || {}).baiHoc);
+    check('bài chép sang mang nhãn: Tháp hồng ôn tập, Rót nước ôn tập (không bài nào "Mở rộng")',
+      dong(k2, thapHong.id).nhan === 'on-tap' && dong(k2, rotNuoc.id).nhan === 'on-tap', (k2 || {}).baiHoc);
   }
 
   // =========================================================================

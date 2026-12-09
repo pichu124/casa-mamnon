@@ -282,6 +282,90 @@ try {
     check('duyệt theo mã kế hoạch (ids) như trước', d.status === 200 && d.data.so === 1, d.data);
     check('bản gộp "đã duyệt"', keDb(k6.id).trangThai === 'da-duyet', keDb(k6.id).trangThai);
   }
+
+  // =========================================================================
+  // Phản hồi trường 09/12 mục 10: Montessori & KNS và Thể chất chỉ còn "Dạy
+  // mới" và "Ôn tập". Chặn ghi MỚI "Mở rộng" ở hai phần đó; bài đã lưu "Mở
+  // rộng" vẫn đọc được và lưu lại giữ nguyên; Cambridge giữ ba nhãn.
+  console.log('\n[12] Montessori & KNS, Thể chất: chỉ Dạy mới / Ôn tập; "Mở rộng" đã lưu vẫn giữ');
+  {
+    const [y, m] = THANG.split('-').map(Number);
+    const sau = (n) => { const t = new Date(Date.UTC(y, m - 1 + n, 1)); return t.toISOString().slice(0, 7); };
+    const T2 = sau(1);
+    const T3 = sau(2);
+    const nhomT = async (thang, cookie = GV) => (await req('GET', `/api/kehoachbe?classId=c1&thang=${thang}`, { cookie })).data || {};
+    const beT = async (thang, id) => ((await nhomT(thang)).danhSach || []).find(x => x.studentId === id) || {};
+    const luuT = (thang, ct, danhSach, cookie = GV) => req('PUT', '/api/kehoachbe', { cookie, body: { classId: 'c1', thang, chuongTrinh: ct, danhSach } });
+    const nhanCua = (ke, baiId) => ((ke || {}).baiHoc || []).find(b => b.baiHocId === baiId)?.nhan;
+
+    const d = await nhomT(T2);
+    check('máy chủ gửi nhãn chọn mới theo chương trình: Montessori, Thể chất = Dạy mới, Ôn tập; Cambridge thêm Mở rộng',
+      (d.nhanMoiTheoCt?.['chu-nhiem'] || []).join(',') === 'hoc-moi,on-tap'
+        && (d.nhanMoiTheoCt?.['the-chat'] || []).join(',') === 'hoc-moi,on-tap'
+        && (d.nhanMoiTheoCt?.['nuoc-ngoai'] || []).join(',') === 'hoc-moi,on-tap,mo-rong', d.nhanMoiTheoCt);
+    check('bộ chữ nhãn vẫn đủ ba (bài "Mở rộng" đã lưu còn ra chữ)', (d.nhanBai || []).map(x => x.ma).join(',') === 'hoc-moi,on-tap,mo-rong', d.nhanBai);
+
+    const moMon = await luuT(T2, 'chu-nhiem', [{ studentId: 's3', capNhatLucGoc: null, baiHoc: [{ baiHocId: thapHong.id, nhan: 'mo-rong' }] }]);
+    check('Montessori: tích MỚI "Mở rộng" → 400, lời báo nói rõ chỉ còn Dạy mới hoặc Ôn tập',
+      moMon.status === 400 && /Montessori & Kỹ năng sống nay chỉ có Dạy mới hoặc Ôn tập/.test(moMon.data.error || ''), moMon.data);
+    check('…và không ghi gì cho bé', !(await beT(T2, 's3')).ke);
+    const moTc = await luuT(T2, 'the-chat', [{ studentId: 's3', capNhatLucGoc: null, baiHoc: [{ baiHocId: bongRo.id, nhan: 'mo-rong' }] }]);
+    check('Thể chất: tích MỚI "Mở rộng" → 400', moTc.status === 400 && /Thể chất nay chỉ có Dạy mới hoặc Ôn tập/.test(moTc.data.error || ''), moTc.data);
+    const caNhom = await req('POST', '/api/kehoachbe/dat-ca-nhom', { cookie: GV, body: { classId: 'c1', thang: T2, chuongTrinh: 'chu-nhiem',
+      baiHoc: [{ baiHocId: thapHong.id, nhan: 'mo-rong' }] } });
+    check('Đặt cả nhóm "Mở rộng" ở Montessori → 400', caNhom.status === 400, caNhom.data);
+    const camMo = await luuT(T2, 'nuoc-ngoai', [{ studentId: 's3', capNhatLucGoc: null, baiHoc: [{ baiHocId: animals.id, nhan: 'mo-rong' }] }], GV3);
+    check('Cambridge (tháng) vẫn nhận "Mở rộng"', camMo.status === 200 && nhanCua((await beT(T2, 's3')).ke, animals.id) === 'mo-rong', camMo.data);
+
+    // Bài "Mở rộng" lưu từ trước 09/12 (ghi thẳng vào bảng như dữ liệu cũ).
+    const ok = await luuT(T2, 'chu-nhiem', [{ studentId: 's4', capNhatLucGoc: null, baiHoc: [{ baiHocId: thapHong.id, nhan: 'on-tap' }] }]);
+    check('(dựng cảnh) lưu Tháp hồng · Ôn tập cho s4', ok.status === 200 && ok.data.daLuu === 1, ok.data);
+    let k4 = (await beT(T2, 's4')).ke;
+    {
+      const c = new Database(path.join(DIR, 'school.db'));
+      try { c.prepare("UPDATE kehoachbe_muc_bai SET nhan = 'mo-rong' WHERE keId = ? AND baiHocId = ?").run(k4.id, thapHong.id); } finally { c.close(); }
+    }
+    k4 = (await beT(T2, 's4')).ke;
+    check('bài "Mở rộng" đã lưu vẫn đọc ra đúng nhãn', nhanCua(k4, thapHong.id) === 'mo-rong', k4.baiHoc);
+    const giu = await luuT(T2, 'chu-nhiem', [{ studentId: 's4', capNhatLucGoc: k4.chuongTrinh['chu-nhiem'].capNhatLuc,
+      baiHoc: [{ baiHocId: thapHong.id, nhan: 'mo-rong' }, { baiHocId: bai('giac-quan', 'Hộp màu')?.id || thapHong.id, nhan: 'hoc-moi' }] }]);
+    k4 = (await beT(T2, 's4')).ke;
+    check('lưu lại (thêm bài khác) giữ nguyên "Mở rộng" đã có — không mất', giu.status === 200 && nhanCua(k4, thapHong.id) === 'mo-rong', [giu.data, k4.baiHoc]);
+    const doi = await luuT(T2, 'chu-nhiem', [{ studentId: 's4', capNhatLucGoc: k4.chuongTrinh['chu-nhiem'].capNhatLuc,
+      baiHoc: [{ baiHocId: thapHong.id, nhan: 'on-tap' }] }]);
+    k4 = (await beT(T2, 's4')).ke;
+    check('cô đổi "Mở rộng" sang Ôn tập → lưu được', doi.status === 200 && nhanCua(k4, thapHong.id) === 'on-tap', doi.data);
+    const lai = await luuT(T2, 'chu-nhiem', [{ studentId: 's4', capNhatLucGoc: k4.chuongTrinh['chu-nhiem'].capNhatLuc,
+      baiHoc: [{ baiHocId: thapHong.id, nhan: 'mo-rong' }] }]);
+    check('đã đổi rồi thì không quay lại "Mở rộng" được nữa → 400', lai.status === 400, lai.data);
+    {
+      const c = new Database(path.join(DIR, 'school.db'));
+      try { c.prepare("UPDATE kehoachbe_muc_bai SET nhan = 'mo-rong' WHERE keId = ? AND baiHocId = ?").run(k4.id, thapHong.id); } finally { c.close(); }
+    }
+
+    // Đề xuất sửa phần Montessori đã duyệt của s1: thêm "Mở rộng" mới → 400.
+    const k1 = (await cuaBe('s1')).ke;
+    const dx = await req('POST', `/api/kehoachbe/${k1.id}/de-xuat`, { cookie: GV, body: { lyDo: 'Đổi nhãn (thử)', chuongTrinh: 'chu-nhiem',
+      ban: { baiHoc: [{ baiHocId: thapHong.id, nhan: 'mo-rong' }], muc: [] } } });
+    check('đề xuất sửa Montessori mang "Mở rộng" mới → 400', dx.status === 400 && /chỉ có Dạy mới hoặc Ôn tập/.test(dx.data.error || ''), dx.data);
+
+    // Sang tháng sau: "Mở rộng ở tháng sau" (đã chọn trước 09/12, hoặc từ màn
+    // cũ) và bài nhãn "Mở rộng" sang tháng mới thành Ôn tập ở hai phần này.
+    const s5 = await luuT(T2, 'chu-nhiem', [{ studentId: 's5', capNhatLucGoc: null, baiHoc: [{ baiHocId: thapHong.id, nhan: 'hoc-moi' }] }]);
+    let k5 = (await beT(T2, 's5')).ke;
+    const nl = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: k5.id,
+      // Thang Montessori (09/12, mục 9) không còn S — dùng W · Đang tập luyện.
+      baiHoc: [{ id: k5.baiHoc.find(b => b.baiHocId === thapHong.id).id, mucDo: 'dang-hinh-thanh', tiepTuc: 'mo-rong' }] } });
+    check('(dựng cảnh) s5: Tháp hồng nhìn lại "Mở rộng ở tháng sau"', s5.status === 200 && nl.status === 200, [s5.data, nl.data]);
+    const gy = await req('GET', `/api/kehoachbe/goi-y?studentId=s5&thang=${T3}`, { cookie: GV });
+    const g = ((gy.data || {}).baiHoc || []).find(b => b.baiHocId === thapHong.id);
+    check('gợi ý tháng sau: Tháp hồng tích sẵn Ôn tập (không còn Mở rộng)', g?.nhan === 'on-tap', gy.data);
+    const chep = await req('POST', '/api/kehoachbe/chep-thang-truoc', { cookie: GV, body: { classId: 'c1', thang: T3, chuongTrinh: 'chu-nhiem' } });
+    const k4b = (await beT(T3, 's4')).ke;
+    const k5b = (await beT(T3, 's5')).ke;
+    check('chép phần Montessori sang tháng sau: bài tiếp tục "mở rộng" (s5) và bài nhãn "Mở rộng" cũ (s4) → Ôn tập',
+      chep.status === 200 && nhanCua(k5b, thapHong.id) === 'on-tap' && nhanCua(k4b, thapHong.id) === 'on-tap', [chep.data, k4b?.baiHoc, k5b?.baiHoc]);
+  }
 } finally {
   await sv.dung();
   donThuMucTam(DIR);

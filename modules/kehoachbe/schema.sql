@@ -353,6 +353,24 @@ CREATE TABLE IF NOT EXISTS kehoachbe_block_lich_be (
   PRIMARY KEY (studentId, classId)
 );
 
+-- NGÀY RIÊNG TỪNG BLOCK (phản hồi trường 09/12, mục 6): nghỉ lễ / Tết làm một
+-- block không đủ 7 tuần, nên văn phòng sửa được ngày bắt đầu và ngày kết thúc
+-- của TỪNG block. Chỉ block đã chỉnh mới có dòng; block không có dòng nối liền
+-- block trước, dài `soTuanBlock` tuần như cũ — lịch không có dòng nào đọc y như
+-- trước 09/12. `studentId` '' = lịch của nhóm; mã bé = lịch riêng của bé đó
+-- (chỉ áp khi bé đang có lịch riêng có ngày). Bỏ = `active = 0`, không xoá dòng.
+CREATE TABLE IF NOT EXISTS kehoachbe_block_lich_moc (
+  classId    TEXT NOT NULL,
+  studentId  TEXT NOT NULL DEFAULT '',
+  soBlock    INTEGER NOT NULL,
+  tuNgay     TEXT NOT NULL,              -- YYYY-MM-DD
+  denNgay    TEXT NOT NULL,              -- YYYY-MM-DD, không trước tuNgay
+  active     INTEGER NOT NULL DEFAULT 1,
+  nguoiDat   TEXT,
+  capNhatLuc TEXT,
+  PRIMARY KEY (classId, studentId, soBlock)
+);
+
 -- KẾ HOẠCH BLOCK CỦA MỘT BÉ: một bé, một năm học, một làn lộ trình (lứa chụp
 -- lúc tạo), một block. `namHoc` ('2026-2027') suy từ ngày bắt đầu Block 1 của
 -- lịch, mốc 01/08 như cả app: năm sau bé cùng lứa (nhóm khai mẫu giáo) mở

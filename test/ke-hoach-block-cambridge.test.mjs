@@ -612,9 +612,15 @@ try {
   const ID_EL8 = idMa('2EL.8');
   const mucLa = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL6, mucDo: 'muc-la' }] });
   check('mức lạ → 400', mucLa.status === 400 && /Mức độ chưa hợp lệ/.test(mucLa.data?.error || ''), mucLa.data);
-  const chuaThay = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL6, mucDo: 'chua-quan-sat-thay' }] });
-  check('chỉ "Chưa quan sát thấy", chưa ghi việc làm tiếp → 200 (không kéo nghĩa vụ QUY TẮC 5)',
-    chuaThay.status === 200 && chuaThay.data.nhinLai[ID_EL6]?.mucDo === 'chua-quan-sat-thay', chuaThay.data);
+  // Thang Cambridge (chủ dự án chốt 09/12): bốn mức của trường, không có
+  // "Chưa quan sát thấy" — mức "chưa" của thang là "Chưa dạy" (chua-day).
+  const ngoaiThang = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL6, mucDo: 'chua-quan-sat-thay' }] });
+  const moiMontessori = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL6, mucDo: 'da-gioi-thieu' }] });
+  check('mức ngoài thang Cambridge ("Chưa quan sát thấy", "Đã giới thiệu" của Montessori) ghi mới → 400',
+    ngoaiThang.status === 400 && moiMontessori.status === 400, [ngoaiThang.data, moiMontessori.data]);
+  const chuaThay = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL6, mucDo: 'chua-day' }] });
+  check('chỉ "Chưa dạy", chưa ghi việc làm tiếp → 200 (không kéo nghĩa vụ QUY TẮC 5)',
+    chuaThay.status === 200 && chuaThay.data.nhinLai[ID_EL6]?.mucDo === 'chua-day', chuaThay.data);
   const vungKhong = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL8, mucDo: 'da-vung' }] });
   check('"Đã vững" mà ở lớp / ở nhà đều trống → 400 câu QUY TẮC 5, không ghi gì',
     vungKhong.status === 400 && /^Mỗi nhận định đi kèm một việc làm tiếp/.test(vungKhong.data?.error || '')
@@ -625,7 +631,7 @@ try {
   check('"Đã vững" kèm "ở nhà" → 200', vungCo.status === 200 && vungCo.data.nhinLai[ID_EL8]?.mucDo === 'da-vung' && vungCo.data.oNha, vungCo.data);
   const giu = await nhinLai(GVNN, { id: KE1, muc: [{ baiHocId: ID_EL6, nhanXet: 'Con hát to (thử)' }] });
   check('KHÔNG GỬI = KHÔNG ĐỤNG: chỉ gửi ghi chú → mức cũ và "ở nhà" giữ nguyên',
-    giu.status === 200 && giu.data.nhinLai[ID_EL6]?.mucDo === 'chua-quan-sat-thay' && giu.data.nhinLai[ID_EL6]?.nhanXet === 'Con hát to (thử)'
+    giu.status === 200 && giu.data.nhinLai[ID_EL6]?.mucDo === 'chua-day' && giu.data.nhinLai[ID_EL6]?.nhanXet === 'Con hát to (thử)'
       && giu.data.oNha === 'Cùng con hát bài chào buổi sáng (thử)', giu.data);
   const xoaNha = await nhinLai(GVNN, { id: KE1, oNha: '' });
   check('xoá trắng "ở nhà" khi còn nhận định "Đã vững" → 400 (QUY TẮC 5 xét sau khi lưu)', xoaNha.status === 400, xoaNha.data);
@@ -877,8 +883,8 @@ try {
   const kN = await xemBlock('s1', GVNN, '&soBlock=1');
   check('màn cô (nháp sau mở lại): mục tiêu đúng bằng bản chụp — 2EL.2 còn, mục mới của lộ trình không lẫn vào',
     kN.status === 200 && kN.data.ke?.trangThai === 'nhap' && bang(idsCua(kN.data.block), banN), [idsCua(kN.data.block).size, banN.size]);
-  const nlX = await nhinLai(GVNN, { id: KE1B1, muc: [{ baiHocId: ID_X, mucDo: 'chua-quan-sat-thay' }] });
-  const nlN = await nhinLai(GVNN, { id: KE1B1, muc: [{ baiHocId: ID_N, mucDo: 'chua-quan-sat-thay' }] });
+  const nlX = await nhinLai(GVNN, { id: KE1B1, muc: [{ baiHocId: ID_X, mucDo: 'chua-day' }] });
+  const nlN = await nhinLai(GVNN, { id: KE1B1, muc: [{ baiHocId: ID_N, mucDo: 'chua-day' }] });
   check('nhìn lại khi đang nháp: mục của bản chụp ghi được (200); mục chỉ có trong lộ trình hôm nay → 400',
     nlX.status === 200 && nlN.status === 400, [nlX.data, nlN.data]);
   const guiN = await guiDuyet(GVNN, { studentId: 's1', soBlock: 1 });
@@ -992,6 +998,113 @@ try {
       WHERE studentId IN (${beC2.map(() => '?').join(',')}) AND namHoc <> ?`).get(...beC2, namC2).n);
   check('gửi duyệt cả nhóm lần nữa → 200, không sinh bản thứ hai cho cùng block, mọi bản mang năm học của nhóm',
     guiB.status === 200 && trung === 0 && namKhac === 0, [guiB.data, trung, namKhac]);
+
+  // =========================================================================
+  // Phản hồi trường 09/12 mục 6: sửa được ngày bắt đầu VÀ ngày kết thúc của
+  // từng block (nghỉ Tết làm một block chỉ còn 5 tuần học). 7 tuần vẫn là mặc
+  // định; lịch không chỉnh block nào đọc y như cũ.
+  console.log('\n[P] Ngày riêng từng block: lịch nhóm, lịch riêng, kiểm hợp lệ, kế hoạch theo ngày mới');
+  {
+    const duNgay = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+    const lichC1 = async () => (await req('GET', `${BL}/lich?classId=c1`, { cookie: GVNN })).data || {};
+    const khoangDs = (ds) => (ds || []).map(b => `${b.soBlock}:${b.tuNgay}~${b.denNgay}`).join(' ');
+    const macDinh = (b) => `${b}:${cong(D0, (b - 1) * 49)}~${cong(D0, (b - 1) * 49 + 48)}`;
+    const l0 = await lichC1();
+    check('chưa chỉnh block nào: ngayRieng rỗng, 6 block liền nhau mỗi block 49 ngày (y như cũ)',
+      Array.isArray(l0.ngayRieng) && l0.ngayRieng.length === 0 && l0.lich?.ngayBatDau === D0
+        && khoangDs(l0.cacBlock) === [1, 2, 3, 4, 5, 6].map(macDinh).join(' '), [l0.ngayRieng, l0.cacBlock]);
+    // s1 có kế hoạch Block 4 (nháp) trước khi đổi ngày — ngày của nó phải theo.
+    const luuB4 = await luuBlock(GVNN, { studentId: 's1', soBlock: 4, ghiChu: 'Block 4 (thử)' });
+    const KE_B4 = luuB4.data?.ke?.id;
+    check('chuẩn bị: kế hoạch Block 4 của s1 mang khoảng ngày mặc định',
+      luuB4.status === 200 && keDb(KE_B4)?.tuNgay === cong(D0, 147) && keDb(KE_B4)?.denNgay === cong(D0, 195), luuB4.data);
+    const datMoc = (cacBlock, them = {}) => datLich(GVNN, { ngayBatDau: D0, soTuanBlock: 7, cacBlock, ...them });
+    const B3 = { soBlock: 3, tuNgay: cong(D0, 98), denNgay: cong(D0, 132) };     // 5 tuần
+    const B4 = { soBlock: 4, tuNgay: cong(D0, 147), denNgay: cong(D0, 195) };    // sau 2 tuần nghỉ Tết
+    const tet = await datMoc([B3, B4]);
+    check('Block 3 còn 5 tuần, Block 4 bắt đầu sau 2 tuần nghỉ → 200; Block 5, 6 nối liền Block 4, đủ 7 tuần',
+      tet.status === 200 && khoangDs(tet.data.cacBlock) === [macDinh(1), macDinh(2), `3:${cong(D0, 98)}~${cong(D0, 132)}`,
+        `4:${cong(D0, 147)}~${cong(D0, 195)}`, `5:${cong(D0, 196)}~${cong(D0, 244)}`, `6:${cong(D0, 245)}~${cong(D0, 293)}`].join(' '),
+      [tet.data?.error, tet.data?.cacBlock]);
+    check('chỉ Block 3, Block 4 lưu thành ngày riêng (Block 5, 6 theo mặc định)',
+      (tet.data.ngayRieng || []).map(x => x.soBlock).join() === '3,4', tet.data.ngayRieng);
+    check('nhật ký "kehoachbe-dat-lich-block" ghi ngày riêng từng block',
+      dem("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'kehoachbe-dat-lich-block' AND detail LIKE '%ngayRieng%' AND detail LIKE ?",
+        `%${cong(D0, 132)}%`) === 1);
+    const s1P = await xemBlock('s1', GVNN, '&soBlock=3');
+    check('kế hoạch của bé (GET /block) đọc khoảng ngày mới: Block 3 kết thúc sau 5 tuần',
+      s1P.data.block?.tuNgay === cong(D0, 98) && s1P.data.block?.denNgay === cong(D0, 132)
+        && s1P.data.cacBlock.find(c => c.soBlock === 4)?.tuNgay === cong(D0, 147), s1P.data?.block);
+    check('kế hoạch Block 4 đã lập của s1 theo ngày mới (hai cột ngày gia đình và báo cáo đọc)',
+      keDb(KE_B4).tuNgay === cong(D0, 147) && keDb(KE_B4).denNgay === cong(D0, 195), keDb(KE_B4));
+
+    const truocLoi = khoangDs((await lichC1()).cacBlock);
+    const nguoc = await datMoc([{ soBlock: 3, tuNgay: cong(D0, 98), denNgay: cong(D0, 90) }]);
+    const chong = await datMoc([B3, { soBlock: 4, tuNgay: cong(D0, 130), denNgay: cong(D0, 180) }]);
+    const sai = await datMoc([{ soBlock: 3, tuNgay: '2027-02-30', denNgay: cong(D0, 132) }]);
+    const ngoai = await datMoc([{ soBlock: 9, tuNgay: cong(D0, 400), denNgay: cong(D0, 420) }]);
+    const dauLech = await datMoc([{ soBlock: 1, tuNgay: cong(D0, 3), denNgay: cong(D0, 48) }]);
+    check('ngày kết thúc trước ngày bắt đầu → 400 "Block 3: ngày kết thúc phải từ ngày bắt đầu (…) trở đi"',
+      nguoc.status === 400 && nguoc.data?.error === `Block 3: ngày kết thúc phải từ ngày bắt đầu (${duNgay(cong(D0, 98))}) trở đi`, nguoc.data);
+    check('Block 4 chồng lên Block 3 → 400 "Block 4 phải bắt đầu sau ngày kết thúc của Block 3 (…)"',
+      chong.status === 400 && chong.data?.error === `Block 4 phải bắt đầu sau ngày kết thúc của Block 3 (${duNgay(cong(D0, 132))})`, chong.data);
+    check('ngày không có thật / block ngoài lộ trình / Block 1 lệch ngày bắt đầu → 400 tiếng Việt',
+      sai.status === 400 && /cần dạng ngày/.test(sai.data?.error || '') && ngoai.status === 400 && ngoai.data?.error === 'Block chỉ từ 1 đến 6'
+        && dauLech.status === 400 && /Block 1 bắt đầu đúng ngày bắt đầu đã chọn/.test(dauLech.data?.error || ''), [sai.data, ngoai.data, dauLech.data]);
+    check('lần lưu lỗi không đổi gì', khoangDs((await lichC1()).cacBlock) === truocLoi);
+
+    // App cũ (không gửi cacBlock): giữ ngày riêng; đổi ngày bắt đầu mà chồng lên block đã chỉnh → 400.
+    const cuGiu = await datLich(GVNN, { ngayBatDau: D0, soTuanBlock: 7 });
+    const cuChong = await datLich(GVNN, { ngayBatDau: cong(D0, 70), soTuanBlock: 7 });
+    check('app cũ lưu lại lịch (không gửi ngày từng block) → ngày riêng giữ nguyên',
+      cuGiu.status === 200 && khoangDs(cuGiu.data.cacBlock) === truocLoi, cuGiu.data?.cacBlock);
+    check('app cũ dời ngày bắt đầu làm Block 2 chồng lên Block 3 đã chỉnh → 400, chỉ chỗ sửa',
+      cuChong.status === 400 && /Block 3 phải bắt đầu sau ngày kết thúc của Block 2/.test(cuChong.data?.error || '')
+        && /sửa ngày từng block ở "Sửa lịch"/.test(cuChong.data?.error || '') && (await lichC1()).lich?.ngayBatDau === D0, cuChong.data);
+
+    // Block 2 (đang học, s1 có kế hoạch đã duyệt) kéo dài thêm một tuần.
+    const dai = await datMoc([{ soBlock: 2, tuNgay: cong(D0, 49), denNgay: cong(D0, 104) }]);
+    const ph = await req('GET', '/api/hanhtrinh?studentId=s1', { cookie: PH });
+    const blkPh = [ph.data?.keHoachBlock, ...((ph.data?.keHoachBlock || {}).khac || [])].find(k => k && k.tenBlock === 'Block 2');
+    check('Block 2 kéo dài 8 tuần → Block 3 nối liền sau; màn gia đình đọc kế hoạch Block 2 đã duyệt với ngày kết thúc mới',
+      dai.status === 200 && dai.data.cacBlock.find(b => b.soBlock === 3)?.tuNgay === cong(D0, 105)
+        && ph.status === 200 && blkPh?.tuNgay === cong(D0, 49) && blkPh?.denNgay === cong(D0, 104), [dai.data?.cacBlock, blkPh]);
+    const veMacDinh = await datMoc([]);
+    check('"Về mặc định" (cacBlock rỗng) → hết ngày riêng, lịch y như trước; dòng cũ giữ làm vết (active = 0)',
+      veMacDinh.status === 200 && veMacDinh.data.ngayRieng.length === 0 && khoangDs(veMacDinh.data.cacBlock) === [1, 2, 3, 4, 5, 6].map(macDinh).join(' ')
+        && dem("SELECT COUNT(*) AS n FROM kehoachbe_block_lich_moc WHERE classId = 'c1' AND studentId = '' AND active = 0") >= 2,
+      veMacDinh.data?.cacBlock);
+    check('kế hoạch Block 2 (đã duyệt, chưa qua) và Block 4 về lại ngày mặc định',
+      keDb(KE1).denNgay === cong(D0, 97) && keDb(KE_B4).tuNgay === cong(D0, 147), [keDb(KE1), keDb(KE_B4)]);
+
+    // Lịch riêng của bé: ngày từng block riêng của bé, không đụng lịch nhóm.
+    // Hôm nay rơi vào kỳ nghỉ giữa Block 2 và Block 3 của bé → block đang học là Block 3 (sắp tới).
+    const R0 = cong(homNay, -14);
+    const rP = await lichBe(GVNN, { studentId: 's4', blockBatDau: 2, ngayBatDau: R0, lyDo: 'Bé vào giữa năm (thử)',
+      cacBlock: [{ soBlock: 2, tuNgay: R0, denNgay: cong(R0, 10) }, { soBlock: 3, tuNgay: cong(R0, 21), denNgay: cong(R0, 69) }] });
+    const s4P = await xemBlock('s4');
+    check('lịch riêng: Block 2 của bé chưa tới 2 tuần, Block 3 sau kỳ nghỉ, Block 4 nối liền → 200; lịch nhóm không đổi',
+      rP.status === 200 && khoangDs(s4P.data.cacBlock).startsWith(`2:${R0}~${cong(R0, 10)} 3:${cong(R0, 21)}~${cong(R0, 69)} 4:${cong(R0, 70)}~${cong(R0, 118)}`)
+        && (rP.data.be?.rieng?.ngayRieng || []).map(x => x.soBlock).join() === '2,3'
+        && (await lichC1()).ngayRieng.length === 0, [rP.data, s4P.data?.cacBlock]);
+    check('hôm nay nằm giữa hai block (kỳ nghỉ) → block đang học là block sắp tới (Block 3)',
+      s4P.data.cacBlock.filter(b => b.hienTai).map(b => b.soBlock).join() === '3' && s4P.data.block?.soBlock === 3
+        && rP.data.be?.blockHienTai?.soBlock === 3, s4P.data?.cacBlock);
+    const rChong = await lichBe(GVNN, { studentId: 's4', blockBatDau: 2, ngayBatDau: R0,
+      cacBlock: [{ soBlock: 2, tuNgay: R0, denNgay: cong(R0, 40) }, { soBlock: 3, tuNgay: cong(R0, 35), denNgay: cong(R0, 83) }] });
+    const rKhongNgay = await lichBe(QL, { studentId: 's6', lua: '4-5', ngayBatDau: '',
+      cacBlock: [{ soBlock: 1, tuNgay: R0, denNgay: cong(R0, 20) }] });
+    check('lịch riêng chồng block → 400; chưa chọn ngày bắt đầu mà gửi ngày từng block → 400',
+      rChong.status === 400 && /Block 3 phải bắt đầu sau/.test(rChong.data?.error || '')
+        && rKhongNgay.status === 400 && /Chọn ngày bé bắt đầu block trước/.test(rKhongNgay.data?.error || ''), [rChong.data, rKhongNgay.data]);
+    check('nhật ký "kehoachbe-lich-rieng-be" ghi ngày riêng từng block',
+      dem("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'kehoachbe-lich-rieng-be' AND detail LIKE '%ngayRieng%'") >= 1);
+    const boP = await lichBe(GVNN, { studentId: 's4', boRieng: true });
+    const s4N = await xemBlock('s4');
+    check('"Về lịch của nhóm" → bé theo ngày của nhóm, ngày riêng từng block của bé thôi áp',
+      boP.status === 200 && s4N.data.lich?.nguon === 'nhom' && khoangDs(s4N.data.cacBlock) === [1, 2, 3, 4, 5, 6].map(macDinh).join(' ')
+        && dem("SELECT COUNT(*) AS n FROM kehoachbe_block_lich_moc WHERE studentId = 's4' AND active = 1") === 0, s4N.data?.cacBlock);
+  }
 } finally {
   sv.dung();
   donThuMucTam(DIR);

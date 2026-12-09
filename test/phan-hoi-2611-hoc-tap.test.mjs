@@ -21,7 +21,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
-  batPhanHe, HOM_NAY, datChucVu,
+  batPhanHe, HOM_NAY, datChucVu, nhinLaiKemBanCu,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
@@ -70,7 +70,9 @@ try {
       const ke = ((await req('GET', `/api/kehoachbe?classId=c1&thang=${THANG}`, { cookie: GV })).data.danhSach || [])
         .find(x => x.studentId === studentId).ke;
       const dong = (id) => ke.baiHoc.find(b => b.baiHocId === id).id;
-      const nl = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: ke.id, baiHoc: nhinLai(dong) } });
+      // Mã của bộ chung (S, "Chưa quan sát thấy") ở bài Montessori: dựng như bản đã
+      // lưu trước 09/12 — xem `nhinLaiKemBanCu` (test/_chung.mjs).
+      const nl = await nhinLaiKemBanCu(req, GV, DIR, ke.id, nhinLai(dong));
       check(`đối chứng — cô nhìn lại kế hoạch của bé ${studentId}`, nl.status === 200, nl.data);
       const tao = await req('POST', '/api/baocaohoctap/ban', { cookie: GV, body: {
         studentId, mauId: MAU, tuNgay: `${THANG}-01`, denNgay: HOM } });
@@ -99,8 +101,9 @@ try {
     // Bé s4: chỉ mức N — chưa có nhận định nào → không ép (QUY TẮC 2).
     const b4 = await lapVaMo('s4', [{ baiHocId: thapHong.id, nhan: 'hoc-moi' }],
       (dong) => [{ id: dong(thapHong.id), mucDo: 'chua-quan-sat-thay', tiepTuc: '' }]);
-    check('đối chứng — ô chỉ có chữ N, không có "Đã thấy"',
-      /\(học mới · N\)/.test(chuCua(b4)) && !/Đã thấy/.test(chuCua(b4)), chuCua(b4));
+    // Đ281: thang Montessori không có mức này — bản cũ ghi nguyên chữ thay chữ N.
+    check('đối chứng — ô chỉ có "chưa quan sát thấy", không có "Đã thấy"',
+      /\(học mới · chưa quan sát thấy\)/.test(chuCua(b4)) && !/Đã thấy/.test(chuCua(b4)), chuCua(b4));
     const g4 = await req('POST', `/api/baocaohoctap/ban/${b4.id}/gui`, { cookie: GV, body: {} });
     check('chỉ "Chưa quan sát thấy" thì gửi duyệt được như mọi bản', g4.status === 200, g4);
   }

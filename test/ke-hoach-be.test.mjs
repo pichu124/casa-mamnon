@@ -22,6 +22,7 @@ import { thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, 
 import fs from 'fs';
 import path from 'path';
 import { GOC } from './_chung.mjs';
+import Database from 'better-sqlite3';
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('ke-hoach-be');
@@ -358,7 +359,7 @@ console.log('\n[7] QUY TẮC 2 — cuối tháng là NHÌN LẠI, không phải 
     (maKe.match(/.*'vuot-troi'.*/) || [])[0]);
   check('và đọc bộ mức hiện hành từ lib (danh sách, kiểm mã hợp lệ)',
     /require\('\.\.\/\.\.\/lib\/nhan-danh-gia'\)/.test(maKe) && /ndg\.choManHinh\(db\)/.test(maKe)
-    && /ndg\.maHopLe\(db,/.test(maKe));
+    && /ndg\.maHopLe(Ct)?\(db,/.test(maKe));
   const dsA = (fs.readFileSync(path.join(GOC, 'modules/hanhtrinh/routes.js'), 'utf8')
     .match(/const TRANG_THAI = \[([\s\S]*?)\];/) || ['', ''])[1];
   const dsC = (fs.readFileSync(path.join(GOC, 'lib/nhan-danh-gia.js'), 'utf8')
@@ -383,6 +384,11 @@ console.log('\n[8] Nhìn lại ghi được TRÊN BẢN ĐÃ DUYỆT — đó ch
     ['da-duyet', 'tra-lai', 'cho-duyet', 'nhap'].includes(be.ke.trangThai), be.ke.trangThai);
 
   const m = (be.ke.muc || [])[0];
+  // Đ281 (chủ dự án 09/12): ba thang chương trình không còn "Chưa quan sát
+  // thấy" để chọn MỚI. Ý của phép kiểm (QUY TẮC 2: mức ấy là một lựa chọn bình
+  // thường, không phải thất bại) giữ cho bản cũ: dựng ô đang mang sẵn mức ấy,
+  // cô gửi lại nguyên → lưu được, không mất.
+  { const c = new Database(path.join(DIR, 'school.db')); try { c.prepare("UPDATE kehoachbe_muc SET ketQua = 'chua-quan-sat-thay' WHERE id = ?").run(m.id); } finally { c.close(); } }
   const r = await req('PUT', '/api/kehoachbe/nhin-lai', {
     cookie: GV,
     body: {
@@ -392,7 +398,7 @@ console.log('\n[8] Nhìn lại ghi được TRÊN BẢN ĐÃ DUYỆT — đó ch
   });
   check('ghi được phần nhìn lại', r.status === 200, r.data);
   const sau = (r.data?.ke?.muc || []).find(x => x.id === m.id);
-  check('"Chưa quan sát thấy" lưu được như một lựa chọn bình thường',
+  check('"Chưa quan sát thấy" (bản cũ) lưu lại được như một lựa chọn bình thường',
     sau?.ketQua === 'chua-quan-sat-thay', sau);
   check('và ô "tiếp tục ở tháng sau" được giữ', sau?.tiepTucThangSau === true, sau);
 
@@ -435,7 +441,8 @@ console.log('\n[9] Sửa nội dung KHÔNG làm bay phần nhìn lại của m�
     body: {
       id: ban.id,
       muc: (ban.muc || []).map(m => ({
-        id: m.id, ketQua: 'da-vung', nhanXet: `Ghi cho ${m.gocLinhVuc}`, tiepTucThangSau: true,
+        // Đ281: mức của thang Montessori ("Đã vững" nay là mức ẩn của thang này).
+        id: m.id, ketQua: 'dang-hinh-thanh', nhanXet: `Ghi cho ${m.gocLinhVuc}`, tiepTucThangSau: true,
       })),
     },
   });
@@ -459,7 +466,7 @@ console.log('\n[9] Sửa nội dung KHÔNG làm bay phần nhìn lại của m�
   const doi = (sau.muc || []).find(m => m.gocLinhVuc === 'giac-quan');
 
   check('MỤC GIỮ NGUYÊN NỘI DUNG THÌ PHẦN NHÌN LẠI CÒN NGUYÊN',
-    giu?.ketQua === 'da-vung' && giu?.nhanXet === 'Ghi cho toan' && giu?.tiepTucThangSau === true, giu);
+    giu?.ketQua === 'dang-hinh-thanh' && giu?.nhanXet === 'Ghi cho toan' && giu?.tiepTucThangSau === true, giu);
   // Mục đã đổi hẳn nội dung thì phần nhìn lại KHÔNG được mang sang: nhận xét
   // đó nói về một việc khác, giữ lại là gán nhầm lời của cô cho việc mới.
   check('mục ĐỔI nội dung thì phần nhìn lại được dọn, không gán nhầm sang việc mới',

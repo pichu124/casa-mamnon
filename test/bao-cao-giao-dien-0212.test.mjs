@@ -268,7 +268,12 @@ try {
     await moSo(page);
     await chonVaCho(page, '#bc-loai', 'thechat');
     const mau = await page.locator('#bc-mau option').allInnerTexts();
-    check('loại thể chất: ô mẫu có mẫu thể chất', mau.length === 1 && /\[TEST\] Thể chất/.test(mau[0]), mau);
+    // Đ281: trường chưa có mẫu thể chất thì máy tạo sẵn "Báo cáo thể chất
+    // tháng" lúc khởi động — ô mẫu nay có cả mẫu ấy; bài chọn đúng mẫu [TEST].
+    check('loại thể chất: ô mẫu chỉ có mẫu thể chất, có mẫu [TEST]',
+      mau.some(t => /\[TEST\] Thể chất/.test(t)) && mau.every(t => /thể chất/i.test(t)), mau);
+    const giaTriPe = await page.locator('#bc-mau option', { hasText: '[TEST] Thể chất' }).first().getAttribute('value');
+    await page.selectOption('#bc-mau', giaTriPe);
     await page.click('[data-tao="s3"]');
     await page.waitForSelector('#bc-luu', { timeout: 8000 });
     check('soạn bản thể chất cho bé Gia Hân', /\[TEST\] Thể chất/.test(await page.locator('#bc-than').innerText()));

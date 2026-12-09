@@ -297,7 +297,7 @@ try {
   console.log('\n[5] Đề xuất sửa kế hoạch ĐÃ DUYỆT — phải có lý do, quản lý mới mở lại');
   {
     const suaThang = await req('PUT', '/api/kehoachbe', {
-      cookie: GV, body: { classId: 'c1', thang: THANG, danhSach: [{ studentId: 's1', baiHoc: [{ baiHocId: gayS.id, nhan: 'mo-rong' }] }] },
+      cookie: GV, body: { classId: 'c1', thang: THANG, danhSach: [{ studentId: 's1', baiHoc: [{ baiHocId: gayS.id, nhan: 'on-tap' }] }] },
     });
     check('đối chứng — kế hoạch đã duyệt thì cô KHÔNG sửa thẳng được', suaThang.status === 400, suaThang.status);
 
@@ -330,7 +330,7 @@ try {
     check('quản lý duyệt được', duyet.status === 200 && duyet.data.deXuat.trangThai === 'da-duyet', duyet.data);
     check('DUYỆT = KẾ HOẠCH MỞ LẠI cho cô sửa (về nháp)', duyet.data.ke.trangThai === 'nhap', duyet.data.ke.trangThai);
     const suaDuoc = await req('PUT', '/api/kehoachbe', {
-      cookie: GV, body: { classId: 'c1', thang: THANG, danhSach: [{ studentId: 's1', baiHoc: [{ baiHocId: gayS.id, nhan: 'mo-rong' }, { baiHocId: thapHong.id, nhan: 'hoc-moi' }] }] },
+      cookie: GV, body: { classId: 'c1', thang: THANG, danhSach: [{ studentId: 's1', baiHoc: [{ baiHocId: gayS.id, nhan: 'on-tap' }, { baiHocId: thapHong.id, nhan: 'hoc-moi' }] }] },
     });
     check('mở lại rồi thì cô sửa được', suaDuoc.status === 200 && suaDuoc.data.daLuu === 1, suaDuoc.data);
     const vet = await req('GET', `/api/kehoachbe/${keS1.id}/de-xuat`, { cookie: GV });

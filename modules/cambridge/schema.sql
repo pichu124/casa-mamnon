@@ -199,3 +199,98 @@ CREATE TABLE IF NOT EXISTS cambridge_bai_khoang (
   denNgay  TEXT NOT NULL,   -- YYYY-MM-DD, tính cả ngày này
   ghiLuc   TEXT
 );
+
+-- =============================================================================
+-- KHO MẪU VÀ LỊCH GỬI THEO TUẦN (góp ý 09/12, mục 14 — Đ281)
+-- =============================================================================
+--
+-- Trường soạn sẵn Letter for Parent và Weekly Plan cho cả năm, mỗi lứa một tệp
+-- Word (EY1 → 3–4, EY2 → 4–5, EY3 → 5–6), mỗi tệp nhiều Block × Week. Văn phòng
+-- nạp tệp vào KHO MẪU, sửa lại được từng tuần. Tới giờ hẹn (mặc định 17:30 thứ
+-- Sáu cho tuần sau) app CHÉP mẫu của đúng Block · Tuần của nhóm thành một bài
+-- `cambridge_bai` bình thường — nên luật xem được, thu hồi, báo gia đình theo
+-- lứa và bài cũ đều giữ nguyên. Sửa mẫu sau khi gửi không đổi thứ gia đình đã
+-- đọc: bài đã gửi giữ BẢN CHỤP của mẫu (`cambridge_bai_tu_mau.banJSON`).
+
+-- Một mẫu = một tuần của một lứa của một loại. Không có câu xoá: văn phòng ẩn
+-- mẫu (`active = 0`), dữ liệu còn nguyên, hiện lại được.
+--   nguon    'word' (nạp từ tệp) | 'tay' (văn phòng tự gõ)
+--   daSuaTay 1 = văn phòng đã sửa trên app — nạp lại tệp không đè lên nếu
+--            không chọn "ghi đè"
+--   sapToi   "Coming up!" của Letter — của cả thư, không của môn nào
+CREATE TABLE IF NOT EXISTS cambridge_mau (
+  id          TEXT PRIMARY KEY,
+  loai        TEXT NOT NULL,
+  lua         TEXT NOT NULL,
+  soBlock     INTEGER NOT NULL,
+  soTuan      INTEGER NOT NULL,
+  chuDeBlock  TEXT NOT NULL DEFAULT '',
+  laOnTap     INTEGER NOT NULL DEFAULT 0,
+  sapToi      TEXT NOT NULL DEFAULT '',
+  nguon       TEXT NOT NULL DEFAULT 'tay',
+  tenTep      TEXT NOT NULL DEFAULT '',
+  daSuaTay    INTEGER NOT NULL DEFAULT 0,
+  active      INTEGER NOT NULL DEFAULT 1,
+  nguoiSua    TEXT,
+  taoLuc      TEXT,
+  capNhatLuc  TEXT,
+  UNIQUE (loai, lua, soBlock, soTuan)
+);
+
+-- Từng môn của một mẫu, theo đúng thứ tự trong tệp.
+-- Letter dùng hocGi / oNha. Weekly Plan dùng chuDe / hocGi / tuVung / oNha.
+CREATE TABLE IF NOT EXISTS cambridge_mau_mon (
+  mauId   TEXT NOT NULL,
+  thuTu   INTEGER NOT NULL,
+  ten     TEXT NOT NULL DEFAULT '',
+  chuDe   TEXT NOT NULL DEFAULT '',
+  hocGi   TEXT NOT NULL DEFAULT '',
+  tuVung  TEXT NOT NULL DEFAULT '',
+  oNha    TEXT NOT NULL DEFAULT '',
+  sapToi  TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (mauId, thuTu)
+);
+
+-- Lịch gửi của một nhóm cho một tuần (thuHai = thứ Hai của tuần được gửi).
+-- Không có dòng = gửi theo giờ mặc định (`cambridge_cai_dat`).
+--   henLuc    giờ văn phòng hẹn riêng (ISO), rỗng = giờ mặc định
+--   boQua     1 = tuần này không gửi cho nhóm này
+--   congBoLuc DẤU ĐÃ GỬI — có rồi thì việc hẹn giờ không gửi lần hai
+--   baoLuc    đã báo gia đình xong — rỗng mà đã gửi thì lượt sau báo bù
+CREATE TABLE IF NOT EXISTS cambridge_lich_cong_bo (
+  classId    TEXT NOT NULL,
+  thuHai     TEXT NOT NULL,
+  henLuc     TEXT,
+  boQua      INTEGER NOT NULL DEFAULT 0,
+  nguoiHen   TEXT,
+  congBoLuc  TEXT,
+  cach       TEXT,
+  baoLuc     TEXT,
+  ghiLuc     TEXT,
+  PRIMARY KEY (classId, thuHai)
+);
+
+-- Bài nào được chép từ mẫu nào, cho nhóm nào, tuần nào. UNIQUE là chốt chống
+-- gửi trùng: một nhóm · một tuần · một loại · một lứa chỉ có một bài.
+CREATE TABLE IF NOT EXISTS cambridge_bai_tu_mau (
+  baiId    TEXT PRIMARY KEY,
+  mauId    TEXT NOT NULL,
+  classId  TEXT NOT NULL,
+  thuHai   TEXT NOT NULL,
+  loai     TEXT NOT NULL,
+  lua      TEXT NOT NULL,
+  soBlock  INTEGER NOT NULL,
+  soTuan   INTEGER NOT NULL,
+  banJSON  TEXT NOT NULL DEFAULT '{}',
+  taoLuc   TEXT,
+  UNIQUE (classId, thuHai, loai, lua)
+);
+CREATE INDEX IF NOT EXISTS cambridge_bai_tu_mau_theo_tuan ON cambridge_bai_tu_mau(thuHai, classId);
+
+-- Cài đặt chung của lịch gửi. Khoá 'lich' = {"tuDong":true,"thu":6,"gio":"17:30"}
+-- (thu: 2 = thứ Hai … 7 = thứ Bảy, 8 = Chủ nhật — cách gọi của trường).
+CREATE TABLE IF NOT EXISTS cambridge_cai_dat (
+  khoa        TEXT PRIMARY KEY,
+  giaTri      TEXT NOT NULL DEFAULT '',
+  capNhatLuc  TEXT
+);
