@@ -802,7 +802,11 @@ module.exports = (app, { db, modules }) => {
       // tên mẫu mà cũng xoá sạch dòng thì một lần bấm nhầm là mất cả mẫu.
       if (dongVao) ghiDong(id, sach, cuDong, !banMoi);
     });
-    if (banMoi) db.audit(user.id, 'baocaohoctap-mau-ban-moi', id, { mauCu: cu.id, ten, soDong: sach.length });
+    // Việc chạy một lần lúc khởi động (user.id null) không ghi nhật ký thao
+    // tác: nhật ký phải biết ai làm (bài co-so-quan-tri [8]); dấu vết của các
+    // việc ấy nằm ở `baocaohoctap_dot_nap` (mã đợt + giờ chạy).
+    if (user.id == null) { /* việc của hệ thống */ }
+    else if (banMoi) db.audit(user.id, 'baocaohoctap-mau-ban-moi', id, { mauCu: cu.id, ten, soDong: sach.length });
     else db.audit(user.id, cu ? 'baocaohoctap-sua-mau' : 'baocaohoctap-tao-mau', id, { loai, ten, soDong: dongVao ? sach.length : undefined });
     const m = layMau(id);
     return { status: 200, body: { ok: true, mau: goiMau(m), dong: dongCuaMau(id), ...(banMoi ? { banMoi: true, mauCu: cu.id } : {}) } };
