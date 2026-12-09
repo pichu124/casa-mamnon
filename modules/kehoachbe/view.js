@@ -860,7 +860,7 @@ App.views.kehoachbe = {
             <div class="row-sub">${UI.esc(g.ten)}</div>
             ${theoMuc}
             ${gt ? `<div class="row-title" style="font-weight:400">${UI.esc(gt)}</div>` : ''}
-            ${m && m.ketQua ? `<div class="row-sub">${UI.esc(this.ten(d.ketQua, m.ketQua))}${m.tiepTucThangSau ? ' · tiếp tục ở tháng sau' : ''}</div>` : ''}
+            ${m && m.ketQua ? `<div class="row-sub">${UI.esc(this.chuMucDo(m.ketQua, ct) || this.ten(d.ketQua, m.ketQua))}${m.tiepTucThangSau ? ' · tiếp tục ở tháng sau' : ''}</div>` : ''}
           </div></div>`;
       }
       return `
@@ -1297,7 +1297,7 @@ App.views.kehoachbe = {
       <div class="kb-nl-muc" style="padding:12px 0;${j ? 'border-top:1px solid var(--line)' : ''}">
         <div style="line-height:1.6">${UI.esc(m.noiDung)}</div>
         ${nhanO('Cuối tháng cô thấy bé đang ở đâu')}
-        ${hangNut('kb-nl-kq', `data-i="${m.i}"`, mucDoNut(m.ketQua, d.ketQua), m.ketQua)}
+        ${hangNut('kb-nl-kq', `data-i="${m.i}"`, coMucDo ? mucDoNut(m.ketQua) : mucDoNut(m.ketQua, d.ketQua), m.ketQua)}
         <textarea id="kb-nx-${m.i}" class="mt-8" rows="2" style="width:100%"
           placeholder="Ghi chú thêm (không bắt buộc)">${UI.esc(m.nhanXet || '')}</textarea>
         <label class="flex" style="gap:8px;cursor:pointer;margin-top:6px;min-height:40px;align-items:center">

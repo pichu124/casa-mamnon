@@ -114,6 +114,29 @@ try {
   }
 
   // =========================================================================
+  console.log('\n[2b] "Việc khác" (cô tự ghi) nhìn lại theo đúng thang của chương trình');
+  {
+    const beKhac = (((await nhom(QL)).danhSach || []).find(x => x.studentId !== 's1' && !x.ke) || {}).studentId;
+    const ghiMuc = await req('PUT', '/api/kehoachbe', { cookie: QL, body: { classId: 'c1', thang: THANG, chuongTrinh: 'chu-nhiem',
+      danhSach: [{ studentId: beKhac, capNhatLucGoc: null, baiHoc: [{ baiHocId: thapHong.id, nhan: 'hoc-moi' }],
+        muc: [{ gocLinhVuc: 'toan', noiDung: 'Đếm hạt cùng bạn' }] }] } });
+    let k = await keCua(beKhac);
+    const mt = ((k || {}).muc || []).find(m => m.noiDung === 'Đếm hạt cùng bạn');
+    check('đối chứng — ghi được một "Việc khác" ở Toán', ghiMuc.status === 200 && !!mt, ghiMuc.data);
+    const nlMuc = (ketQua) => req('PUT', '/api/kehoachbe/nhin-lai', { cookie: QL, body: { id: k.id, muc: [{ id: mt.id, ketQua, nhanXet: '' }] } });
+    const ketQuaCua = (ke) => ((ke || {}).muc || []).find(m => m.id === mt.id)?.ketQua;
+    const cq = await nlMuc('chua-quan-sat-thay');
+    check('"Việc khác": "Chưa quan sát thấy" chọn MỚI → 400', cq.status === 400, cq.data);
+    const p = await nlMuc('da-gioi-thieu');
+    k = await keCua(beKhac);
+    check('"Việc khác" Montessori nhận "P · Đã giới thiệu" (mã của thang)', p.status === 200 && ketQuaCua(k) === 'da-gioi-thieu', p.data);
+    csdl(c => c.prepare("UPDATE kehoachbe_muc SET ketQua = 'chua-quan-sat-thay' WHERE id = ?").run(mt.id));
+    const giu = await nlMuc('chua-quan-sat-thay');
+    k = await keCua(beKhac);
+    check('"Việc khác" bản cũ mang "Chưa quan sát thấy": gửi lại nguyên → 200, giữ nguyên', giu.status === 200 && ketQuaCua(k) === 'chua-quan-sat-thay', giu.data);
+  }
+
+  // =========================================================================
   console.log('\n[3] Gợi ý tháng sau theo vai của mức');
   {
     const r = await nhinLai(k1.id, [

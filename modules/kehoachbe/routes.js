@@ -1999,13 +1999,17 @@ module.exports = (app, { db, modules }) => {
       [[...new Set([m.nhan, m.nhanEn].filter(Boolean))].join(' · '), m.dienGiai].filter(Boolean).join(' — ') + them];
     const chuGiai = [['Chương trình', 'Chữ', 'Nghĩa']];
     for (const ct of ndg.CHUONG_TRINH_CT) {
-      for (const m of ndg.boMucCt(db, ct)) chuGiai.push(dongGiai(ct, m, m.an ? ' (đã ẩn, chỉ còn ở bản cũ)' : ''));
+      // Mức đã ẩn chỉ vào chú giải khi tệp này thật sự có ô mang mức ấy.
+      for (const m of ndg.boMucCt(db, ct)) {
+        if (m.an && !nhoMuc.has(`${ct}\n${m.ma}`)) continue;
+        chuGiai.push(dongGiai(ct, m, m.an ? ' (mức cũ, chỉ còn ở bản đã ghi)' : ''));
+      }
       for (const [khoa, m] of nhoMuc) {
         if (m && m.ngoaiThang && khoa.startsWith(`${ct}\n`)) chuGiai.push(dongGiai(ct, m, ' (mức chung của trường, ngoài thang này)'));
       }
     }
     chuGiai.push([],
-      ['Cột "Tháng này"', '', `${NHAN_BAI.map(x => x[1]).join(' · ')} · Việc khác (việc cô tự ghi, ngoài kho bài)`],
+      ['Cột "Tháng này"', '', `${NHAN_BAI.map(x => (x[0] === 'mo-rong' ? `${x[1]} (chỉ Cambridge và bản cũ)` : x[1])).join(' · ')} · Việc khác (việc cô tự ghi, ngoài kho bài)`],
       ['Cột "Các tháng trước"', '', 'Từ đầu năm học: T10 = tháng 10, kèm nhãn bài của tháng đó.'],
       ['Cột "Gần nhất"', '', 'Mức nhìn lại gần nhất của bài ở các tháng trước, kèm tháng.'],
       [],
@@ -3852,7 +3856,10 @@ module.exports = (app, { db, modules }) => {
         return res.status(400).json({ error: 'Có mục không thuộc kế hoạch này' });
       }
       const kq = chuoi((m || {}).ketQua, 40);
-      if (kq && !ndg.maHopLe(db, kq, () => cu.ketQua)) {
+      // "Việc khác" cũng nằm trong kế hoạch dạy → cùng thang bốn mức của
+      // chương trình như bài trong kho (chủ dự án 09/12: không còn "Chưa quan
+      // sát thấy"). Mã cũ ô đang mang sẵn vẫn lưu lại được.
+      if (kq && !ndg.maHopLeCt(db, chuongTrinhCuaGoc(cu.gocLinhVuc), kq, () => cu.ketQua)) {
         return res.status(400).json({ error: 'Kết quả nhìn lại không hợp lệ' });
       }
       sach.push({

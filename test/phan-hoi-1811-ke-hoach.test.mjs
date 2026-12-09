@@ -101,6 +101,9 @@ try {
     // Phần nhìn lại của mục — thứ KHÔNG bao giờ được đi ra cho gia đình.
     const k = (await cuaBe('s1')).ke;
     const mucToan = (k.muc || []).find(m => m.gocLinhVuc === 'toan');
+    // Đ281: "Chưa quan sát thấy" không còn chọn MỚI được (thang bốn mức của
+    // chương trình) — dựng như bản cũ đã lưu, rồi cô gửi lại nguyên mức ấy.
+    ghi("UPDATE kehoachbe_muc SET ketQua = 'chua-quan-sat-thay' WHERE id = ?", mucToan.id);
     const nl = await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: k.id,
       muc: [{ id: mucToan.id, ketQua: 'chua-quan-sat-thay', nhanXet: 'ghi chú riêng của cô', tiepTucThangSau: true }] } });
     check('cô ghi phần nhìn lại cho mục chữ', nl.status === 200, nl.data);
