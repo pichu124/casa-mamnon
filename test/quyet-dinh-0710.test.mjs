@@ -176,13 +176,15 @@ try {
     const gq = o('giac-quan');
     const th = o('thuc-hanh-cuoc-song');
     check('mỗi bài mang chữ của mình ngay ở dòng "Bài học tháng này"',
-      /Tháp hồng \(học mới · S\)/.test(gq) && /Cầu thang nâu \(học mới · N\)/.test(gq), gq);
+      // Đ281 (mục 9): ký tự theo thang Montessori; thang không có "Chưa quan sát
+      // thấy" nên bản cũ ghi nguyên chữ, không ký tự, không vào chú giải.
+      /Tháp hồng \(học mới · S\)/.test(gq) && /Cầu thang nâu \(học mới · chưa quan sát thấy\)/.test(gq), gq);
     check('bài mức N (chưa quan sát thấy) KHÔNG bị xếp vào "Đã thấy" hay "Tiếp tục"',
       !/(Đã thấy con làm được|Tiếp tục cùng con):[^\n]*Cầu thang nâu/.test(gq), gq);
     check('ô Giác quan có MỘT dòng chú giải đúng các chữ đã dùng, xếp từ cao xuống',
-      (gq.match(/Chữ quy ước:/g) || []).length === 1 && /Chữ quy ước: S = đã vững, N = chưa quan sát thấy\./.test(gq), gq);
+      (gq.match(/Chữ quy ước:/g) || []).length === 1 && /Chữ quy ước: S = đã vững\./.test(gq), gq);
     check('bài "tiếp tục" nói rõ tháng sau làm gì', /Tiếp tục cùng con: Rót nước \(tháng sau ôn tập\)/.test(th)
-      && /Rót nước \(ôn tập · W\)/.test(th) && /Chữ quy ước: W = đang hình thành\./.test(th), th);
+      && /Rót nước \(ôn tập · W\)/.test(th) && /Chữ quy ước: W = đang tập luyện\./.test(th), th);
     check('không phần trăm, không điểm số (QUY TẮC 4)', !/%|điểm/i.test(gq + th));
     check('chú giải không gọi "N" là thất bại (QUY TẮC 2)', !/chưa đạt|không làm được|yếu|kém/i.test(gq + th));
   }

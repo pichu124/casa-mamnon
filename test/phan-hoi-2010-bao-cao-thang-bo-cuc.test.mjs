@@ -82,7 +82,8 @@ try {
 
   check('dòng đầu là "Bài học trong tháng của con:"', dongGq[0] === 'Bài học trong tháng của con:', gq);
   check('mỗi bài một dòng có dấu chấm đầu dòng, đúng thứ tự kế hoạch',
-    dongGq[1] === '• Tháp hồng (học mới · S)' && dongGq[2] === '• Cầu thang nâu (ôn tập · N)', gq);
+    // Đ281: thang Montessori không có "Chưa quan sát thấy" — bản cũ ghi nguyên chữ.
+    dongGq[1] === '• Tháp hồng (học mới · S)' && dongGq[2] === '• Cầu thang nâu (ôn tập · chưa quan sát thấy)', gq);
   check('không còn dòng nối dài "Bài học tháng này: …, …"', !/Bài học tháng này/.test(gq + th), gq);
   const iNx = dongGq.indexOf('Nhận xét của cô:');
   check('có dòng riêng "Nhận xét của cô:" đứng sau danh sách bài', iNx > 2, gq);
