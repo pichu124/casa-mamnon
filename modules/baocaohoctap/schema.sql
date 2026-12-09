@@ -164,3 +164,22 @@ CREATE TABLE IF NOT EXISTS baocaohoctap_mau_thay (
   mauMoi TEXT NOT NULL,
   luc    TEXT
 );
+
+-- ĐỢT Đ281 (phản hồi nhà trường 09/12) — báo cáo tách ba loại. Bảng PHỤ, bảng
+-- cũ không đổi cột.
+--
+-- MÔN CON CỦA MỘT DÒNG MẪU. Góc Ngôn ngữ chia Tiếng Việt / Tiếng Anh (cùng mã
+-- `LINH_VUC_CON` của Kế hoạch của bé): dòng gắn môn chỉ nhận bài của môn ấy khi
+-- điền sẵn. Dòng không có bản ghi ở đây nhận mọi bài của góc như trước.
+CREATE TABLE IF NOT EXISTS baocaohoctap_dong_con (
+  dongId     TEXT PRIMARY KEY,
+  linhVucCon TEXT NOT NULL
+);
+
+-- DẤU ĐÃ CHẠY của việc một lần lúc khởi động (vd tạo bản mới của mẫu báo cáo
+-- tháng 3–6 không còn dòng Cambridge). Có dòng = đã chạy, không chạy lại: mẫu
+-- trường tự sửa sau đó không bị đổi lần nữa.
+CREATE TABLE IF NOT EXISTS baocaohoctap_dot_nap (
+  dot TEXT PRIMARY KEY,
+  luc TEXT
+);

@@ -41,6 +41,7 @@ App.views.baocaohoctap = {
   _kieuCau: [],
   _luaChonGoiY: [],
   _goc: [],
+  _mon: [],           // môn con của góc Ngôn ngữ (Đ281): [{ ma, ten, goc }]
   _oVietCuoi: null,   // ô viết cô bấm vào gần nhất ở màn soạn — nơi nhận chữ mời
 
   // Không cái nào đỏ — cùng luật với Hành trình học tập và Kế hoạch của bé.
@@ -146,6 +147,7 @@ App.views.baocaohoctap = {
     this._kieuCau = d.kieuCau || [];
     this._luaChonGoiY = d.luaChonGoiY || [];
     this._goc = d.goc || [];
+    this._mon = d.mon || [];
 
     root.innerHTML = `
       ${UI.pageHeader('Báo cáo học tập')}
@@ -398,7 +400,10 @@ App.views.baocaohoctap = {
           ? 'Sang thẻ <b>Mẫu báo cáo</b> để tạo mẫu.'
           : 'Nhờ nhà trường tạo mẫu ở phần Quản trị giúp cô nhé.'}
       </div></div>` : ''}
-      ${ds.map(x => this.theBe(x, mau, mauHop)).join('')}`;
+      ${mau && d.soanDuoc === false ? `<div class="card"><div class="muted small" style="line-height:1.7">
+        Loại báo cáo này do cô của chương trình khác trong nhóm soạn. Cô vẫn mở đọc được bản đã có.
+      </div></div>` : ''}
+      ${ds.map(x => this.theBe(x, mau, mauHop, d.soanDuoc !== false)).join('')}`;
 
     document.getElementById('bc-loai').onchange = (e) => { this._loai = e.target.value; this._mauId = ''; App.route(); };
     const oMau = document.getElementById('bc-mau');
@@ -432,7 +437,7 @@ App.views.baocaohoctap = {
   // phải mở được (trước 02/12 sổ tra theo loại nên luôn thấy), nên hiện thêm
   // một nút mở kèm tên mẫu. Loại chưa có mẫu nào đang dùng (`mau` rỗng): chỉ
   // tên bé và các nút mở ấy, không nút Soạn.
-  theBe(x, mau, mauHop) {
+  theBe(x, mau, mauHop, soanDuoc = true) {
     const cua = (c, m) => c.mauId === m.id || c.mauMoiNhat === m.id;
     const b = mau ? (x.cacBan || []).find(c => cua(c, mau)) || null : null;
     const lac = (x.cacBan || []).filter(c => !mauHop.some(m => cua(c, m)));
@@ -446,12 +451,12 @@ App.views.baocaohoctap = {
             <div style="font-weight:600">${UI.esc(x.hoTen)}</div>
             ${tuoi ? `<div class="muted small">${UI.esc(tuoi)}${ngoaiTuoi ? ' · ngoài độ tuổi của mẫu' : ''}</div>` : ''}
           </div>
-          ${b ? UI.badge(...this.nhanBuoc(b.buoc, b.ngayCongBo)) : (mau ? UI.badge('Chưa soạn', 'gray') : '')}
+          ${b ? UI.badge(...this.nhanBuoc(b.buoc, b.ngayCongBo)) : (mau && soanDuoc ? UI.badge('Chưa soạn', 'gray') : '')}
         </div>
         ${b && b.buoc === 'tra-lai' && b.yKien ? `<div class="small mt-8" style="line-height:1.6;border-left:3px solid var(--line);padding-left:10px">Quản lý trả lại: ${UI.esc(b.yKien)}</div>` : ''}
         ${b
           ? `<button class="btn outline block mt-8" data-mo="${UI.esc(b.banId)}">${UI.icon('edit', 16)} Mở báo cáo</button>`
-          : (mau ? `<button class="btn outline block mt-8" data-tao="${UI.esc(x.studentId)}" data-mau="${UI.esc(mau.id)}">
+          : (mau && soanDuoc ? `<button class="btn outline block mt-8" data-tao="${UI.esc(x.studentId)}" data-mau="${UI.esc(mau.id)}">
                ${UI.icon('plus', 16)} Soạn
              </button>` : '')}
         ${lac.map(c => `<button class="btn sm outline block mt-8" data-mo="${UI.esc(c.banId)}">Mở ${UI.esc(c.mauTen || 'báo cáo')} (mẫu đã tắt)</button>`).join('')}
@@ -898,7 +903,7 @@ App.views.baocaohoctap = {
 
   async moSuaMau(id) {
     let mau = { loai: 'thang', ten: '', tuThang: 0, denThang: 36, active: 1, soBan: 0, thayBang: null };
-    let dong = [{ nhom: '', tieuDe: '', kieu: 'chu', luaChon: [], gocLinhVuc: '' }];
+    let dong = [{ nhom: '', tieuDe: '', kieu: 'chu', luaChon: [], gocLinhVuc: '', linhVucCon: '' }];
     if (id) {
       try {
         const d = await API.get(`/api/baocaohoctap/mau/${encodeURIComponent(id)}`);
@@ -909,7 +914,7 @@ App.views.baocaohoctap = {
       id, mau,
       cau: dong.map(d => ({
         nhom: d.nhom || '', tieuDe: d.tieuDe || '', kieu: d.kieu || 'chu',
-        luaChon: [...(d.luaChon || [])], gocLinhVuc: d.gocLinhVuc || '',
+        luaChon: [...(d.luaChon || [])], gocLinhVuc: d.gocLinhVuc || '', linhVucCon: d.linhVucCon || '',
       })),
     };
     App.route();
@@ -933,6 +938,8 @@ App.views.baocaohoctap = {
       c.nhom = the.querySelector('.bm-nhom').value;
       c.kieu = the.querySelector('.bm-kieu').value;
       c.gocLinhVuc = the.querySelector('.bm-goc').value;
+      const mon = the.querySelector('.bm-mon');
+      c.linhVucCon = mon && (this._mon.find(x => x.ma === mon.value) || {}).goc === c.gocLinhVuc ? mon.value : '';
       const lc = the.querySelectorAll('.bm-lc');
       if (lc.length) c.luaChon = [...lc].map(o => o.value);
     }
@@ -971,6 +978,11 @@ App.views.baocaohoctap = {
             <select class="bm-goc"><option value="">Không gắn góc nào</option>${(this._goc || []).map(g =>
               `<option value="${UI.esc(g.ma)}" ${c.gocLinhVuc === g.ma ? 'selected' : ''}>${UI.esc(g.ten)}</option>`).join('')}</select>
             <div class="hint">Gắn góc thì báo cáo tháng điền sẵn được chữ từ Kế hoạch của bé.</div></div>
+          ${this._mon.some(x => x.goc === c.gocLinhVuc) ? `
+            <div class="field mt-8" style="margin-bottom:0"><label>Môn</label>
+              <select class="bm-mon"><option value="">Mọi môn của góc</option>${this._mon.filter(x => x.goc === c.gocLinhVuc).map(x =>
+                `<option value="${UI.esc(x.ma)}" ${c.linhVucCon === x.ma ? 'selected' : ''}>${UI.esc(x.ten)}</option>`).join('')}</select>
+              <div class="hint">Chọn môn thì câu này chỉ nhận bài của môn ấy, ví dụ chỉ bài Tiếng Anh.</div></div>` : ''}
         </details>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
           <button type="button" class="btn sm outline" data-len="${i}" ${i === 0 ? 'disabled' : ''}>↑ Lên</button>
@@ -1030,7 +1042,7 @@ App.views.baocaohoctap = {
     document.getElementById('bm-quay').onclick = () => { this._bm = null; App.route(); };
     document.getElementById('bm-them-cau').onclick = () => veLai(() => {
       const cuoi = bm.cau[bm.cau.length - 1];
-      bm.cau.push({ nhom: cuoi ? cuoi.nhom : '', tieuDe: '', kieu: 'chu', luaChon: [], gocLinhVuc: '' });
+      bm.cau.push({ nhom: cuoi ? cuoi.nhom : '', tieuDe: '', kieu: 'chu', luaChon: [], gocLinhVuc: '', linhVucCon: '' });
     });
     const oFile = document.getElementById('bm-xl-file-mau');
     if (oFile) {
@@ -1040,6 +1052,8 @@ App.views.baocaohoctap = {
     for (const the of than.querySelectorAll('.bm-the')) {
       const i = Number(the.dataset.i);
       const c = bm.cau[i];
+      // Đổi góc thì vẽ lại để hiện / ẩn ô Môn của góc ấy.
+      the.querySelector('.bm-goc').onchange = () => veLai(() => {});
       the.querySelector('.bm-kieu').onchange = (e) => veLai(() => {
         // Đổi sang "Lựa chọn" mà chưa có lựa chọn nào thì điền sẵn ba gợi ý.
         if (e.target.value === 'chon' && !c.luaChon.some(x => String(x).trim())) {
@@ -1072,7 +1086,7 @@ App.views.baocaohoctap = {
     this.docBm(than);
     const bm = this._bm;
     const dong = bm.cau.filter(c => c.tieuDe.trim()).map(c => ({
-      nhom: c.nhom.trim(), tieuDe: c.tieuDe.trim(), kieu: c.kieu, gocLinhVuc: c.gocLinhVuc,
+      nhom: c.nhom.trim(), tieuDe: c.tieuDe.trim(), kieu: c.kieu, gocLinhVuc: c.gocLinhVuc, linhVucCon: c.linhVucCon || '',
       ...(c.kieu === 'chon' ? { luaChon: c.luaChon.map(x => String(x).trim()).filter(Boolean) } : {}),
     }));
     const che = dong.flatMap(d => d.luaChon || []).find(x => this.laChuThatBai(x));
