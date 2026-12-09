@@ -266,7 +266,8 @@ App.views.menu = {
           : 'Nhà bếp chưa cập nhật thực đơn ngày này — bấm "Cả tuần" để xem những ngày đã có');
         return;
       }
-      zone.innerHTML = `<div class="luoi-tuan">${coMon.map(date => this.dayCard(coSan.get(date), date === today)).join('')}</div>`;
+      // `--so-cot`: số thẻ đang vẽ — trên máy tính cả tuần (cộng ngày học bù) một hàng (Đ281).
+      zone.innerHTML = `<div class="luoi-tuan" style="--so-cot:${coMon.length}">${coMon.map(date => this.dayCard(coSan.get(date), date === today)).join('')}</div>`;
     } catch (err) {
       zone.innerHTML = UI.emptyState('😥', err.message || 'Không tải được thực đơn');
     }

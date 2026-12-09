@@ -186,6 +186,52 @@ try {
   }
   await ctx.close();
 
+  // =========================================================================
+  console.log('\n[3] Gia đình: cả tuần một hàng trên máy tính, không cuộn ngang trên điện thoại');
+  const xemCaTuan = async (rong) => {
+    const m = await moTrang(rong);
+    await dangNhap(m.page, 'phuhuynh', '123456');
+    await m.page.goto(BASE + '/#/menu', { waitUntil: 'networkidle' });
+    await m.page.waitForSelector('#menu-ngay-seg [data-ngay="tuan"]', { timeout: 8000 });
+    await m.page.click('#menu-ngay-seg [data-ngay="tuan"]');
+    await m.page.waitForFunction(() => document.querySelectorAll('#menu-days .luoi-tuan > .card').length >= 5, null, { timeout: 8000 }).catch(() => {});
+    return m;
+  };
+  {
+    const { ctx: c1, page: p1 } = await xemCaTuan(1280);
+    const dinh = await dinhThe(p1);
+    check('máy tính 1280px: 5 thẻ T2–T6 cùng một hàng', dinh.length === 5 && new Set(dinh).size === 1, dinh);
+    const tepGd = await p1.locator('#menu-tep').innerText();
+    check('…gia đình vẫn thấy tệp đã treo của tuần', /bang-thuc-don\.pdf/.test(tepGd), tepGd);
+    const moTep = await p1.evaluate(async (id) => (await fetch(`/api/menu/tep/${id}`)).status, ((tep.data.tep || [])[0] || {}).id);
+    check('…và mở được tệp ấy', moTep === 200, moTep);
+    await c1.close();
+  }
+  {
+    // Thêm món cho thứ Bảy học bù (tuần đã công bố — kèm lý do).
+    const t7 = await req('PUT', `/api/menu/${T7}`, { cookie: vp, body: { campusId: 'cs1', meals: bua5(5), lyDo: 'Thêm thực đơn ngày học bù' } });
+    check('bối cảnh: thứ Bảy học bù có món', t7.status === 200, t7.data);
+    for (const rong of [1280, 1024]) {
+      const { ctx: c2, page: p2 } = await xemCaTuan(rong);
+      await p2.waitForFunction(() => document.querySelectorAll('#menu-days .luoi-tuan > .card').length === 6, null, { timeout: 8000 }).catch(() => {});
+      const dinh = await dinhThe(p2);
+      check(`máy tính ${rong}px: T2–T6 và thứ Bảy học bù cùng một hàng`, dinh.length === 6 && new Set(dinh).size === 1, dinh);
+      const tn = await khongTranNgang(p2);
+      check(`…không tràn ngang ở ${rong}px`, tn.ok, tn);
+      const tranThe = await p2.$$eval('#menu-days .luoi-tuan > .card', ds => ds
+        .filter(d => d.scrollWidth > d.clientWidth + 1 || [...d.querySelectorAll('*')].some(e => e.getBoundingClientRect().right > d.getBoundingClientRect().right + 1))
+        .map(d => d.querySelector('.card-title')?.textContent.trim()));
+      check(`…không chữ nào tràn khỏi thẻ ngày ở ${rong}px`, !tranThe.length, tranThe);
+      await c2.close();
+    }
+    const { ctx: c3, page: p3 } = await xemCaTuan(390);
+    const dinh = await dinhThe(p3);
+    check('điện thoại 390px: các thẻ xếp dọc (mỗi hàng một thẻ)', dinh.length === 6 && new Set(dinh).size === 6, dinh);
+    const tn = await khongTranNgang(p3);
+    check('…không cuộn ngang ở 390px', tn.ok, tn);
+    await c3.close();
+  }
+
   check('không có lỗi JavaScript nào', loiJs.length === 0, loiJs);
 } finally {
   await browser.close();
