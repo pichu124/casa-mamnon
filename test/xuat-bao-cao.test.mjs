@@ -99,6 +99,20 @@ const TEN_CONG_THUC = '=HYPERLINK("http://x","Bấm")';
   cc.run('ccx3', 't2', D0, '07:00', '17:00', '', 'cs1', D0);
   const ql2 = c.prepare('SELECT id FROM users WHERE username = ?').get('qlcs2').id;
   cc.run('ccx4', ql2, D0, '07:15', '16:00', '', 'cs2', D0);
+  // Đ281 (mục 9d): mức của bé An ở bài thuộc ba chương trình, cộng một mức
+  // nhà trường tự thêm vào bộ chung từ trước (ngoài mọi thang).
+  c.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('bo-muc-danh-gia', ?)")
+    .run(JSON.stringify({ muc: { muc_hoanthanh: { kyTu: 'HT', nhan: 'Hoàn thành' } } }));
+  const keAn = c.prepare("SELECT id FROM kehoachbe_ke WHERE studentId = 's1' AND thang = ?").get(THANG_NAY).id;
+  const baiAn = (goc, ten) => c.prepare(`SELECT mb.id FROM kehoachbe_muc_bai mb JOIN kehoachbe_baihoc b ON b.id = mb.baiHocId
+    WHERE mb.keId = ? AND b.gocLinhVuc = ? AND b.ten = ?`).get(keAn, goc, ten).id;
+  const mucDo = c.prepare(`INSERT OR REPLACE INTO kehoachbe_bai_muc_do (mucBaiId, mucDo, tiepTuc, nguoiGhi, capNhatLuc)
+    VALUES (?, ?, '', 't1', ?)`);
+  mucDo.run(baiAn('toan', 'Gậy số'), 'da-gioi-thieu', D0);
+  mucDo.run(baiAn('cambridge', 'Shapes'), 'vuot-troi', D0);
+  mucDo.run(baiAn('the-chat', 'Ném bóng trúng đích'), 'dang-hinh-thanh', D0);
+  mucDo.run(baiAn('cambridge', 'Animals'), 'muc_hoanthanh', D0);
+  mucDo.run(baiAn('cambridge', 'Colours'), 'chua-quan-sat-thay', D0);
   c.close();
 }
 
@@ -457,8 +471,30 @@ console.log('\n[8] Kế hoạch của bé');
   check('nhìn lại bằng chữ quy ước', toan[8] === 'W', toan[8]);
   check('chương trình suy từ lĩnh vực', toan[4] === 'Montessori', toan[4]);
   check('tình trạng kế hoạch bằng chữ', toan[10] === 'Đã duyệt', toan[10]);
-  check('có trang chú giải chữ quy ước', (t.bang || []).some(b => b.hang.some(h => h && h[0] === 'W' && /Đang hình thành/.test(h[1] || ''))),
-    (t.bang || []).map(b => b.ten));
+  // Đ281 (mục 9d): ký tự tra theo thang của chương trình mà lĩnh vực thuộc về,
+  // không theo bộ mức chung. Trước đây trang chú giải là một bảng chung (W =
+  // "Đang hình thành"); nay mỗi chương trình một phần, W của Montessori là
+  // "Đang tập luyện".
+  const bai = (ten) => an.find(h => h[6] === ten) || [];
+  check('Montessori: bài mức "Đã giới thiệu" ra chữ P', bai('Gậy số')[8] === 'P', bai('Gậy số'));
+  check('Cambridge: mức vuot-troi ra chữ M', bai('Shapes')[8] === 'M', bai('Shapes'));
+  check('Thể chất: mức dang-hinh-thanh ra chữ N của thang P.E (bộ chung là W)',
+    bai('Ném bóng trúng đích')[8] === 'N', bai('Ném bóng trúng đích'));
+  check('mức ngoài thang (trường tự thêm vào bộ chung) vẫn ra chữ', bai('Animals')[8] === 'HT', bai('Animals'));
+  check('"Chưa quan sát thấy" (thang không gán chữ cái) ra nguyên chữ, không để ô trống',
+    bai('Colours')[8] === 'Chưa quan sát thấy', bai('Colours'));
+  const chuGiai = (t.bang || []).find(b => b.ten === 'Chú giải') || { hang: [] };
+  const giai = (ct, chu) => chuGiai.hang.find(h => h && h[0] === ct && h[1] === chu) || [];
+  check('chú giải có cột Chương trình', JSON.stringify(chuGiai.hang[0]) === JSON.stringify(['Chương trình', 'Chữ', 'Nghĩa']), chuGiai.hang[0]);
+  check('chú giải Montessori: P là "Đã giới thiệu", W là "Đang tập luyện"',
+    /Đã giới thiệu/.test(giai('Montessori', 'P')[2] || '') && /Đang tập luyện/.test(giai('Montessori', 'W')[2] || ''), chuGiai.hang);
+  check('chú giải Montessori: mức ẩn "Đã vững" vẫn còn, ghi rõ đã ẩn', /Đã vững.*đã ẩn/.test(giai('Montessori', 'S')[2] || ''), giai('Montessori', 'S'));
+  check('chú giải Cambridge: M là "Thuần thục", kèm chữ tiếng Anh', /Thuần thục · Mastered/.test(giai('Cambridge', 'M')[2] || ''), giai('Cambridge', 'M'));
+  check('chú giải Thể chất: N là "Đang hình thành"', /Đang hình thành/.test(giai('Thể chất chuyên sâu', 'N')[2] || ''), giai('Thể chất chuyên sâu', 'N'));
+  check('chú giải Cambridge có mức ngoài thang đang dùng trong tệp', /Hoàn thành/.test(giai('Cambridge', 'HT')[2] || ''), giai('Cambridge', 'HT'));
+  check('mức ngoài thang không chen vào chương trình không dùng nó', !giai('Montessori', 'HT').length);
+  check('chú giải nói "Chưa quan sát thấy" không phải con không làm được',
+    chuGiai.hang.some(h => (h || []).some(o => /Chưa quan sát thấy: .*không phải con không làm được/.test(o || ''))), chuGiai.hang.slice(-2));
   const khoang = await tai(`${API}/kehoach-be?pham=be&studentId=s1&tu=${THANG_CU}&den=${THANG_NAY}`, HT);
   check('khoảng nhiều tháng: tải được', khoang.status === 200 && dongCo(khoang, 'Nguyễn Bảo An').length >= an.length, khoang.status);
   check('văn phòng cơ sở → 403', (await tai(`${API}/kehoach-be?pham=coso&campusId=cs1&thang=${THANG_NAY}`, VP)).status === 403);
