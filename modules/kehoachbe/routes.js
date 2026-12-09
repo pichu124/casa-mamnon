@@ -148,6 +148,17 @@ const NHAN_BAI = [
   ['mo-rong', 'Mở rộng'],
 ];
 const MA_NHAN = NHAN_BAI.map(x => x[0]);
+// Phản hồi trường 09/12 (mục 10): Montessori & Kỹ năng sống và Thể chất chỉ
+// còn "Dạy mới" và "Ôn tập". Chỉ chặn GHI MỚI nhãn "Mở rộng" ở hai phần này;
+// bài đã lưu "Mở rộng" từ trước vẫn đọc được và lưu lại giữ nguyên (Nguyên
+// tắc số 1). Cambridge giữ ba nhãn. `NHAN_BAI` vẫn đủ ba để mọi chỗ ra chữ.
+const CT_KHONG_MO_RONG = { 'chu-nhiem': 'Montessori & Kỹ năng sống', 'the-chat': 'Thể chất' };
+const nhanMoiCuaCt = (ct) => (CT_KHONG_MO_RONG[ct] ? MA_NHAN.filter(m => m !== 'mo-rong') : MA_NHAN);
+// Nhãn khi app tự mang bài sang tháng mới (gợi ý, chép tháng trước): hai phần
+// không còn "Mở rộng" thì bài đó sang tháng mới là ôn tập.
+function nhanSangThangMoi(nhan, gocLinhVuc) {
+  return nhan === 'mo-rong' && CT_KHONG_MO_RONG[chuongTrinhCuaGoc(gocLinhVuc)] ? 'on-tap' : nhan;
+}
 
 // HAI MỨC NHÌN LẠI CHO TỪNG BÀI — CHỮ TRUNG TÍNH, ĐÚNG QUY TẮC 2.
 //
@@ -303,7 +314,7 @@ const TIEP_TUC = [
 const MA_TIEP_TUC = TIEP_TUC.map(x => x[0]);
 // Nhãn bài mang sang tháng sau của một dòng bài đã nhìn lại.
 function nhanTiepTuc(m) {
-  return MA_TIEP_TUC.includes(m.tiepTuc) ? m.tiepTuc : 'on-tap';
+  return nhanSangThangMoi(MA_TIEP_TUC.includes(m.tiepTuc) ? m.tiepTuc : 'on-tap', m.gocLinhVuc);
 }
 
 const TRANG_THAI_DUYET = ['nhap', 'cho-duyet', 'da-duyet', 'tra-lai'];
@@ -989,6 +1000,9 @@ module.exports = (app, { db, modules }) => {
       tiepTucThangSau: m.tiepTucThangSau !== 0 }));
   }
 
+  const nhanCuaKe = (keId) => new Map(db.all('kehoachbe_muc_bai',
+    'SELECT baiHocId, nhan FROM kehoachbe_muc_bai WHERE keId = ?', [keId]).map(o => [o.baiHocId, o.nhan]));
+
   function ghiMucDo(mucBaiId, mucDo, tiepTuc, nguoiGhi, luc) {
     if (!mucDo && !tiepTuc) {
       db.run('DELETE FROM kehoachbe_bai_muc_do WHERE mucBaiId = ?', [mucBaiId]);
@@ -1235,7 +1249,10 @@ module.exports = (app, { db, modules }) => {
   //
   // `camBlock` (06/12): bé đã lập Cambridge theo block — `ctBe` đã bỏ Cambridge,
   // lời báo nói đúng lý do đó.
-  function docBaiHoc(x, res, ct = null, { tat = null, daTich = null, ctBe = null, tenBe = '', camBlock = false } = {}) {
+  //
+  // `nhanCu` (09/12): Map mã bài → nhãn đang lưu của kế hoạch — bài đã lưu
+  // "Mở rộng" ở phần không còn nhãn đó thì lưu lại vẫn giữ được.
+  function docBaiHoc(x, res, ct = null, { tat = null, daTich = null, ctBe = null, tenBe = '', camBlock = false, nhanCu = null } = {}) {
     if (!x || !Array.isArray(x.baiHoc)) return null;
     const ra = [];
     const daCo = new Set();
@@ -1261,6 +1278,10 @@ module.exports = (app, { db, modules }) => {
       }
       const nhan = chuoi((b || {}).nhan, 20) || 'hoc-moi';
       if (!MA_NHAN.includes(nhan)) { res.status(400).json({ error: 'Nhãn bài học phải là học mới, ôn tập hoặc mở rộng' }); return undefined; }
+      if (!nhanMoiCuaCt(ctBai).includes(nhan) && !(nhanCu && nhanCu.get(id) === nhan)) {
+        res.status(400).json({ error: `Phần ${CT_KHONG_MO_RONG[ctBai]} nay chỉ có Dạy mới hoặc Ôn tập — bài "${bai.ten}" cô chọn một trong hai nhé` });
+        return undefined;
+      }
       daCo.add(id);
       ra.push({ baiHocId: id, nhan });
       const nhom = nhomTranBai(ctBai);
@@ -1632,6 +1653,8 @@ module.exports = (app, { db, modules }) => {
       // Bộ mức hiện hành (Đ271), kể cả mức đã ẩn (`an`) để bản cũ còn ra chữ.
       ketQua: ndg.choManHinh(db),
       nhanBai: NHAN_BAI.map(([ma, ten]) => ({ ma, ten })),
+      // Nhãn được chọn MỚI theo từng chương trình (09/12, mục 10) — khoá thêm.
+      nhanMoiTheoCt: Object.fromEntries(MA_CT.map(c => [c, nhanMoiCuaCt(c)])),
       ketLuanBai: KET_LUAN_BAI.map(([ma, ten]) => ({ ma, ten })),
       // Nhìn lại cuối tháng từng bài (góp ý 06/10, mục 7): các mức kèm chữ quy
       // ước và diễn giải, và hai cách "tiếp tục ở tháng sau".
@@ -2783,7 +2806,7 @@ module.exports = (app, { db, modules }) => {
       // đụng tới bài đã tích — bản app cũ trong điện thoại vẫn lưu ô chữ được.
       const baiHoc = docBaiHoc(x, res, ct, {
         tat: tatNhom, daTich: (tatNhom.size || hepCt) && cu ? new Set(baiCuaKe(cu.id).map(o => o.baiHocId)) : null,
-        ctBe: hepCt ? ctBe : null, tenBe: be.name, camBlock,
+        ctBe: hepCt ? ctBe : null, tenBe: be.name, camBlock, nhanCu: cu ? nhanCuaKe(cu.id) : null,
       });
       if (baiHoc === undefined) return;
       sach.push({ be, cu, muc, baiHoc });
@@ -3101,7 +3124,7 @@ module.exports = (app, { db, modules }) => {
         for (const m of catTheoTran(bai)) {
           db.insert('kehoachbe_muc_bai', {
             id: db.nextId('khmb'), keId: id, baiHocId: m.baiHocId,
-            nhan: laTiep(m) ? nhanTiepTuc(m) : m.nhan,
+            nhan: laTiep(m) ? nhanTiepTuc(m) : nhanSangThangMoi(m.nhan, m.gocLinhVuc),
             ketQua: '', nhanXet: '', tiepTucThangSau: 0, capNhatLuc: luc,
           });
         }
@@ -3638,7 +3661,8 @@ module.exports = (app, { db, modules }) => {
       const daTich = new Set(baiCuaKe(k.id).map(o => o.baiHocId));
       const beDx = db.findStudent(k.studentId) || {};
       const { ctBe, camBlock } = ctGhiThang(beDx, k.thang, luaNhom.khaiCua(db, k.classId), luaCoLoTrinh(k.classId));
-      const bai = docBaiHoc(b.ban, res, ctDx, { tat: tatCuaNhom(k.classId), daTich, ctBe, tenBe: beDx.name || '', camBlock });
+      const bai = docBaiHoc(b.ban, res, ctDx, { tat: tatCuaNhom(k.classId), daTich, ctBe, tenBe: beDx.name || '', camBlock,
+        nhanCu: nhanCuaKe(k.id) });
       if (bai === undefined) return;
       const muc = docMuc(b.ban, res, ctDx, { ctBe, mucCu: mucCuaKe(k.id), tenBe: beDx.name || '', camBlock });
       if (muc === undefined) return;

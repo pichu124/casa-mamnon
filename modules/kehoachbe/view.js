@@ -19,8 +19,9 @@
 // ĐỢT 2 (phản hồi nhà trường 07/09)
 //
 //   • Mỗi góc có DANH MỤC BÀI HỌC để cô TÍCH thay vì gõ: bấm một bài là "Học
-//     mới", bấm nữa là "Ôn tập", bấm nữa là "Mở rộng", bấm nữa là bỏ tích. Ô
-//     chữ tự do vẫn còn đó cho việc không có trong danh mục.
+//     mới", bấm nữa là "Ôn tập", bấm nữa là bỏ tích ("Mở rộng" chỉ còn ở
+//     Cambridge — phản hồi 09/12, mục 10). Ô chữ tự do vẫn còn đó cho việc
+//     không có trong danh mục.
 //   • Kế hoạch ĐÃ DUYỆT thì cô không sửa thẳng: nút "Đề xuất sửa" mở một hộp
 //     bắt ghi lý do; quản lý duyệt thì kế hoạch mở lại cho cô sửa.
 //   • Nhìn lại từng bài ở HAI mức: "Đã thấy con làm được" và "Tiếp tục cùng
@@ -55,7 +56,8 @@ App.views.kehoachbe = {
   TEN_CT: { 'chu-nhiem': 'Montessori & Kỹ năng sống', 'nuoc-ngoai': 'Cambridge', 'the-chat': 'Thể chất' },
   TEN_CO_CT: { 'chu-nhiem': 'cô phụ trách nhóm', 'nuoc-ngoai': 'cô nước ngoài', 'the-chat': 'cô thể chất' },
 
-  // Vòng bấm của một chip bài học: bỏ tích → học mới → ôn tập → mở rộng → bỏ tích.
+  // Vòng bấm của một chip bài học khi máy chủ chưa gửi `nhanMoiTheoCt` (máy
+  // chủ đời cũ): bỏ tích → học mới → ôn tập → mở rộng → bỏ tích.
   VONG_NHAN: ['', 'hoc-moi', 'on-tap', 'mo-rong'],
   // Hai mức nhìn lại từng bài — không cái nào đỏ, không cái nào cam.
   MAU_KET_LUAN: { 'da-thay': 'green', 'tiep-tuc': 'blue' },
@@ -429,8 +431,8 @@ App.views.kehoachbe = {
             </select>
           </div>
           <div class="muted small mt-8" style="line-height:1.6">
-            Chọn lĩnh vực trước, rồi bấm bài cho từng bé: bấm một lần là <b>${UI.esc(this.tenNhan('hoc-moi'))}</b>,
-            lần nữa là <b>${UI.esc(this.tenNhan('on-tap'))}</b>, lần nữa là <b>${UI.esc(this.tenNhan('mo-rong'))}</b>, lần nữa là bỏ.
+            Chọn lĩnh vực trước, rồi bấm bài cho từng bé: bấm một lần là
+            ${this.nhanMoi(ct).map(m => `<b>${UI.esc(this.tenNhan(m))}</b>`).join(', lần nữa là ')}, lần nữa là bỏ.
             Bài đã lọc theo lứa tuổi của bé.
           </div>
         </div>` : ''}
@@ -505,10 +507,7 @@ App.views.kehoachbe = {
   // CHIP BÀI HỌC — gắn sự kiện SAU khi vẽ, không nhét dữ liệu vào onclick.
   gangChip(vung) {
     for (const c of vung.querySelectorAll('.kb-bai')) {
-      c.onclick = () => {
-        const i = this.VONG_NHAN.indexOf(c.dataset.nhan || '');
-        this.datChip(c, this.VONG_NHAN[(i + 1) % this.VONG_NHAN.length]);
-      };
+      c.onclick = () => this.datChip(c, this.nhanSau(this._ct, c.dataset.nhan));
     }
     // CHỌN NHANH CẢ TUẦN của lộ trình Cambridge (Đ275): tích "Dạy mới" cho
     // mục tiêu của tuần đó trong khối — chip đã có nhãn thì giữ nguyên.
@@ -546,6 +545,24 @@ App.views.kehoachbe = {
   },
 
   tenNhan(ma) { return this.ten((this._data || {}).nhanBai, ma); },
+
+  // Nhãn chọn MỚI được ở chương trình `ct` (09/12, mục 10: Montessori & KNS
+  // và Thể chất chỉ còn Dạy mới, Ôn tập). Vòng bấm = bỏ tích + các nhãn đó.
+  // Chip đang mang nhãn đã bỏ ("Mở rộng" lưu từ trước) không có trong vòng,
+  // nên bấm một lần là về bỏ tích — bấm tiếp là Dạy mới như mọi chip.
+  nhanMoi(ct) {
+    const theoCt = ((this._data || {}).nhanMoiTheoCt || {})[ct];
+    return theoCt || this.VONG_NHAN.slice(1);
+  },
+  nhanSau(ct, dang) {
+    const vong = ['', ...this.nhanMoi(ct)];
+    return vong[(vong.indexOf(dang || '') + 1) % vong.length];
+  },
+  // "dạy mới, ôn tập hoặc mở rộng" — viết thường, theo đúng nhãn của `ct`.
+  chuNhanMoi(ct) {
+    const ten = this.nhanMoi(ct).map(m => this.tenNhan(m).toLowerCase());
+    return ten.length > 1 ? `${ten.slice(0, -1).join(', ')} hoặc ${ten[ten.length - 1]}` : ten.join('');
+  },
 
   datChip(c, nhan) {
     c.dataset.nhan = nhan;
@@ -793,7 +810,7 @@ App.views.kehoachbe = {
         ${goiYCt.length ? `
           <div class="small muted" style="line-height:1.6;margin-bottom:8px">
             ${UI.esc(this.tenThang(goiY.tuThang))} cô ghi <b>Tiếp tục ở tháng sau</b>: ${UI.esc(goiYCt.map(b => b.ten).join(', '))}
-            — đã tích sẵn đúng lựa chọn của cô (dạy mới, ôn tập hoặc mở rộng), cô bỏ tích được.
+            — đã tích sẵn đúng lựa chọn của cô (${UI.esc(this.chuNhanMoi(ct))}), cô bỏ tích được.
           </div>` : ''}
 
         ${dx && dx.trangThai === 'cho-duyet' ? `
@@ -840,11 +857,14 @@ App.views.kehoachbe = {
     const lvc = d.linhVucCon;
     const daDuyet = (x.ke.baiHoc || []).filter(b => maGoc.includes(b.gocLinhVuc));
     const mucCu = (x.ke.muc || []).filter(m => maGoc.includes(m.gocLinhVuc));
+    // Nhãn chọn được của phần này, cộng nhãn bài đang mang (đã lưu "Mở rộng"
+    // từ trước thì vẫn thấy đúng và giữ được).
     const nhanBai = d.nhanBai || [];
+    const moi = this.nhanMoi(ct);
     const chonNhan = (b) => `
       <div class="field" style="margin:0;flex:none;width:150px">
         <select class="kb-dx-nhan" data-bai="${UI.esc(b.baiHocId)}" aria-label="${UI.esc(b.ten)}">
-          ${nhanBai.map(n => `<option value="${UI.esc(n.ma)}" ${n.ma === b.nhan ? 'selected' : ''}>${UI.esc(n.ten)}</option>`).join('')}
+          ${nhanBai.filter(n => moi.includes(n.ma) || n.ma === b.nhan).map(n => `<option value="${UI.esc(n.ma)}" ${n.ma === b.nhan ? 'selected' : ''}>${UI.esc(n.ten)}</option>`).join('')}
           <option value="">Bỏ bài này</option>
         </select>
       </div>`;
@@ -897,11 +917,10 @@ App.views.kehoachbe = {
     `, 'Đề xuất sửa kế hoạch');
     const hop = document.getElementById('modal-overlay');
     if (!hop) return;
-    // Bấm chip thêm: Dạy mới → Ôn tập → Mở rộng → bỏ, như màn lập.
+    // Bấm chip thêm: cùng vòng nhãn của phần này như màn lập.
     for (const c of hop.querySelectorAll('.kb-dx-them')) {
       c.onclick = () => {
-        const i = this.VONG_NHAN.indexOf(c.dataset.nhan || '');
-        const nhan = this.VONG_NHAN[(i + 1) % this.VONG_NHAN.length];
+        const nhan = this.nhanSau(ct, c.dataset.nhan);
         c.dataset.nhan = nhan;
         c.classList.toggle('primary', !!nhan);
         c.classList.toggle('outline', !nhan);
@@ -1158,6 +1177,11 @@ App.views.kehoachbe = {
     const hangNut = (...a) => this.hangNut(...a);
     const mucDoNut = (dang, bo = d.mucDo) => this.chonDuoc(bo, dang).map(t => ({ ma: t.ma, chu: t.chuCai ? `${t.chuCai} · ${t.ten}` : t.ten }));
     const nhanO = (chu) => `<div class="small muted" style="margin-top:10px">${chu}</div>`;
+    // "Tiếp tục ở tháng sau" theo nhãn của phần đang mở (09/12, mục 10); lựa
+    // chọn đã lưu từ trước thì vẫn hiện để không mất.
+    const nhanCt = this.nhanMoi(this._ct);
+    const tiepTucNut = (dang) => (d.tiepTuc || []).filter(t => nhanCt.includes(t.ma) || t.ma === dang)
+      .map(t => ({ ma: t.ma, chu: t.ten }));
 
     const theBai = (b, i) => `
       <div class="kb-nl-bai" style="padding:12px 0;${i ? 'border-top:1px solid var(--line)' : ''}">
@@ -1167,7 +1191,7 @@ App.views.kehoachbe = {
           ${nhanO('Mức độ')}
           ${hangNut('kb-nl-md', `data-bai-id="${UI.esc(b.id)}"`, mucDoNut(b.mucDo), b.mucDo)}
           ${nhanO('Tiếp tục ở tháng sau')}
-          ${hangNut('kb-nl-tt', `data-bai-id="${UI.esc(b.id)}"`, (d.tiepTuc || []).map(t => ({ ma: t.ma, chu: t.ten })), b.tiepTuc, 'Không')}` : `
+          ${hangNut('kb-nl-tt', `data-bai-id="${UI.esc(b.id)}"`, tiepTucNut(b.tiepTuc), b.tiepTuc, 'Không')}` : `
           <div class="seg mt-8" data-kl-cua="${UI.esc(b.id)}">
             ${(d.ketLuanBai || []).map(t => `<button type="button" class="${b.ketQua === t.ma ? 'active' : ''}" data-kl="${UI.esc(t.ma)}">${UI.esc(t.ten)}</button>`).join('')}
           </div>`}

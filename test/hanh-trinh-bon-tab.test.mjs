@@ -117,10 +117,10 @@ try {
     await req('PUT', '/api/kehoachbe/nhin-lai', { cookie: GV, body: { id: k.id, baiHoc: [{ id: dong(k, thapHong.id).id, mucDo: 'vuot-troi' }] } });
     k = (await cuaBe('s3')).ke;
     const r = await luu(GV, 'chu-nhiem', [{ studentId: 's3', capNhatLucGoc: k.chuongTrinh['chu-nhiem'].capNhatLuc,
-      baiHoc: [{ baiHocId: thapHong.id, nhan: 'mo-rong' }, { baiHocId: hopMau.id, nhan: 'hoc-moi' }] }]);
+      baiHoc: [{ baiHocId: thapHong.id, nhan: 'on-tap' }, { baiHocId: hopMau.id, nhan: 'hoc-moi' }] }]);
     check('đổi nhãn và thêm bài', r.status === 200 && r.data.daLuu === 1, r.data);
     k = (await cuaBe('s3')).ke;
-    check('Tháp hồng vẫn mang mức M sau khi lưu lại', dong(k, thapHong.id).mucDo === 'vuot-troi' && dong(k, thapHong.id).nhan === 'mo-rong', dong(k, thapHong.id));
+    check('Tháp hồng vẫn mang mức M sau khi lưu lại', dong(k, thapHong.id).mucDo === 'vuot-troi' && dong(k, thapHong.id).nhan === 'on-tap', dong(k, thapHong.id));
   }
 
   // =========================================================================

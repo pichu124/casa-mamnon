@@ -80,7 +80,7 @@ try {
           { baiHocId: thapHong.id, nhan: 'hoc-moi' },
           { baiHocId: rotNuoc.id, nhan: 'on-tap' },
         ] },
-        { studentId: beKhac, muc: [], baiHoc: [{ baiHocId: baiKhac.id, nhan: 'mo-rong' }] },
+        { studentId: beKhac, muc: [], baiHoc: [{ baiHocId: baiKhac.id, nhan: 'on-tap' }] },
       ] } });
     check('đối chứng — cô lập được kế hoạch tháng chỉ bằng bài đã tích', lap.status === 200, `${lap.status} ${JSON.stringify(lap.data).slice(0, 160)}`);
 
