@@ -2581,6 +2581,10 @@ App.views.kehoachbe = {
               <button class="btn sm outline" data-sua-bai="${UI.esc(b.id)}" style="min-height:36px;padding:6px 10px">Sửa</button>
             </div>`;
           }).join('') : '<div class="muted small" style="padding-top:8px">Chưa có bài nào ở khối này cho lứa đang xem.</div>'}
+          <div class="grid-2 mt-8 kb-khoi-excel">
+            <a class="btn sm outline" data-mau-goc="${UI.esc(g.ma)}" href="/api/kehoachbe/bai-hoc/mau-excel?goc=${encodeURIComponent(g.ma)}">📥 Tải tệp mẫu ${UI.esc(g.ten)}</a>
+            <button class="btn sm outline" data-nap-goc="${UI.esc(g.ma)}" data-ten-goc="${UI.esc(g.ten)}">📤 Nạp Excel vào ${UI.esc(g.ten)}</button>
+          </div>
         </details>`;
     };
     than.innerHTML = `
@@ -2628,8 +2632,13 @@ App.views.kehoachbe = {
     }
     document.getElementById('kb-bh-them').onclick = () => this.moSuaBai(null, goc, d.baiHoc || [], lvc);
     const oTep = document.getElementById('kb-bh-tep');
-    document.getElementById('kb-bh-nap').onclick = () => oTep.click();
-    oTep.onchange = () => this.napTepBai(oTep);
+    // Nạp cả kho (nút chung) hoặc vào đúng một khối lĩnh vực (09/12, mục 5).
+    let gocNap = null;
+    document.getElementById('kb-bh-nap').onclick = () => { gocNap = null; oTep.click(); };
+    for (const b of than.querySelectorAll('[data-nap-goc]')) {
+      b.onclick = () => { gocNap = { ma: b.dataset.napGoc, ten: b.dataset.tenGoc }; oTep.click(); };
+    }
+    oTep.onchange = () => this.napTepBai(oTep, gocNap);
     for (const b of than.querySelectorAll('[data-sua-bai]')) {
       b.onclick = () => this.moSuaBai(b.dataset.suaBai, goc, d.baiHoc || [], lvc);
     }
@@ -2740,7 +2749,7 @@ App.views.kehoachbe = {
   // TẢI DANH SÁCH BÀI LÊN (phiếu thử 02/12) — xem trước rồi mới lưu, cùng nếp
   // nạp Excel của thực đơn và mẫu báo cáo. Bài trùng tên với bài đang có thì
   // giữ bài đang có; "ẩn bài cũ" kể tên từng bài sẽ ẩn trước khi cô bấm Lưu.
-  async napTepBai(oTep) {
+  async napTepBai(oTep, gocNap = null) {
     const f = oTep.files && oTep.files[0];
     oTep.value = '';
     if (!f) return;
@@ -2755,7 +2764,8 @@ App.views.kehoachbe = {
       });
     } catch (err) { return UI.toast(err.message, 'error'); }
     let xem;
-    try { xem = await API.post('/api/kehoachbe/bai-hoc/nap-excel', { tep }); } catch (err) {
+    const goc = gocNap ? { goc: gocNap.ma } : {};
+    try { xem = await API.post('/api/kehoachbe/bai-hoc/nap-excel', { tep, ...goc }); } catch (err) {
       return UI.modal(`
         <div id="kb-nap-loi" class="card" style="line-height:1.6">${UI.esc(err.message)}</div>
         <div class="muted small mt-8">Chưa lưu gì vào kho bài.</div>
@@ -2795,14 +2805,14 @@ App.views.kehoachbe = {
         </details>` : ''}
       ${xem.soLoi ? `<div class="small mt-14" id="kb-nap-con-loi" style="line-height:1.6">Tệp còn ${UI.esc(String(xem.soLoi))} hàng cần sửa. Sửa trong tệp rồi nạp lại nhé.</div>`
         : (xem.soThem || seAn.length ? `<button class="btn primary block mt-14" id="kb-nap-luu">${UI.icon('check', 18)} Lưu vào kho bài</button>` : '')}
-    `, 'Xem trước danh sách bài');
+    `, gocNap ? `Xem trước bài cho khối ${gocNap.ten}` : 'Xem trước danh sách bài');
     const nut = document.getElementById('kb-nap-luu');
     if (!nut) return;
     nut.onclick = async () => {
       const oAn = document.getElementById('kb-nap-an-cu');
       nut.disabled = true;
       try {
-        const r = await API.post('/api/kehoachbe/bai-hoc/nap-excel', { tep, luu: true, anCu: !!(oAn && oAn.checked) });
+        const r = await API.post('/api/kehoachbe/bai-hoc/nap-excel', { tep, ...goc, luu: true, anCu: !!(oAn && oAn.checked) });
         UI.closeModal();
         UI.toast(`Đã thêm ${r.soThem} bài vào kho${r.soAn ? `, ẩn ${r.soAn} bài cũ` : ''}`, 'success');
         App.route();

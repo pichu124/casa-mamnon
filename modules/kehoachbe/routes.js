@@ -2204,7 +2204,11 @@ module.exports = (app, { db, modules }) => {
 
   // Đọc tệp → { dong, canhBao } hoặc { loi }. KHÔNG ghi gì.
   // `canhBao[].chan`: hàng phải sửa trước khi lưu; còn lại là lời nhắc.
-  function docTepBai(buf) {
+  //
+  // `gocNap` (09/12, mục 5): nạp ở MỘT khối lĩnh vực của kho. Hàng để trống
+  // lĩnh vực lấy lĩnh vực đó; hàng ghi lĩnh vực khác bị chặn (nạp nhầm khối);
+  // hàng chỉ có ô lĩnh vực điền sẵn của tệp mẫu là hàng trống.
+  function docTepBai(buf, gocNap = '') {
     const bang = xlsx.doc(buf);
     const thuTu = [...bang.filter(b => b.ten === 'Bài học'), ...bang.filter(b => b.ten !== 'Bài học')];
     let trang = null; let dau = -1;
@@ -2228,20 +2232,25 @@ module.exports = (app, { db, modules }) => {
       else if (t.startsWith('lua') || t.includes('do tuoi')) dat('lua');
       else if (t.startsWith('mo ta') || t.includes('muc tieu')) dat('moTa');
     });
-    if (cot.goc === undefined) return { loi: 'Tệp không có cột "Lĩnh vực". Tải tệp mẫu của app về rồi điền vào đó nhé.' };
+    if (cot.goc === undefined && !gocNap) return { loi: 'Tệp không có cột "Lĩnh vực". Tải tệp mẫu của app về rồi điền vào đó nhé.' };
     const o = (h, k) => (cot[k] === undefined ? '' : String(h[cot[k]] == null ? '' : h[cot[k]]).trim());
+    const coChu = (x) => !!String(x == null ? '' : x).trim();
     const dong = []; const canhBao = [];
     const daGap = new Map();
     for (let r = dau + 1; r < trang.hang.length; r++) {
       const h = trang.hang[r] || [];
       const hang = r + 1;
-      if (!h.some(x => String(x == null ? '' : x).trim())) continue;
+      if (!h.some((x, i) => coChu(x) && !(gocNap && i === cot.goc && GOC_THEO_CHU.get(boDau(x)) === gocNap))) continue;
       const chan = (loi) => canhBao.push({ hang, chan: true, loi: `Hàng ${hang}: ${loi}` });
       const ten = o(h, 'ten').replace(/\s+/g, ' ');
       if (!ten) { canhBao.push({ hang, chan: false, loi: `Hàng ${hang} có chữ nhưng chưa có tên bài — app bỏ qua hàng này.` }); continue; }
       if (ten.length > TOI_DA_TEN_BAI) { chan(`tên bài dài quá ${TOI_DA_TEN_BAI} ký tự.`); continue; }
       const chuGoc = o(h, 'goc');
-      const goc = GOC_THEO_CHU.get(boDau(chuGoc));
+      const goc = !chuGoc && gocNap ? gocNap : GOC_THEO_CHU.get(boDau(chuGoc));
+      if (goc && gocNap && goc !== gocNap) {
+        chan(`ghi lĩnh vực "${chuGoc}" nhưng cô đang nạp vào khối ${tenGocCua(gocNap)} — nạp hàng này ở khối ${tenGocCua(goc)}, hoặc sửa cột Lĩnh vực.`);
+        continue;
+      }
       if (!goc) {
         chan(`${chuGoc ? `lĩnh vực "${chuGoc}" app chưa biết` : 'chưa ghi lĩnh vực'} — ghi một trong: ${GOC_LINH_VUC.map(x => x[1]).join(', ')}.`);
         continue;
@@ -2324,8 +2333,18 @@ module.exports = (app, { db, modules }) => {
       .map(b => ({ id: b.id, ten: b.ten, tenGoc: tenGocCua(b.gocLinhVuc), tenCon: b.linhVucCon ? tenConCua(b.linhVucCon) : '' }));
   }
 
+  // Khối lĩnh vực của kho mà tệp nạp vào (09/12, mục 5); '' = cả kho như cũ;
+  // null = mã lạ.
+  const gocNapCua = (v) => {
+    const g = chuoi(v, 40);
+    return !g ? '' : (MA_GOC.includes(g) ? g : null);
+  };
+  // Số hàng điền sẵn ô Lĩnh vực ở tệp mẫu của một khối.
+  const SO_HANG_MAU_GOC = 40;
   app.get('/api/kehoachbe/bai-hoc/mau-excel', requireRole('teacher', 'admin'), (req, res) => {
     if (chiVanPhong(req, res)) return;
+    const gocNap = gocNapCua(req.query.goc);
+    if (gocNap === null) return res.status(400).json({ error: 'Lĩnh vực chưa hợp lệ' });
     const mon = GOC_LINH_VUC.map(([ma, ten]) => {
       const con = LINH_VUC_CON.filter(([, , g]) => g === ma).map(x => x[1]);
       return [`   • ${ten}${con.length ? ` — môn: ${con.join(', ')}` : ' — để trống cột Môn'}${GOC_CHI_MAU_GIAO.includes(ma) ? ' (chỉ lứa 3–6 tuổi)' : ''}`];
@@ -2344,12 +2363,17 @@ module.exports = (app, { db, modules }) => {
       [''],
       ['Ví dụ một hàng: Cambridge | Maths | 4–5, 5–6 | Counting to 20 | Đếm và nhận biết số đến 20'],
     ];
+    if (gocNap) {
+      huongDan.unshift([`TỆP NÀY DÀNH CHO KHỐI ${tenGocCua(gocNap).toUpperCase()}: cột "Lĩnh vực" đã điền sẵn. Nạp bằng nút "Nạp Excel" của khối ${tenGocCua(gocNap)} trong Kho bài học — hàng để trống lĩnh vực cũng vào khối này, hàng ghi lĩnh vực khác sẽ bị chặn.`], ['']);
+    }
+    const hang = [COT_TEP_BAI];
+    if (gocNap) for (let i = 0; i < SO_HANG_MAU_GOC; i++) hang.push([tenGocCua(gocNap)]);
     const buf = xlsx.ghi([
-      { ten: 'Bài học', dongTieuDe: true, cot: [24, 30, 22, 44, 50], hang: [COT_TEP_BAI] },
+      { ten: 'Bài học', dongTieuDe: true, cot: [24, 30, 22, 44, 50], hang },
       { ten: 'Hướng dẫn', cot: [120], hang: huongDan },
     ]);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename="Danh-sach-bai-hoc.xlsx"');
+    res.setHeader('Content-Disposition', `attachment; filename="Danh-sach-bai-hoc${gocNap ? `-${gocNap}` : ''}.xlsx"`);
     res.send(buf);
   });
 
@@ -2360,8 +2384,10 @@ module.exports = (app, { db, modules }) => {
     if (!k) return res.status(400).json({ error: 'Chưa nhận được tệp Excel' });
     const buf = Buffer.from(k[1], 'base64');
     if (buf.length > TOI_DA_TEP_BAI) return res.status(400).json({ error: 'Tệp quá lớn — danh sách bài học chỉ vài chục KB' });
+    const gocNap = gocNapCua(b.goc);
+    if (gocNap === null) return res.status(400).json({ error: 'Lĩnh vực chưa hợp lệ' });
     let kq;
-    try { kq = docTepBai(buf); } catch (err) {
+    try { kq = docTepBai(buf, gocNap); } catch (err) {
       return res.status(400).json({ error: `Không đọc được tệp: ${err.message}. Mở bằng Excel rồi lưu lại dạng .xlsx thử nhé.` });
     }
     if (kq.loi) return res.status(400).json({ error: kq.loi });
@@ -2390,7 +2416,7 @@ module.exports = (app, { db, modules }) => {
       if (anCu) for (const x of seAn) db.run('UPDATE kehoachbe_baihoc SET active = 0 WHERE id = ?', [x.id]);
     });
     const soAn = anCu ? seAn.length : 0;
-    db.audit(req.user.id, 'kehoachbe-nap-bai', null, { soThem: them.length, soTrung, soAn: soAn || undefined });
+    db.audit(req.user.id, 'kehoachbe-nap-bai', null, { soThem: them.length, soTrung, soAn: soAn || undefined, goc: gocNap || undefined });
     res.json({ ok: true, soThem: them.length, soTrung, soAn });
   });
 
