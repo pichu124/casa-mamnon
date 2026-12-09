@@ -1128,6 +1128,14 @@ module.exports = (app, { db, modules }) => {
       // Thứ tự đúng như nhà trường liệt kê: thư gửi phụ huynh trước, rồi kế
       // hoạch tuần, rồi phần làm cùng con ở nhà.
       loai: LOAI.map(ma => ({ ma, ten: TEN_LOAI[ma] })),
+      // Dải tab của màn hình (Đ281). `loai` ở trên giữ nguyên cho app cũ còn
+      // nằm trong điện thoại; màn mới đọc `tab`: Home Connection thôi có tab
+      // (bài cũ vẫn mở được bằng đường dẫn và `?loai=ket-noi`), người quản lý
+      // mẫu có thêm Kho mẫu và Lịch dự kiến.
+      tab: [
+        ...LOAI_MAU.map(ma => ({ ma, ten: TEN_LOAI[ma] })),
+        ...(chiKhoMau(req.user) ? [{ ma: 'kho-mau', ten: 'Kho mẫu' }, { ma: 'lich-du-kien', ten: 'Lịch dự kiến' }] : []),
+      ],
       // Các block của chương trình (Đ143): gia đình chỉ nhận block đúng lứa
       // của con; cô và văn phòng nhận đủ.
       blocks: danhSachBlock().filter(b => blockHopLua(b, cacCon)),

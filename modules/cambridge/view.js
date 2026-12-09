@@ -5,10 +5,13 @@
 // nhắc phạm vi ngay trên hộp thoại soạn — gửi nhầm nhóm là lỗi không rút lại
 // được khỏi điện thoại đã đọc.
 App.views.cambridge = {
-  // KHÔNG CÒN TAB "TẤT CẢ" (góp ý 06/10, mục 5): màn chỉ có đúng ba tab, mở
-  // sẵn ở Letter for Parent. Máy chủ vẫn trả mọi loại khi không lọc — chỉ màn
-  // hình thôi hỏi kiểu đó.
+  // KHÔNG CÒN TAB "TẤT CẢ" (góp ý 06/10, mục 5), mở sẵn ở Letter for Parent.
+  // Dải tab đi theo khoá `tab` của máy chủ (Đ281): gia đình và cô thấy Letter
+  // for Parent, Cambridge Weekly Plan; người quản lý mẫu thêm Kho mẫu, Lịch dự
+  // kiến. Home Connection thôi có tab, bài cũ vẫn mở ở #/cambridge/ket-noi.
   _loai: 'thu-phu-huynh',
+  _tab: null,
+  _tabCua: null,
   _data: null,
   _anhMoi: null,
 
@@ -29,6 +32,8 @@ App.views.cambridge = {
     q.push(`bo=${this._daTai.length}`, `soLuong=${this.MOI_TRANG}`);
     const d = await API.get(`/api/cambridge?${q.join('&')}`);
     this._data = d;
+    this._tab = d.tab || null;
+    this._tabCua = App.state.user.id;
     this._daTai = this._daTai.concat(d.bai || []);
     this._conNua = (d.bai || []).length >= this.MOI_TRANG;
   },
@@ -38,6 +43,28 @@ App.views.cambridge = {
   LOAI_HOP_LE: ['thu-phu-huynh', 'cambridge', 'ket-noi'],
   // Weekly Plan có 2 hoặc 3 hoạt động (góp ý 16/10, mục 8) — cùng trần với máy chủ.
   TOI_DA_HOAT_DONG: 3,
+
+  // Dải tab chung của bốn màn. Kho mẫu và Lịch dự kiến không tải danh sách
+  // bài, nên mở thẳng hai màn ấy thì hỏi máy chủ dải tab bằng một trang một bài.
+  async layTab() {
+    if (!this._tab || this._tabCua !== App.state.user.id) {
+      const d = await API.get('/api/cambridge?loai=thu-phu-huynh&soLuong=1');
+      this._tab = d.tab || [];
+      this._tabCua = App.state.user.id;
+    }
+    return this._tab;
+  },
+  daiTab(tab, dangMo) {
+    return `
+      <div class="seg seg-tab" id="cam-loc">
+        ${(tab || []).map(t => `<button class="${dangMo === t.ma ? 'active' : ''}" data-tab="${UI.esc(t.ma)}">${UI.esc(t.ten)}</button>`).join('')}
+      </div>`;
+  },
+  ganTab(root) {
+    for (const b of root.querySelectorAll('#cam-loc button')) {
+      b.onclick = () => { location.hash = `#/cambridge/${b.dataset.tab}`; };
+    }
+  },
 
   async render(root, params) {
     const tuDuongDan = params && params[0];
@@ -55,14 +82,11 @@ App.views.cambridge = {
 
     root.innerHTML = `
       ${UI.pageHeader('Cambridge & Kết nối ở nhà')}
-      <div class="seg" id="cam-loc">
-        ${(d.loai || []).map(l => `<button class="${this._loai === l.ma ? 'active' : ''}" data-loai="${UI.esc(l.ma)}">${UI.esc(l.ten)}</button>`).join('')}
-      </div>
+      ${this.daiTab(d.tab || d.loai, this._loai)}
+      ${this._loai === 'ket-noi' ? `<div class="muted small mb-8" style="line-height:1.6">Home Connection — các bài đã đăng trước đây. Mục này không còn đăng bài mới.</div>` : ''}
 
       ${d.duocDang ? `<button class="btn primary block mb-8" id="cam-them">${UI.icon('plus', 18)} Soạn bài mới</button>` : ''}
       ${this.laVanPhong() ? `<button class="btn outline block mb-8" id="cam-xem-lua">${UI.icon('report', 16)} Xem theo từng lứa</button>` : ''}
-      ${d.quanLyMau ? `<a class="btn outline block mb-8" id="cam-kho-mau" href="#/cambridge/kho-mau">${UI.icon('edit', 16)} Kho mẫu Letter / Weekly Plan</a>
-        <a class="btn outline block mb-8" id="cam-lich-du-kien" href="#/cambridge/lich-du-kien">${UI.icon('calendar', 16)} Lịch dự kiến</a>` : ''}
       ${this._loai === 'thu-phu-huynh' ? this.khoiBlock(d) : this.dongLuaCuaCon(d)}
 
       ${(d.bai || []).length
@@ -75,9 +99,7 @@ App.views.cambridge = {
           ${UI.icon('plus', 16)} Xem tờ cũ hơn
         </button>` : ''}`;
 
-    for (const b of document.getElementById('cam-loc').querySelectorAll('button')) {
-      b.onclick = () => { location.hash = `#/cambridge/${b.dataset.loai}`; };
-    }
+    this.ganTab(root);
     // Mã nút là `cam-xem-lua`, KHÔNG phải `cam-lua`. Đ206 đặt trùng mã với ô
     // chọn "Lứa tuổi" trong mẫu soạn — `luu()` hỏi getElementById('cam-lua')
     // thì nhận về CÁI NÚT (đứng trước hộp thoại trong trang), giá trị rỗng, và
@@ -414,6 +436,31 @@ App.views.cambridge = {
     return ` · ${UI.badge('Đã qua — gia đình không còn thấy', 'gray')}`;
   },
 
+  // Bài chép từ Kho mẫu (Đ281) vẽ theo từng môn. `noiDung` của bài ấy chỉ là
+  // bản chữ trơn cho app cũ còn trong điện thoại, màn mới không vẽ nó.
+  theTuMau(b) {
+    const t = b.tuMau;
+    const laThu = b.loai === 'thu-phu-huynh';
+    const dong = (ten, gt) => (gt ? `
+          <div class="small" style="line-height:1.6;margin-bottom:6px">
+            <b>${UI.esc(ten)}:</b> <span style="white-space:pre-wrap">${UI.esc(gt)}</span>
+          </div>` : '');
+    const mon = (t.mon || []).map(m => `
+        <div class="cam-mon-mau" style="margin-bottom:10px">
+          <div class="small" style="font-weight:600;margin-bottom:4px">${UI.esc(m.ten || '')}</div>
+          ${laThu
+            ? `${m.hocGi ? `<div class="small" style="line-height:1.6;margin-bottom:6px;white-space:pre-wrap">${UI.esc(m.hocGi)}</div>` : ''}
+               ${dong('Cùng con ở nhà', m.oNha)}${dong('Sắp tới', m.sapToi)}`
+            : `${dong('Chủ đề', m.chuDe)}${dong('Con học gì', m.hocGi)}${dong('Từ vựng', m.tuVung)}${dong('Cùng con ở nhà', m.oNha)}`}
+        </div>`).join('');
+    return `
+      <div style="border-left:3px solid var(--primary);padding-left:10px">
+        ${dong('Chủ đề của block', t.chuDeBlock)}
+        ${mon}
+        ${laThu ? dong('Sắp tới', t.sapToi) : ''}
+      </div>`;
+  },
+
   theBai(b, d) {
     const tenLoai = ((d.loai || []).find(l => l.ma === b.loai) || {}).ten || '';
     return `
@@ -430,7 +477,7 @@ App.views.cambridge = {
           ${this.nhanTrangThaiApDung(b)}
         </div>
 
-        ${b.noiDung ? `<div style="line-height:1.7;white-space:pre-wrap">${UI.esc(b.noiDung)}</div>` : ''}
+        ${b.tuMau ? this.theTuMau(b) : (b.noiDung ? `<div style="line-height:1.7;white-space:pre-wrap">${UI.esc(b.noiDung)}</div>` : '')}
         ${this.theKhung(b)}
         ${this.theTep(b)}
 
@@ -489,18 +536,24 @@ App.views.cambridge = {
     const ap = (b && b.apDung && b.apDung.nguon !== 'cong-bo') ? b.apDung : null;
     const apTu = ap ? ap.tuNgay : '';
     const apDen = ap ? ap.denNgay : '';
+    // Home Connection thôi nhận bài mới (Đ281); sửa một bài Home Connection cũ
+    // thì vẫn giữ đúng loại của nó.
+    const loaiChon = b ? b.loai : (this._loai === 'ket-noi' ? 'thu-phu-huynh' : this._loai);
+    const dsLoai = (d.loai || []).filter(l => l.ma !== 'ket-noi' || (b && b.loai === 'ket-noi'));
     UI.modal(`
       <div class="field">
         <label>Loại bài</label>
         <select id="cam-loai">
-          ${(d.loai || []).map(l => `<option value="${UI.esc(l.ma)}" ${(b ? b.loai : this._loai) === l.ma ? 'selected' : ''}>${UI.esc(l.ten)}</option>`).join('')}
+          ${dsLoai.map(l => `<option value="${UI.esc(l.ma)}" ${loaiChon === l.ma ? 'selected' : ''}>${UI.esc(l.ten)}</option>`).join('')}
         </select>
       </div>
       <div class="field">
         <label>Tiêu đề</label>
         <input id="cam-tieude" value="${UI.esc(b ? b.tieuDe : '')}" placeholder="Ví dụ: Tuần này nhóm mình tìm hiểu chủ điểm Animals">
       </div>
-      <div class="field" data-cho="thu-phu-huynh ket-noi${b && b.noiDung ? ' cambridge' : ''}">
+      ${b && b.tuMau ? `<div class="muted small mb-8" id="cam-tu-mau-nhac" style="line-height:1.6">Bài này chép từ Kho mẫu: nội dung từng môn giữ như lúc gửi.
+        Muốn đổi chữ cho những tuần sau, cô sửa mẫu trong tab Kho mẫu.</div>` : ''}
+      <div class="field" data-cho="${b && b.tuMau ? '' : `thu-phu-huynh ket-noi${b && b.noiDung ? ' cambridge' : ''}`}">
         <label>Nội dung</label>
         <textarea id="cam-noidung" rows="6" placeholder="Viết cho gia đình đọc trên điện thoại buổi tối.">${UI.esc(b ? b.noiDung : '')}</textarea>
       </div>
@@ -840,21 +893,23 @@ App.views.cambridge = {
     if (loc.soBlock) q.push(`soBlock=${encodeURIComponent(loc.soBlock)}`);
     if (loc.an) q.push('an=1');
     let d = null;
-    try { d = await API.get(`/api/cambridge/kho-mau?${q.join('&')}`); }
+    let tab = this._tab || [];
+    try { tab = await this.layTab(); d = await API.get(`/api/cambridge/kho-mau?${q.join('&')}`); }
     catch (err) {
-      root.innerHTML = `${UI.pageHeader('Cambridge & Kết nối ở nhà')}${UI.emptyState('🎓', err.message)}`;
+      root.innerHTML = `${UI.pageHeader('Cambridge & Kết nối ở nhà')}${this.daiTab(tab, 'kho-mau')}${UI.emptyState('🎓', err.message)}`;
+      this.ganTab(root);
       return;
     }
     this._khoMau = d;
     const tenEy = (m) => `${m.ey} (${m.tenLua})`;
     root.innerHTML = `
       ${UI.pageHeader('Cambridge & Kết nối ở nhà')}
-      <a class="btn outline sm mb-8" href="#/cambridge">${UI.icon('back', 14)} Về các bài đã đăng</a>
+      ${this.daiTab(tab, 'kho-mau')}
       <div class="card">
         <div class="card-title">Kho mẫu</div>
         <div class="muted small" style="line-height:1.6">Letter for Parent và Weekly Plan soạn sẵn theo từng tuần.
           Đến giờ gửi, app chép mẫu đúng Block · Tuần của từng nhóm và gửi tới gia đình đúng lứa của con.
-          Sửa mẫu sau khi đã gửi không làm đổi bài gia đình đã đọc.</div>
+          Sửa mẫu không làm đổi những bài đã gửi tới gia đình.</div>
         <div class="grid-2 mt-8">
           <button class="btn primary" id="km-nap">${UI.icon('plus', 16)} Nạp tệp Word</button>
           <button class="btn outline" id="km-them">${UI.icon('edit', 16)} Thêm mẫu</button>
@@ -892,6 +947,7 @@ App.views.cambridge = {
         </div>`).join('')}</div>`
         : UI.emptyState('🗂️', 'Chưa có mẫu nào ở mục này. Bấm “Nạp tệp Word” để nạp tệp của trường, hoặc “Thêm mẫu” để tự soạn một tuần.')}`;
 
+    this.ganTab(root);
     for (const b of root.querySelectorAll('#km-loai button')) {
       b.onclick = () => { loc.loai = b.dataset.loai; this.veKhoMau(root); };
     }
@@ -1121,9 +1177,11 @@ App.views.cambridge = {
     const st = this._ldk;
     const q = st.campusId ? `?campusId=${encodeURIComponent(st.campusId)}` : '';
     let d = null;
-    try { d = await API.get(`/api/cambridge/lich-du-kien${q}`); }
+    let tab = this._tab || [];
+    try { tab = await this.layTab(); d = await API.get(`/api/cambridge/lich-du-kien${q}`); }
     catch (err) {
-      root.innerHTML = `${UI.pageHeader('Cambridge & Kết nối ở nhà')}${UI.emptyState('🎓', err.message)}`;
+      root.innerHTML = `${UI.pageHeader('Cambridge & Kết nối ở nhà')}${this.daiTab(tab, 'lich-du-kien')}${UI.emptyState('🎓', err.message)}`;
+      this.ganTab(root);
       return;
     }
     this._lich = d;
@@ -1159,7 +1217,7 @@ App.views.cambridge = {
     };
     root.innerHTML = `
       ${UI.pageHeader('Cambridge & Kết nối ở nhà')}
-      <a class="btn outline sm mb-8" href="#/cambridge">${UI.icon('back', 14)} Về các bài đã đăng</a>
+      ${this.daiTab(tab, 'lich-du-kien')}
       <div class="card">
         <div class="card-title">Lịch dự kiến</div>
         <div class="muted small" style="line-height:1.6">Block · Tuần của từng nhóm lấy theo lịch block ở “Kế hoạch của bé”.
@@ -1178,6 +1236,7 @@ App.views.cambridge = {
       ${d.lich !== null && (d.nhom || []).some(n => n.coLich) ? `<button class="btn outline block mb-8" id="ldk-hen-ca">${UI.icon('clock', 16)} Đặt giờ cho mọi nhóm trong tuần này</button>` : ''}
       ${(d.nhom || []).length ? d.nhom.map(theNhom).join('') : UI.emptyState('🗓️', 'Chưa có nhóm nào trong phạm vi của mình.')}`;
 
+    this.ganTab(root);
     document.getElementById('ldk-tuan').onchange = (e) => { st.tuan = e.target.value; this.veLichDuKien(root); };
     const oCoSo = document.getElementById('ldk-co-so');
     if (oCoSo) oCoSo.onchange = () => { st.campusId = oCoSo.value; this.veLichDuKien(root); };
