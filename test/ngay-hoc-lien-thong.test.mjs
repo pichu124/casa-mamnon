@@ -62,6 +62,10 @@ const mot = (sql, ...p) => csdl(c => c.prepare(sql).get(...p));
 csdl(c => {
   c.prepare("UPDATE students SET classId = 'c3' WHERE id = 's8'").run();
   c.prepare("UPDATE students SET createdAt = '2026-01-01T00:00:00.000Z'").run();
+  // Tài khoản quản trị tạo bằng đồng hồ thật; ngày công (lib/ngay-cong.js) tính
+  // từ ngày tạo tài khoản, nên lùi về đầu tháng 11 để mục [E] không phụ thuộc
+  // hôm chạy bài (chạy sau 07/12 thì thứ Hai 07/12 rơi ra ngoài).
+  c.prepare("UPDATE users SET createdAt = '2026-11-01T00:00:00.000Z' WHERE username IN ('bgh', 'qlcs1', 'qlcs2')").run();
   c.prepare("DELETE FROM attendance WHERE studentId IN ('s5', 's6')").run();
 });
 const ID_QL2 = mot("SELECT id FROM users WHERE username = 'qlcs2'").id;
