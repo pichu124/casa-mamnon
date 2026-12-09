@@ -66,30 +66,13 @@ const LOAI_CONG = [
 // chiếu từng chữ với bản gốc, trôi là đỏ.
 //   • CHUC_VU_CHUP_CONG — `chupCongDuoc` ở routes/attendance.js
 //   • CHUC_VU_NHAN_SU   — `chiNhanSu` ở modules/nhansu/routes.js
-//   • GOC_LINH_VUC, CHUONG_TRINH_CUA_GOC — modules/kehoachbe
 // Bộ mức đánh giá (chữ, ký tự quy ước M/S/W/N/NA…) KHÔNG chép: đọc từ
-// `lib/nhan-danh-gia.js` như mọi phân hệ khác (Đ271).
+// `lib/nhan-danh-gia.js` như mọi phân hệ khác (Đ271). Góc lĩnh vực và bản đồ
+// góc → chương trình cũng KHÔNG chép: đọc từ `lib/goc-linh-vuc.js` (09/12).
 //   • tuoiCuaBe         — routes/admin.js (tệp danh sách bé)
 const CHUC_VU_CHUP_CONG = ['baove', 'vanphong-coso', 'quanly-coso', 'hieu-truong', 'nhansu'];
 const CHUC_VU_NHAN_SU = ['hieu-truong', 'nhansu'];
-const GOC_LINH_VUC = [
-  ['toan', 'Toán'],
-  ['tieng-viet', 'Ngôn ngữ'],
-  ['cambridge', 'Cambridge'],
-  ['thuc-hanh-cuoc-song', 'Thực hành cuộc sống'],
-  ['giac-quan', 'Giác quan'],
-  ['van-hoa', 'Văn hoá'],
-  ['the-chat', 'Thể chất'],
-];
-const CHUONG_TRINH_CUA_GOC = {
-  'toan': 'chu-nhiem',
-  'tieng-viet': 'chu-nhiem',
-  'thuc-hanh-cuoc-song': 'chu-nhiem',
-  'giac-quan': 'chu-nhiem',
-  'van-hoa': 'chu-nhiem',
-  'cambridge': 'nuoc-ngoai',
-  'the-chat': 'the-chat',
-};
+const { GOC_LINH_VUC, chuongTrinhCuaGoc } = require('../../lib/goc-linh-vuc');
 const NHAN_BAI = { 'hoc-moi': 'Dạy mới', 'on-tap': 'Ôn tập', 'mo-rong': 'Mở rộng' };
 const KET_LUAN_BAI = { 'da-thay': 'Đã thấy con làm được', 'tiep-tuc': 'Tiếp tục cùng con' };
 const TIEP_TUC = { 'hoc-moi': 'Dạy mới ở tháng sau', 'on-tap': 'Ôn tập ở tháng sau', 'mo-rong': 'Mở rộng ở tháng sau' };
@@ -847,7 +830,7 @@ module.exports = (app, { db, modules }) => {
     // thang (mức trường tự thêm vào bộ chung từ trước) `timMucCt` vẫn tra ra
     // chữ. Mức không có chữ cái ("Chưa quan sát thấy") thì ghi nguyên chữ, để
     // ô không bao giờ trống như chưa nhìn lại.
-    const ctCuaGoc = (g) => CHUONG_TRINH_CUA_GOC[g] || nhomCo.MAC_DINH;
+    const ctCuaGoc = chuongTrinhCuaGoc;
     const mucDaTra = new Map();
     const mucCua = (g, ma) => {
       const ct = ctCuaGoc(g);

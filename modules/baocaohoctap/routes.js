@@ -97,33 +97,14 @@ const NHOM_CHUONG_TRINH = [
   ['the-chat', 'Cô thể chất', 'Thể chất chuyên sâu'],
 ];
 // Tên góc để hiện cho cô và gia đình — mã góc ("giac-quan") không bao giờ
-// được lên màn hình hay vào chữ gửi gia đình. Cùng bảng với GOC_LINH_VUC của
-// kehoachbe; mã lạ (góc mới chưa chép sang đây) thì để trống, không lộ mã.
-const TEN_GOC = {
-  'toan': 'Toán',
-  'tieng-viet': 'Ngôn ngữ',
-  'cambridge': 'Cambridge',
-  'thuc-hanh-cuoc-song': 'Thực hành cuộc sống',
-  'giac-quan': 'Giác quan',
-  'van-hoa': 'Văn hoá',
-  'the-chat': 'Thể chất',
-};
-const CHUONG_TRINH_CUA_GOC = {
-  'toan': 'chu-nhiem',
-  'tieng-viet': 'chu-nhiem',
-  'thuc-hanh-cuoc-song': 'chu-nhiem',
-  'giac-quan': 'chu-nhiem',
-  'van-hoa': 'chu-nhiem',
-  'cambridge': 'nuoc-ngoai',
-  'the-chat': 'the-chat',
-};
-// Dòng KHÔNG khai góc (mẫu cũ, hay dòng chữ tự do của báo cáo tháng) thì về
-// chương trình của cô phụ trách nhóm — đứng ở đâu đó còn hơn biến mất khỏi
-// mọi tab. Đây cũng là lý do màn hình không được ẩn dòng theo tab một cách
-// cứng nhắc: mất một dòng của báo cáo là mất một điều cô đã viết về đứa trẻ.
-function chuongTrinhCuaGoc(ma) {
-  return CHUONG_TRINH_CUA_GOC[String(ma || '')] || 'chu-nhiem';
-}
+// được lên màn hình hay vào chữ gửi gia đình; mã lạ thì để trống, không lộ mã.
+// Tên góc và bản đồ góc → chương trình đọc từ `lib/goc-linh-vuc.js` — MỘT bảng
+// chung với Kế hoạch của bé, Hành trình và Xuất báo cáo (09/12; trước đó là bản
+// chép riêng). Dòng KHÔNG khai góc (mẫu cũ, hay dòng chữ tự do của báo cáo
+// tháng) thì về chương trình của cô phụ trách nhóm — đứng ở đâu đó còn hơn biến
+// mất khỏi mọi tab. Đây cũng là lý do màn hình không được ẩn dòng theo tab một
+// cách cứng nhắc: mất một dòng của báo cáo là mất một điều cô đã viết về đứa trẻ.
+const { TEN_GOC, chuongTrinhCuaGoc } = require('../../lib/goc-linh-vuc');
 
 // MÔN CỦA GÓC NGÔN NGỮ (Đ281, mục 8): báo cáo tháng lứa 0–3 có hai dòng Tiếng
 // Việt / Tiếng Anh, lứa 3–6 chỉ Tiếng Việt. Cùng mã với `LINH_VUC_CON` của Kế
