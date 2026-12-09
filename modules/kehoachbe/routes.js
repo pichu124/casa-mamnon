@@ -1279,6 +1279,74 @@ module.exports = (app, { db, modules }) => {
     return ra;
   }
 
+  // LỊCH SỬ TỪNG BÀI TỪ ĐẦU NĂM HỌC (Đ281, phản hồi trường 09/12 mục 12–13).
+  // Chỉ màn của cô đọc (đường cả nhóm, teacher/admin) — gia đình không có.
+  //
+  // { [studentId]: { [baiHocId]: {
+  //     thang: [{ thang, nhan }]          — các tháng đã tích bài, cũ trước;
+  //     ganNhat: { thang, mucDo, chuCai, ten, mau } | null
+  //                                       — lần nhìn lại gần nhất có mức;
+  //     hoanThanh: bool } } }             — mức ấy mang vai "hoàn thành", cô
+  //                                         không chọn tiếp tục, và bài không
+  //                                         được tích lại ở tháng sau đó.
+  // Chữ mức theo thang của chương trình của bài (mã ngoài thang tra bộ chung).
+  // "Hoàn thành" là một VAI của mức, không phải con số; không đếm gì về bé.
+  // Một truy vấn cho cả nhóm; mỗi thang đọc một lần.
+  function dauNamHocCua(thang) {
+    const y = Number(thang.slice(0, 4));
+    return Number(thang.slice(5, 7)) >= 8 ? `${y}-08` : `${y - 1}-08`;
+  }
+  function lichSuBaiCuaNhom(studentIds, thang) {
+    const ra = new Map(studentIds.map(id => [id, {}]));
+    if (!studentIds.length) return ra;
+    const dauHoi = studentIds.map(() => '?').join(', ');
+    const thamSo = [...studentIds, dauNamHocCua(thang), thang];
+    let dong;
+    try {
+      dong = db.all('kehoachbe_ke',
+        `SELECT k.studentId, k.thang, mb.baiHocId, mb.nhan, b.gocLinhVuc, d.mucDo, d.tiepTuc
+           FROM kehoachbe_ke k JOIN kehoachbe_muc_bai mb ON mb.keId = k.id
+           LEFT JOIN kehoachbe_baihoc b ON b.id = mb.baiHocId
+           LEFT JOIN kehoachbe_bai_muc_do d ON d.mucBaiId = mb.id
+          WHERE k.studentId IN (${dauHoi}) AND k.thang >= ? AND k.thang < ?
+          ORDER BY k.thang, mb.rowid`, thamSo);
+    } catch (_) {
+      // Chưa có bảng mức độ: lịch sử chỉ có nhãn.
+      dong = db.all('kehoachbe_ke',
+        `SELECT k.studentId, k.thang, mb.baiHocId, mb.nhan, b.gocLinhVuc
+           FROM kehoachbe_ke k JOIN kehoachbe_muc_bai mb ON mb.keId = k.id
+           LEFT JOIN kehoachbe_baihoc b ON b.id = mb.baiHocId
+          WHERE k.studentId IN (${dauHoi}) AND k.thang >= ? AND k.thang < ?
+          ORDER BY k.thang, mb.rowid`, thamSo);
+    }
+    const nhoMuc = new Map();
+    const mucCua = (ct, ma) => {
+      const khoa = `${ct}|${ma}`;
+      if (!nhoMuc.has(khoa)) nhoMuc.set(khoa, ndg.timMucCt(db, ct, ma));
+      return nhoMuc.get(khoa);
+    };
+    for (const r of dong) {
+      const cua = ra.get(r.studentId);
+      const x = cua[r.baiHocId] || (cua[r.baiHocId] = { thang: [], ganNhat: null, hoanThanh: false, _cuoi: '', _tiep: '' });
+      x.thang.push({ thang: r.thang, nhan: r.nhan });
+      x._cuoi = r.thang;
+      if (r.mucDo) {
+        const ct = chuongTrinhCuaGoc(r.gocLinhVuc);
+        const m = mucCua(ct, r.mucDo);
+        x.ganNhat = { thang: r.thang, mucDo: r.mucDo, chuCai: m ? m.kyTu : '', ten: m ? m.nhan : '', mau: m ? m.mau : 'gray' };
+        x._vai = m ? m.vaiTro : null;
+        x._tiep = r.tiepTuc || '';
+      }
+    }
+    for (const cua of ra.values()) {
+      for (const x of Object.values(cua)) {
+        x.hoanThanh = !!x.ganNhat && x.ganNhat.thang === x._cuoi && x._vai === 'hoan-thanh' && !x._tiep;
+        delete x._cuoi; delete x._tiep; delete x._vai;
+      }
+    }
+    return ra;
+  }
+
   // GỢI Ý CHO THÁNG SAU — QUY TẮC 5 thành một việc máy làm giúp.
   //
   // Bài cô kết luận "Tiếp tục cùng con" (hoặc tích "tiếp tục ở tháng sau") ở
@@ -1290,9 +1358,19 @@ module.exports = (app, { db, modules }) => {
   // (bài vào "Bài đã hoàn thành"), mức ôn tập thì Ôn tập, mức dạy mới thì Dạy
   // mới. "Tiếp tục ở tháng sau" cô đã chọn luôn thắng. Mức không có vai (bản
   // cũ mang mã ngoài thang) thì đi luật cũ.
-  function goiYBai(m) {
+  //
+  // `vaiCua` (taoVaiCua) đọc mỗi thang một lần cho cả lượt, không mỗi bài một lần.
+  function taoVaiCua() {
+    const thang = new Map();
+    return (ct, ma) => {
+      if (!thang.has(ct)) thang.set(ct, ndg.boMucCt(db, ct));
+      const m = thang.get(ct).find(x => x.ma === ma);
+      return m ? m.vaiTro : null;
+    };
+  }
+  function goiYBai(m, vaiCua) {
     if (MA_TIEP_TUC.includes(m.tiepTuc)) return nhanTiepTuc(m);
-    const vai = m.mucDo ? ndg.vaiTroCua(db, chuongTrinhCuaGoc(m.gocLinhVuc), m.mucDo) : null;
+    const vai = m.mucDo ? vaiCua(chuongTrinhCuaGoc(m.gocLinhVuc), m.mucDo) : null;
     if (vai === 'hoan-thanh') return '';
     if (vai) return vai === 'day-moi' ? 'hoc-moi' : 'on-tap';
     // "Tiếp tục ở tháng sau" đời cũ: kết luận hai mức → ôn tập như trước.
@@ -1301,10 +1379,11 @@ module.exports = (app, { db, modules }) => {
   function goiYChoThang(studentId, thang) {
     const cu = keGanNhatTruoc(studentId, thang);
     if (!cu) return { tuThang: '', baiHoc: [], muc: [] };
+    const vaiCua = taoVaiCua();
     return {
       tuThang: cu.thang,
       baiHoc: baiCuaKe(cu.id)
-        .map(m => ({ m, nhan: goiYBai(m) }))
+        .map(m => ({ m, nhan: goiYBai(m, vaiCua) }))
         .filter(x => x.nhan)
         .map(({ m, nhan }) => ({ baiHocId: m.baiHocId, ten: m.ten, gocLinhVuc: m.gocLinhVuc, nhanXet: m.nhanXet, nhan })),
       muc: mucCuaKe(cu.id)
@@ -1687,6 +1766,7 @@ module.exports = (app, { db, modules }) => {
 
     const be = beCuaNhom(classId);
     const lichSu = lichSuCuaNhom(be.map(b => b.id), thang);
+    const lichSuBai = lichSuBaiCuaNhom(be.map(b => b.id), thang);
     const danhSach = be.map(b => {
       const ke = keCuaBe(b.id, thang);
       const lua = luaKhoCuaBe(b.dob, thang, khaiLua);
@@ -1694,6 +1774,8 @@ module.exports = (app, { db, modules }) => {
         studentId: b.id, hoTen: b.name, avatar: b.avatar, ke,
         // Các tháng trước, mới nhất trước (góp ý 20/10, N3) — khoá thêm.
         lichSu: lichSu.get(b.id),
+        // Từng bài từ đầu năm học, kèm mức gần nhất (09/12, mục 12–13) — khoá thêm.
+        lichSuBai: lichSuBai.get(b.id),
         // Lứa của kho bài cho bé này ở tháng đang xem (góp ý 06/10, mục 6).
         lua,
         // Chương trình bé học được theo lứa (03/12: nhà trẻ không có Cambridge).

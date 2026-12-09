@@ -663,15 +663,32 @@ App.views.kehoachbe = {
   // Mục tiêu lộ trình Cambridge hiện mã trước câu ("2Mn.01 · …") — chỉ ở màn
   // của cô; gia đình chỉ đọc câu (chủ dự án 03/12). Khối có lộ trình thì thêm ô
   // "Chọn nhanh cả tuần…" (sự kiện gắn trong `gangChip`).
-  veKhoiChon(nho, goc, ds, be, nhanSan) {
+  //
+  // Đ281 (phản hồi 09/12, mục 12–13), chỉ ở màn từng bé: bài mà lần nhìn lại
+  // gần nhất ở mức hoàn thành và tháng này chưa tích thì vào khối "Bài đã hoàn
+  // thành" gập sẵn — chỉ đọc, KHÔNG phải chip (không gửi khi Lưu, nên không xoá
+  // gì), KHÔNG ghi số bài (QUY TẮC 4). Bài đã tích tháng này vẫn là chip. Bên
+  // trái mỗi bài: các tháng đã dạy mới / ôn tập và mức gần nhất, chữ trung tính.
+  veKhoiChon(nho, goc, ds0, be, nhanSan) {
     const lvc = (this._data || {}).linhVucCon;
+    const ls = be === '*' ? {} : this.lichSuBaiCua(be);
+    const daXong = ds0.filter(b => (ls[b.id] || {}).hoanThanh && !nhanSan(b.id));
+    const ds = daXong.length ? ds0.filter(b => !daXong.includes(b)) : ds0;
     const khoi = this.khoiBai(goc, ds, lvc).filter(k => k.ds.length);
-    const hang = k => k.ds.map((b, i) => `
-      <div class="kb-dong-bai" style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
-        <span class="muted small kb-stt" style="flex:none;min-width:22px;text-align:right">${i + 1}.</span>
-        ${this.chip(be, b.maMucTieu ? { ...b, ten: `${b.maMucTieu} · ${b.ten}` } : b, nhanSan(b.id))}
-      </div>`).join('');
-    if (!this.coMucCon(goc, lvc)) return khoi.map(hang).join('');
+    const hang = k => k.ds.map((b, i) => {
+      const chip = this.chip(be, b.maMucTieu ? { ...b, ten: `${b.maMucTieu} · ${b.ten}` } : b, nhanSan(b.id));
+      const lsChu = this.chuLichSuBai(ls[b.id]);
+      return `
+      <div class="kb-dong-bai" style="display:flex;gap:8px;align-items:${lsChu ? 'flex-start' : 'center'};margin-bottom:6px">
+        <span class="muted small kb-stt" style="flex:none;min-width:22px;text-align:right${lsChu ? ';padding-top:8px' : ''}">${i + 1}.</span>
+        ${lsChu ? `<div style="flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center">
+          <div class="muted small kb-ls-bai" style="flex:1 1 180px;min-width:0;line-height:1.5;overflow-wrap:anywhere">${UI.esc(lsChu)}</div>
+          <div style="flex:2 1 240px;min-width:0;display:flex">${chip}</div>
+        </div>` : chip}
+      </div>`;
+    }).join('');
+    const khoiXong = this.veBaiDaXong(nho, goc, daXong, ls);
+    if (!this.coMucCon(goc, lvc)) return khoi.map(hang).join('') + khoiXong;
     const lua = goc === 'cambridge' ? this.luaLoTrinh(be) : '';
     // Lối kế hoạch tháng Cambridge cũ (Đ277) chỉ hoàn tất phần đã lập: không
     // có "Chọn nhanh cả tuần" — chọn tuần là thêm mục mới, máy chủ không nhận.
@@ -697,7 +714,49 @@ App.views.kehoachbe = {
           ${chonTuan(k)}
           ${hang(k)}
         </details>`;
-    }).join('');
+    }).join('') + khoiXong;
+  },
+
+  lichSuBaiCua(be) {
+    return (((this._data || {}).danhSach || []).find(x => x.studentId === be) || {}).lichSuBai || {};
+  },
+
+  // "T9, T10: ôn tập · T11: dạy mới · Gần nhất: M · Thành thạo" — tháng liền
+  // nhau cùng nhãn gộp một cụm. Chưa có lịch sử thì chuỗi rỗng.
+  chuLichSuBai(x) {
+    if (!x || !(x.thang || []).length) return '';
+    const cum = [];
+    for (const t of x.thang) {
+      const nhan = this.tenNhan(t.nhan).toLowerCase() || t.nhan;
+      const cuoi = cum[cum.length - 1];
+      const thg = `T${Number(String(t.thang).slice(5, 7))}`;
+      if (cuoi && cuoi.nhan === nhan) cuoi.thang.push(thg);
+      else cum.push({ nhan, thang: [thg] });
+    }
+    const phan = cum.map(c => `${c.thang.join(', ')}: ${c.nhan}`);
+    const g = x.ganNhat;
+    if (g && (g.chuCai || g.ten)) phan.push(`Gần nhất: ${[g.chuCai, g.ten].filter(Boolean).join(' · ')}`);
+    return phan.join(' · ');
+  },
+
+  // Khối "Bài đã hoàn thành" của một góc — gập sẵn, chỉ đọc, không có số bài.
+  veBaiDaXong(nho, goc, ds, ls) {
+    if (!ds.length) return '';
+    const khoa = `${nho}|${goc}|da-xong`;
+    return `
+      <details class="kb-da-xong" data-nho="${UI.esc(khoa)}" ${this.moKhoi(khoa, false) ? 'open' : ''}
+        style="margin:4px 0 8px;border-top:1px dashed var(--line)">
+        <summary style="cursor:pointer;padding:8px 0;font-weight:600">Bài đã hoàn thành</summary>
+        <div class="muted small" style="line-height:1.5;margin-bottom:6px">Chỉ để xem lại. Muốn dạy lại bài nào, cô chọn
+          "Ôn tập ở tháng sau" ở phần nhìn lại tháng trước.</div>
+        ${ds.map(b => {
+          const lsChu = this.chuLichSuBai(ls[b.id]);
+          return `
+          <div class="kb-bai-xong small" data-bai="${UI.esc(b.id)}" style="line-height:1.5;padding:4px 0;overflow-wrap:anywhere">
+            <span style="font-weight:600">${UI.esc(b.maMucTieu ? `${b.maMucTieu} · ${b.ten}` : b.ten)}</span>${
+              lsChu ? ` <span class="muted">— ${UI.esc(lsChu)}</span>` : ''}</div>`;
+        }).join('')}
+      </details>`;
   },
 
   // "Tháng 10/2026" từ "2026-10".
@@ -712,24 +771,23 @@ App.views.kehoachbe = {
     return t ? `${Number(t)}/${n}` : String(thang || '');
   },
 
-  // ĐÃ HỌC CÁC THÁNG TRƯỚC (góp ý 20/10, N3) — chỉ phần của tab đang mở. Ghi
-  // nhãn bài (dạy mới / ôn tập / mở rộng), không mang mức độ nhìn lại.
+  // VIỆC KHÁC CÁC THÁNG TRƯỚC (góp ý 20/10, N3) — chỉ phần của tab đang mở.
+  // Đ281 (09/12, mục 13): lịch sử từng BÀI đã chuyển sang cột bên trái mỗi bài
+  // (`chuLichSuBai`); ở đây chỉ còn các dòng "Việc khác" cô gõ tay.
   veLichSu(x, maGoc) {
     const ds = (x.lichSu || []).map(t => ({
       thang: t.thang,
       trangThai: t.trangThai,
-      bai: (t.baiHoc || []).filter(b => maGoc.includes(b.gocLinhVuc)),
       muc: (t.muc || []).filter(m => maGoc.includes(m.gocLinhVuc) && m.noiDung),
-    })).filter(t => t.bai.length || t.muc.length);
+    })).filter(t => t.muc.length);
     if (!ds.length) return '';
     return `
       <details class="kb-lich-su" ${this._be ? 'open' : ''} style="margin-top:8px;border-top:1px solid var(--line);padding-top:4px">
-        <summary style="cursor:pointer;padding:6px 0;font-weight:600" class="small">Đã học các tháng trước</summary>
+        <summary style="cursor:pointer;padding:6px 0;font-weight:600" class="small">Việc khác các tháng trước</summary>
         ${ds.map(t => `
           <div class="small" style="line-height:1.6;margin-bottom:6px">
             <b>${UI.esc(this.tenThang(t.thang))}</b>${t.trangThai === 'da-duyet' ? '' : ' <span class="muted">· chưa duyệt</span>'}:
-            ${t.bai.map(b => `${UI.esc(b.ten)} <span class="muted">(${UI.esc(this.tenNhan(b.nhan))})</span>`).join(', ')}${
-              t.bai.length && t.muc.length ? '; ' : ''}${t.muc.map(m => UI.esc(m.noiDung)).join('; ')}
+            ${t.muc.map(m => UI.esc(m.noiDung)).join('; ')}
           </div>`).join('')}
       </details>`;
   },
