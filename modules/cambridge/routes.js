@@ -183,6 +183,37 @@ function tachAnh(s) {
   return String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 }
 
+// ĐỌC TỆP WORD MẪU — hàm thuần, không đụng cơ sở dữ liệu (Đ281, U4).
+const { docTepMau } = require('./doc-mau');
+
+// KHO MẪU (góp ý 09/12, mục 14). Chỉ hai loại có mẫu: Home Connection không còn
+// trên dải tab, bài cũ của nó vẫn đọc như cũ.
+const LOAI_MAU = ['thu-phu-huynh', 'cambridge'];
+const LUA_MAU = ['3-4', '4-5', '5-6'];
+const TEN_EY = { '3-4': 'EY1', '4-5': 'EY2', '5-6': 'EY3' };
+const TOI_DA_MON_MAU = 8;
+const TOI_DA_CHU_MAU = 4000;
+const TOI_DA_TEN_MON = 200;
+const SO_BLOCK_TOI_DA = 12;
+const SO_TUAN_TOI_DA = 12;
+const TOI_DA_TEP_NAP = 12;
+
+// Văn phòng, quản lý cơ sở, ban giám hiệu — và quản trị chưa khai chức vụ
+// (như mọi chỗ khác: chưa khai là "như hôm nay"). Marketing, Kế toán, Nhân sự
+// thì không: kho mẫu không thuộc phần việc của họ.
+const CHUC_VU_KHO_MAU = [null, 'hieu-truong', 'quanly-coso', 'vanphong-coso'];
+
+function docBase64(t) {
+  const s = String((t && (t.dataUrl || t.base64)) || '');
+  const i = s.indexOf('base64,');
+  const tho = i >= 0 ? s.slice(i + 7) : s;
+  // Tệp 0 byte (trường đã gặp: 4 trên 9 tệp Letter) vẫn là MỘT tệp — để bộ đọc
+  // nói "tệp có thể bị hỏng", không nói "chọn lại tệp".
+  if (!tho && i >= 0) return Buffer.alloc(0);
+  if (!tho || !/^[A-Za-z0-9+/=\s]+$/.test(tho)) return null;
+  try { return Buffer.from(tho, 'base64'); } catch (_) { return null; }
+}
+
 module.exports = (app, { db }) => {
   // =========================================================================
   // MỘT HÀM DUY NHẤT QUYẾT ĐỊNH AI ĐỌC ĐƯỢC BÀI NÀO
@@ -600,6 +631,127 @@ module.exports = (app, { db }) => {
   }
 
   // =========================================================================
+  // KHO MẪU — văn phòng nạp từ tệp Word, sửa từng tuần (Đ281, U5)
+  // =========================================================================
+  //
+  // Hàm phụ đặt TRƯỚC đường đầu tiên của tệp: bộ canh quyền dữ liệu bé cắt mỗi
+  // đường tới đường kế tiếp, nên hàm nằm giữa hai đường là bị tính vào đường
+  // đứng trước nó.
+  function chiKhoMau(user) {
+    return !!user && user.role === 'admin' && CHUC_VU_KHO_MAU.includes(db.chucVu(user));
+  }
+  function chanNeuKhongQuanLyMau(req, res) {
+    if (chiKhoMau(req.user)) return false;
+    res.status(403).json({
+      error: 'Kho mẫu và Lịch dự kiến dành cho văn phòng, quản lý cơ sở và ban giám hiệu.',
+    });
+    return true;
+  }
+  function soNguyen(v, tu, den) {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= tu && n <= den ? n : null;
+  }
+  const O_MON = ['ten', 'chuDe', 'hocGi', 'tuVung', 'oNha'];
+  function lamSachMon(ds) {
+    if (!Array.isArray(ds)) return { loi: 'Phần các môn gửi lên chưa đúng dạng — tải lại màn rồi thử lại nhé' };
+    const mon = ds.map((m) => {
+      const o = m && typeof m === 'object' ? m : {};
+      return {
+        ten: chuoi(o.ten, TOI_DA_TEN_MON),
+        chuDe: chuoi(o.chuDe, TOI_DA_CHU_MAU),
+        hocGi: chuoi(o.hocGi, TOI_DA_CHU_MAU),
+        tuVung: chuoi(o.tuVung, TOI_DA_CHU_MAU),
+        oNha: chuoi(o.oNha, TOI_DA_CHU_MAU),
+      };
+    }).filter(m => O_MON.some(k => m[k]));
+    if (!mon.length) return { loi: 'Mẫu cần ít nhất một môn' };
+    if (mon.length > TOI_DA_MON_MAU) return { loi: `Mỗi mẫu tối đa ${TOI_DA_MON_MAU} môn` };
+    if (mon.some(m => !m.ten)) return { loi: 'Mỗi môn cần một tên, ví dụ: Mathematics' };
+    return { mon };
+  }
+  // Trả { mau } hoặc { loi }. `cu` = mẫu đang sửa: loại / lứa / block / tuần
+  // là KHOÁ của mẫu, không đổi khi sửa.
+  function lamSachMau(b, cu) {
+    const o = b || {};
+    const khoa = cu ? { loai: cu.loai, lua: cu.lua, soBlock: cu.soBlock, soTuan: cu.soTuan } : {
+      loai: chuoi(o.loai, 20),
+      lua: chuoi(o.lua, 5),
+      soBlock: soNguyen(o.soBlock, 1, SO_BLOCK_TOI_DA),
+      soTuan: soNguyen(o.soTuan, 1, SO_TUAN_TOI_DA),
+    };
+    if (!LOAI_MAU.includes(khoa.loai)) return { loi: 'Loại mẫu chỉ có Letter for Parent hoặc Cambridge Weekly Plan' };
+    if (!LUA_MAU.includes(khoa.lua)) return { loi: 'Lứa chỉ có 3–4, 4–5 hoặc 5–6 tuổi' };
+    if (!khoa.soBlock) return { loi: `Block từ 1 tới ${SO_BLOCK_TOI_DA}` };
+    if (!khoa.soTuan) return { loi: `Tuần trong block từ 1 tới ${SO_TUAN_TOI_DA}` };
+    const m = lamSachMon(o.mon);
+    if (m.loi) return m;
+    return {
+      mau: {
+        ...khoa,
+        chuDeBlock: chuoi(o.chuDeBlock !== undefined ? o.chuDeBlock : (cu || {}).chuDeBlock, 200),
+        laOnTap: (o.laOnTap !== undefined ? !!o.laOnTap : !!(cu || {}).laOnTap) ? 1 : 0,
+        sapToi: chuoi(o.sapToi !== undefined ? o.sapToi : (cu || {}).sapToi, TOI_DA_CHU_MAU),
+        mon: m.mon,
+      },
+    };
+  }
+  function monCuaMau(ids) {
+    const ra = new Map(ids.map(id => [id, []]));
+    for (let i = 0; i < ids.length; i += 400) {
+      const lo = ids.slice(i, i + 400);
+      const marks = lo.map(() => '?').join(',');
+      for (const r of db.all('cambridge_mau_mon',
+        `SELECT * FROM cambridge_mau_mon WHERE mauId IN (${marks}) ORDER BY mauId, thuTu`, lo)) {
+        ra.get(r.mauId).push({ ten: r.ten, chuDe: r.chuDe, hocGi: r.hocGi, tuVung: r.tuVung, oNha: r.oNha });
+      }
+    }
+    return ra;
+  }
+  function mauTheoKhoa(loai, lua, soBlock, soTuan) {
+    return db.first('cambridge_mau',
+      'SELECT * FROM cambridge_mau WHERE loai = ? AND lua = ? AND soBlock = ? AND soTuan = ?',
+      [loai, lua, soBlock, soTuan]) || null;
+  }
+  function vePhiaMau(m, mon, dayDu) {
+    return {
+      id: m.id, loai: m.loai, tenLoai: TEN_LOAI[m.loai] || m.loai,
+      lua: m.lua, tenLua: TEN_LUA_TUOI[m.lua] || m.lua, ey: TEN_EY[m.lua] || '',
+      soBlock: m.soBlock, soTuan: m.soTuan, chuDeBlock: m.chuDeBlock, laOnTap: !!m.laOnTap,
+      sapToi: m.sapToi, nguon: m.nguon, tenTep: m.tenTep, daSuaTay: !!m.daSuaTay, active: !!m.active,
+      nguoiSuaTen: tenNguoi(m.nguoiSua), capNhatLuc: m.capNhatLuc,
+      ...(dayDu ? { mon } : { monTen: mon.map(x => x.ten) }),
+    };
+  }
+  // Ghi một mẫu (mới hoặc sửa) cùng các môn của nó. Gọi trong giao dịch.
+  function ghiMau(id, mau, them) {
+    const luc = new Date().toISOString();
+    const { mon, ...goc } = mau;
+    if (them.moi) {
+      db.insert('cambridge_mau', {
+        id, ...goc, nguon: them.nguon, tenTep: them.tenTep || '', daSuaTay: them.daSuaTay ? 1 : 0,
+        active: 1, nguoiSua: them.nguoi, taoLuc: luc, capNhatLuc: luc,
+      });
+    } else {
+      db.update('cambridge_mau', id, {
+        chuDeBlock: goc.chuDeBlock, laOnTap: goc.laOnTap, sapToi: goc.sapToi,
+        ...(them.nguon ? { nguon: them.nguon } : {}),
+        ...(them.tenTep !== undefined ? { tenTep: them.tenTep } : {}),
+        daSuaTay: them.daSuaTay ? 1 : 0, nguoiSua: them.nguoi, capNhatLuc: luc,
+      });
+    }
+    db.run('DELETE FROM cambridge_mau_mon WHERE mauId = ?', [id]);
+    mon.forEach((x, i) => db.insert('cambridge_mau_mon', {
+      mauId: id, thuTu: i + 1, ten: x.ten, chuDe: x.chuDe, hocGi: x.hocGi, tuVung: x.tuVung, oNha: x.oNha, sapToi: '',
+    }));
+  }
+  // Mẫu đang có và mục vừa đọc từ tệp có nói cùng một điều không.
+  function giongMau(cu, monCu, muc) {
+    if ((cu.chuDeBlock || '') !== (muc.chuDeBlock || '') || !!cu.laOnTap !== !!muc.laOnTap
+      || (cu.sapToi || '') !== (muc.sapToi || '') || monCu.length !== muc.mon.length) return false;
+    return monCu.every((m, i) => O_MON.every(k => (m[k] || '') === (muc.mon[i][k] || '')));
+  }
+
+  // =========================================================================
   // ĐỌC
   // =========================================================================
   app.get('/api/cambridge', (req, res) => {
@@ -691,6 +843,9 @@ module.exports = (app, { db }) => {
       luaTuoi: LUA_TUOI.map(ma => ({ ma, ten: TEN_LUA_TUOI[ma] })),
       ...(cacCon ? { luaTuoiCuaCon: cacCon.map(c => ({ ...c, tenLuaTuoi: tenLuaCuaBe(c.luaTuoi) })) } : {}),
       duocDang: req.user.role === 'admin',
+      // Người mở được Kho mẫu (Đ281). Marketing đăng / đọc bài được nhưng không
+      // soạn mẫu cho cả năm.
+      quanLyMau: chiKhoMau(req.user),
       // Danh mục để văn phòng dựng ô chọn phạm vi. Chỉ gửi cho người đăng
       // được — danh sách nhóm và cơ sở của cả trường không việc gì phải đi ra
       // màn hình của gia đình.
@@ -700,6 +855,151 @@ module.exports = (app, { db }) => {
         coSo: db.campuses().map(c => ({ id: c.id, name: c.name })),
       } : {}),
     });
+  });
+
+  // ---- Kho mẫu (Đ281, U5) ----
+  app.get('/api/cambridge/kho-mau', requireRole('teacher', 'admin'), (req, res) => {
+    if (chanNeuKhongQuanLyMau(req, res)) return;
+    const loc = [];
+    const thamSo = [];
+    const loai = String(req.query.loai || '');
+    const lua = String(req.query.lua || '');
+    const soBlock = soNguyen(req.query.soBlock, 1, SO_BLOCK_TOI_DA);
+    if (LOAI_MAU.includes(loai)) { loc.push('loai = ?'); thamSo.push(loai); }
+    if (LUA_MAU.includes(lua)) { loc.push('lua = ?'); thamSo.push(lua); }
+    if (soBlock) { loc.push('soBlock = ?'); thamSo.push(soBlock); }
+    const ca = db.all('cambridge_mau',
+      `SELECT * FROM cambridge_mau ${loc.length ? `WHERE ${loc.join(' AND ')}` : ''}
+        ORDER BY loai, lua, soBlock, soTuan`, thamSo);
+    const hienAn = req.query.an === '1';
+    const ds = ca.filter(m => hienAn || m.active);
+    const mon = monCuaMau(ds.map(m => m.id));
+    res.json({
+      mau: ds.map(m => vePhiaMau(m, mon.get(m.id) || [], false)),
+      soAn: ca.filter(m => !m.active).length,
+      blocks: [...new Set(db.all('cambridge_mau', 'SELECT DISTINCT soBlock FROM cambridge_mau ORDER BY soBlock')
+        .map(r => r.soBlock))],
+      loai: LOAI_MAU.map(ma => ({ ma, ten: TEN_LOAI[ma] })),
+      lua: LUA_MAU.map(ma => ({ ma, ten: TEN_LUA_TUOI[ma], ey: TEN_EY[ma] })),
+    });
+  });
+
+  // Nạp nhiều tệp Word một lượt. `luu: false` (mặc định) chỉ XEM TRƯỚC — không
+  // ghi gì. `luu: true` ghi cả lô trong MỘT giao dịch: hỏng giữa chừng thì
+  // không mẫu nào bị ghi dở. Nạp lại cùng tệp không nhân đôi (khoá loại · lứa ·
+  // block · tuần); mẫu văn phòng đã sửa tay thì giữ nguyên, trừ khi chọn
+  // `ghiDe`.
+  app.post('/api/cambridge/kho-mau/nap-word', requireRole('teacher', 'admin'), (req, res) => {
+    if (chanNeuKhongQuanLyMau(req, res)) return;
+    const b = req.body || {};
+    const ds = b.tep;
+    if (!Array.isArray(ds) || !ds.length) return res.status(400).json({ error: 'Chưa chọn tệp nào' });
+    if (ds.length > TOI_DA_TEP_NAP) {
+      return res.status(400).json({ error: `Mỗi lượt nạp tối đa ${TOI_DA_TEP_NAP} tệp — chia thành nhiều lượt nhé` });
+    }
+    const luu = b.luu === true;
+    const ghiDe = b.ghiDe === true;
+    const tong = { moi: 0, capNhat: 0, giuSuaTay: 0, giong: 0, trung: 0 };
+    const viec = [];
+    const daThay = new Set();
+    const tep = ds.map((t) => {
+      const ten = chuoi((t || {}).ten, TOI_DA_TEN_TEP) || 'tep.docx';
+      if (!/\.docx$/i.test(ten)) return { ten, loi: 'Chỉ nhận tệp Word dạng .docx' };
+      const buf = docBase64(t);
+      if (!buf) return { ten, loi: 'Không đọc được tệp này — chọn lại tệp rồi nạp lại.' };
+      const r = docTepMau(buf, ten);
+      if (r.loi) return { ten, loi: r.loi };
+      const muc = r.muc.map((x) => {
+        const sach = lamSachMon(x.mon);
+        const mau = {
+          loai: r.loai, lua: r.lua, soBlock: x.soBlock, soTuan: x.soTuan,
+          chuDeBlock: chuoi(x.chuDeBlock, 200), laOnTap: x.laOnTap ? 1 : 0,
+          sapToi: chuoi(x.sapToi, TOI_DA_CHU_MAU), mon: sach.mon || [],
+        };
+        const ra = { soBlock: x.soBlock, soTuan: x.soTuan, chuDeBlock: mau.chuDeBlock, laOnTap: !!x.laOnTap, soMon: mau.mon.length };
+        const khoa = `${r.loai}|${r.lua}|${x.soBlock}|${x.soTuan}`;
+        if (sach.loi || !soNguyen(x.soBlock, 1, SO_BLOCK_TOI_DA) || !soNguyen(x.soTuan, 1, SO_TUAN_TOI_DA)) {
+          return { ...ra, trangThai: 'loi', loi: sach.loi || 'Số block hoặc số tuần nằm ngoài khoảng app nhận' };
+        }
+        if (daThay.has(khoa)) { tong.trung += 1; return { ...ra, trangThai: 'trung' }; }
+        daThay.add(khoa);
+        const cu = mauTheoKhoa(r.loai, r.lua, x.soBlock, x.soTuan);
+        if (!cu) {
+          tong.moi += 1;
+          viec.push({ id: db.nextId('cmau'), mau, moi: true, tenTep: ten });
+          return { ...ra, trangThai: 'moi' };
+        }
+        if (cu.daSuaTay && !ghiDe) { tong.giuSuaTay += 1; return { ...ra, id: cu.id, trangThai: 'giu-sua-tay' }; }
+        if (giongMau(cu, monCuaMau([cu.id]).get(cu.id), mau)) { tong.giong += 1; return { ...ra, id: cu.id, trangThai: 'giong' }; }
+        tong.capNhat += 1;
+        viec.push({ id: cu.id, mau, moi: false, tenTep: ten });
+        return { ...ra, id: cu.id, trangThai: 'cap-nhat' };
+      });
+      return {
+        ten, loai: r.loai, tenLoai: TEN_LOAI[r.loai], lua: r.lua, tenLua: TEN_LUA_TUOI[r.lua], ey: TEN_EY[r.lua],
+        canhBao: r.canhBao || [], muc,
+      };
+    });
+    if (luu && viec.length) {
+      db.tx(() => {
+        for (const v of viec) {
+          ghiMau(v.id, v.mau, { moi: v.moi, nguon: 'word', tenTep: v.tenTep, daSuaTay: false, nguoi: req.user.id });
+        }
+      });
+      db.audit(req.user.id, 'cambridge-kho-mau-nap', '', { tep: tep.map(t => t.ten), ...tong, ghiDe });
+    }
+    res.json({ luu: luu && viec.length > 0, ghiDe, tep, tong });
+  });
+
+  app.get('/api/cambridge/kho-mau/:id', requireRole('teacher', 'admin'), (req, res) => {
+    if (chanNeuKhongQuanLyMau(req, res)) return;
+    const m = db.first('cambridge_mau', 'SELECT * FROM cambridge_mau WHERE id = ?', [chuoi(req.params.id, 40)]);
+    if (!m) return res.status(404).json({ error: 'Không tìm thấy mẫu này' });
+    res.json(vePhiaMau(m, monCuaMau([m.id]).get(m.id), true));
+  });
+
+  app.post('/api/cambridge/kho-mau', requireRole('teacher', 'admin'), (req, res) => {
+    if (chanNeuKhongQuanLyMau(req, res)) return;
+    const s = lamSachMau(req.body, null);
+    if (s.loi) return res.status(400).json({ error: s.loi });
+    const cu = mauTheoKhoa(s.mau.loai, s.mau.lua, s.mau.soBlock, s.mau.soTuan);
+    if (cu) {
+      return res.status(409).json({
+        error: `Đã có mẫu ${TEN_EY[s.mau.lua]} · Block ${s.mau.soBlock} · Tuần ${s.mau.soTuan} `
+          + `của ${TEN_LOAI[s.mau.loai]}${cu.active ? '' : ' (đang ẩn)'} — mở mẫu ấy ra để sửa.`,
+        id: cu.id,
+      });
+    }
+    const id = db.nextId('cmau');
+    db.tx(() => ghiMau(id, s.mau, { moi: true, nguon: 'tay', daSuaTay: true, nguoi: req.user.id }));
+    db.audit(req.user.id, 'cambridge-kho-mau-tao', id, { loai: s.mau.loai, lua: s.mau.lua });
+    const m = db.first('cambridge_mau', 'SELECT * FROM cambridge_mau WHERE id = ?', [id]);
+    res.status(201).json(vePhiaMau(m, monCuaMau([id]).get(id), true));
+  });
+
+  app.put('/api/cambridge/kho-mau/:id', requireRole('teacher', 'admin'), (req, res) => {
+    if (chanNeuKhongQuanLyMau(req, res)) return;
+    const cu = db.first('cambridge_mau', 'SELECT * FROM cambridge_mau WHERE id = ?', [chuoi(req.params.id, 40)]);
+    if (!cu) return res.status(404).json({ error: 'Không tìm thấy mẫu này' });
+    const s = lamSachMau(req.body, cu);
+    if (s.loi) return res.status(400).json({ error: s.loi });
+    db.tx(() => ghiMau(cu.id, s.mau, { moi: false, daSuaTay: true, nguoi: req.user.id }));
+    db.audit(req.user.id, 'cambridge-kho-mau-sua', cu.id, {});
+    const m = db.first('cambridge_mau', 'SELECT * FROM cambridge_mau WHERE id = ?', [cu.id]);
+    res.json(vePhiaMau(m, monCuaMau([cu.id]).get(cu.id), true));
+  });
+
+  // Ẩn / hiện một mẫu. KHÔNG có đường xoá: mẫu ẩn vẫn nằm nguyên, bài đã gửi từ
+  // nó vẫn giữ bản chụp, và văn phòng bấm "Hiện lại" là dùng tiếp được.
+  app.post('/api/cambridge/kho-mau/:id/an', requireRole('teacher', 'admin'), (req, res) => {
+    if (chanNeuKhongQuanLyMau(req, res)) return;
+    const cu = db.first('cambridge_mau', 'SELECT * FROM cambridge_mau WHERE id = ?', [chuoi(req.params.id, 40)]);
+    if (!cu) return res.status(404).json({ error: 'Không tìm thấy mẫu này' });
+    const an = (req.body || {}).an !== false;
+    db.update('cambridge_mau', cu.id, { active: an ? 0 : 1, nguoiSua: req.user.id, capNhatLuc: new Date().toISOString() });
+    if (an) db.audit(req.user.id, 'cambridge-kho-mau-an', cu.id, {});
+    else db.audit(req.user.id, 'cambridge-kho-mau-hien', cu.id, {});
+    res.json({ ok: true, id: cu.id, active: !an });
   });
 
   // Ảnh của một bài. ĐI QUA CANH QUYỀN, không phục vụ tĩnh: một tờ Home
