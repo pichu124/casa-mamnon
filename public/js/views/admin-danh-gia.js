@@ -284,8 +284,11 @@ Object.assign(App.views.admin, {
   //
   // Montessori & KNS, Cambridge và Thể chất mỗi bên một thang. Thẻ tự chứa
   // như thẻ bộ mức ở trên, id tiền tố `ad-tct-`, tự gọi GET riêng: thẻ này
-  // hỏng thì thẻ bộ mức vẫn vẽ. Chốt thật (chữ cấm cả tiếng Anh, "Chưa quan
-  // sát thấy" không ẩn được, số mức, trùng chữ) nằm ở `ghiBoMucCt` máy chủ.
+  // hỏng thì thẻ bộ mức vẫn vẽ. Chốt thật (chữ cấm cả tiếng Anh, số mức,
+  // trùng chữ) nằm ở `ghiBoMucCt` máy chủ.
+  //
+  // Ba thang chỉ có các mức của trường, không có "Chưa quan sát thấy" (chủ dự
+  // án chốt 09/12/2026); mức ấy vẫn ở bộ mức chung ngay trên.
   //
   // "Tháng sau" là VAI của mức — dạy mới, ôn tập, hay vào Bài đã hoàn thành —
   // không phải một bậc để cộng hay so (QUY TẮC 4).
@@ -319,8 +322,7 @@ Object.assign(App.views.admin, {
           Cambridge dùng), câu <b>diễn giải</b>, và <b>tháng sau</b> làm gì với bài ở mức ấy.
           <div class="mt-8">
             Thang <b>dùng chung cho cả ba cơ sở</b>. Mức đã dùng không bị xoá: bấm Ẩn thì mức chỉ
-            không còn trong ô chọn mới. Mức "Chưa quan sát thấy" luôn phải còn: cô chưa có dịp thấy,
-            không phải con không làm được.
+            không còn trong ô chọn mới.
           </div>
         </div>
         <div class="seg seg-tab mt-8" id="ad-tct-tabs">
@@ -382,7 +384,6 @@ Object.assign(App.views.admin, {
     if (!vung) return;
     const ds = this._thangCt[this._ctThang] || [];
     const tenVai = (v) => (this.VAI_TRO_THANG.find(([k]) => k === v) || ['', ''])[1];
-    const CQS = 'chua-quan-sat-thay';
     if (!sua) {
       vung.innerHTML = ds.map(m => `
         <div class="list-row ad-tct-muc" data-ma="${UI.esc(m.ma)}"><div class="row-main">
@@ -393,14 +394,11 @@ Object.assign(App.views.admin, {
         </div></div>`).join('');
       return;
     }
-    vung.innerHTML = ds.map((m, i) => {
-      const laCqs = m.ma === CQS;
-      return `
-      <div class="ad-tct-muc" data-i="${i}" data-ma="${UI.esc(m.ma)}"
-        style="border-top:1px solid var(--line);padding:10px 0;margin-top:8px${laCqs ? ';background:var(--bg-2);padding-left:8px;padding-right:8px;border-radius:var(--r-xs)' : ''}">
+    vung.innerHTML = ds.map((m, i) => `
+      <div class="ad-tct-muc" data-i="${i}" data-ma="${UI.esc(m.ma)}" style="border-top:1px solid var(--line);padding:10px 0;margin-top:8px">
         <div class="field" style="margin:0;display:flex;gap:8px">
           <input class="ad-tct-kytu" value="${UI.esc(m.kyTu)}" maxlength="${UI.esc(String(gh.kyTu || 4))}"
-            aria-label="Ký tự" placeholder="${laCqs ? 'Không' : 'Ký tự'}" style="width:76px;flex:none">
+            aria-label="Ký tự" placeholder="Ký tự" style="width:76px;flex:none">
           <input class="ad-tct-nhan" value="${UI.esc(m.nhan)}" maxlength="${UI.esc(String(gh.nhan || 40))}"
             aria-label="Tiếng Việt" placeholder="Tiếng Việt" style="flex:1;min-width:0;width:auto">
         </div>
@@ -419,13 +417,10 @@ Object.assign(App.views.admin, {
           </select>
         </div>
         <div class="flex mt-8" style="gap:6px;flex-wrap:wrap;align-items:center">
-          ${laCqs
-    ? '<span class="muted small">Luôn giữ — không ẩn được</span>'
-    : `<button class="btn sm outline" data-an="${i}">${m.an ? 'Hiện lại' : 'Ẩn'}</button>`}
+          <button class="btn sm outline" data-an="${i}">${m.an ? 'Hiện lại' : 'Ẩn'}</button>
           ${m.an ? UI.badge('Đã ẩn', 'gray') : ''}${m.ma ? '' : UI.badge('Mức mới', 'blue')}
         </div>
-      </div>`;
-    }).join('');
+      </div>`).join('');
     for (const b of vung.querySelectorAll('[data-an]')) {
       b.onclick = () => {
         this.docThangCt(vung);
@@ -458,9 +453,8 @@ Object.assign(App.views.admin, {
       return `Thang đang dùng cần từ ${sh.itNhat} đến ${sh.nhieuNhat} mức (không kể mức đã ẩn). Hiện có ${hien}.`;
     }
     for (const m of ds) {
-      if (!m.nhan || !m.nhanEn) return 'Mỗi mức cần đủ chữ tiếng Việt và chữ English.';
-      if (!m.kyTu && m.ma !== 'chua-quan-sat-thay') return `Mức "${m.nhan}" cần một ký tự.`;
-      if (m.kyTu && !/^\p{L}+$/u.test(m.kyTu)) return `Ký tự "${m.kyTu}" chỉ gồm chữ cái — không số, không dấu cộng, không phần trăm.`;
+      if (!m.kyTu || !m.nhan || !m.nhanEn) return 'Mỗi mức cần đủ ký tự, chữ tiếng Việt và chữ English.';
+      if (!/^\p{L}+$/u.test(m.kyTu)) return `Ký tự "${m.kyTu}" chỉ gồm chữ cái — không số, không dấu cộng, không phần trăm.`;
       if (/\d|%/.test(`${m.nhan} ${m.nhanEn} ${m.dienGiai}`)) return `Mức "${m.nhan}": chữ và diễn giải không mang con số hay phần trăm.`;
     }
     return null;

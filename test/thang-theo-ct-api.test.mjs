@@ -7,8 +7,11 @@
 //   [2] Ban giám hiệu sửa nhãn mức S của Cambridge: 200, đọc lại thấy chữ mới;
 //       hai thang kia và bộ mức chung không đổi; thêm được mức mới.
 //   [3] Quản lý bị khoá một cơ sở, cô, gia đình: 403 và sổ không đổi.
-//   [4] Chữ xếp loại (tiếng Việt, tiếng Anh), ẩn "Chưa quan sát thấy",
-//       chương trình lạ: 400 bằng câu tiếng Việt, sổ không đổi.
+//   [4] Chữ xếp loại (tiếng Việt, tiếng Anh, "Chưa đạt"), ẩn tới dưới hai
+//       mức, chương trình lạ: 400 bằng câu tiếng Việt, sổ không đổi.
+//
+// Ba thang chỉ có bốn mức của trường, không có "Chưa quan sát thấy"; mức S
+// Cambridge mặc định "Đạt yêu cầu" (chủ dự án chốt 09/12/2026).
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
   khoaVaoCoSo, datChucVu,
@@ -57,11 +60,17 @@ try {
     const ct = goc.boMucCt || {};
     check('boMucCt có đúng ba chương trình', Object.keys(ct).sort().join(',') === 'chu-nhiem,nuoc-ngoai,the-chat', Object.keys(ct));
     const ky = (ds) => (ds || []).filter(m => !m.an).map(m => m.kyTu).join(' ');
-    check('Montessori: NA · (Chưa quan sát thấy) · P · W · M', ky(ct['chu-nhiem']) === 'NA  P W M', ky(ct['chu-nhiem']));
+    check('Montessori đang hiện: NA P W M', ky(ct['chu-nhiem']) === 'NA P W M', ky(ct['chu-nhiem']));
+    check('Cambridge đang hiện: NA W S M', ky(ct['nuoc-ngoai']) === 'NA W S M', ky(ct['nuoc-ngoai']));
+    check('Thể chất đang hiện: NA N S M', ky(ct['the-chat']) === 'NA N S M', ky(ct['the-chat']));
+    check('không thang nào có "Chưa quan sát thấy"',
+      Object.values(ct).flat().every(m => m.ma !== 'chua-quan-sat-thay' && m.nhan !== 'Chưa quan sát thấy'));
     check('Montessori có mức P "Đã giới thiệu"',
       (ct['chu-nhiem'] || []).some(m => m.kyTu === 'P' && m.nhan === 'Đã giới thiệu' && m.ma === 'da-gioi-thieu'));
-    check('Cambridge có mức S, chữ tiếng Anh "Strong progress"',
-      (ct['nuoc-ngoai'] || []).some(m => m.ma === 'da-vung' && m.kyTu === 'S' && m.nhanEn === 'Strong progress'));
+    check('Montessori còn "Đã vững" ở dạng ẩn',
+      (ct['chu-nhiem'] || []).some(m => m.ma === 'da-vung' && m.nhan === 'Đã vững' && m.an === true));
+    check('Cambridge: mức S "Đạt yêu cầu" / "Strong progress"',
+      (ct['nuoc-ngoai'] || []).some(m => m.ma === 'da-vung' && m.kyTu === 'S' && m.nhan === 'Đạt yêu cầu' && m.nhanEn === 'Strong progress'));
     check('P.E: N là "Đang hình thành"',
       (ct['the-chat'] || []).some(m => m.kyTu === 'N' && m.nhan === 'Đang hình thành'));
     check('mọi mức mang vai trò dạy mới / ôn tập / đã hoàn thành, không mang con số',
@@ -80,6 +89,9 @@ try {
     check('thang Montessori không đổi', JSON.stringify(sau.boMucCt['chu-nhiem']) === JSON.stringify(goc.boMucCt['chu-nhiem']));
     check('thang P.E không đổi', JSON.stringify(sau.boMucCt['the-chat']) === JSON.stringify(goc.boMucCt['the-chat']));
     check('bộ mức chung không đổi từng chữ', JSON.stringify(sau.boMuc) === JSON.stringify(goc.boMuc));
+    const rLai = await ghi('nuoc-ngoai', doiS(sau.boMucCt['nuoc-ngoai'], 'Đạt yêu cầu', 'Strong progress'));
+    const sLai = (await doc()).boMucCt['nuoc-ngoai'].find(m => m.ma === 'da-vung');
+    check('ghi lại "Đạt yêu cầu" qua đường API: 200', rLai.status === 200 && sLai.nhan === 'Đạt yêu cầu', rLai.status + ' ' + JSON.stringify(rLai.data));
 
     const moi = [...gui(sau.boMucCt['chu-nhiem']), {
       kyTu: 'TL', nhan: 'Tự làm', nhanEn: 'Independent', dienGiai: 'Con tự lấy giáo cụ và tự làm.', an: false, vaiTro: 'hoan-thanh',
@@ -122,9 +134,11 @@ try {
     check('chữ xếp loại tiếng Anh: 400', r2.status === 400 && /tiếng Anh/.test(r2.data.error || ''), r2.status + ' ' + JSON.stringify(r2.data));
     const r3 = await ghi('nuoc-ngoai', doiS(ds, 'Đạt 80%'));
     check('phần trăm: 400', r3.status === 400, r3.status);
-    const r4 = await ghi('nuoc-ngoai', gui(ds).map(m => (m.ma === 'chua-quan-sat-thay' ? { ...m, an: true } : m)));
-    check('ẩn "Chưa quan sát thấy": 400, nói rõ mức này luôn phải còn',
-      r4.status === 400 && /luôn phải còn/.test(r4.data.error || ''), r4.status + ' ' + JSON.stringify(r4.data));
+    const r5 = await ghi('nuoc-ngoai', doiS(ds, 'Chưa đạt'));
+    check('"Chưa đạt": 400 — ngoại lệ chỉ là nguyên cụm "Đạt yêu cầu"', r5.status === 400, r5.status + ' ' + JSON.stringify(r5.data));
+    const r4 = await ghi('nuoc-ngoai', gui(ds).map(m => (m.ma === 'chua-day' ? m : { ...m, an: true })));
+    check('ẩn tới chỉ còn một mức: 400, nói rõ cần từ 2 mức',
+      r4.status === 400 && /từ 2 đến 8 mức/.test(r4.data.error || ''), r4.status + ' ' + JSON.stringify(r4.data));
     for (const ct of ['constructor', '__proto__', 'tieng-anh', '']) {
       const r = await ghi(ct, gui(ds));
       check(`chương trình lạ "${ct}": 400 bằng tiếng Việt, không phải lỗi máy chủ`,

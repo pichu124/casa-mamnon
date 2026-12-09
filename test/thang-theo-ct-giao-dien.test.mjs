@@ -5,8 +5,10 @@
 //
 //   [1] Hiệu trưởng mở Cài đặt đánh giá: thẻ có ba tab; tab Montessori có mức
 //       P; mỗi dòng có Ký tự / Tiếng Việt / English / Diễn giải / Tháng sau /
-//       Ẩn; "Chưa quan sát thấy" không có nút Ẩn, nền xám; không %, không
-//       điểm; không cuộn ngang; thẻ bộ mức chung vẫn còn.
+//       Ẩn; mỗi thang bốn mức đang hiện, không có "Chưa quan sát thấy"
+//       (chủ dự án chốt 09/12/2026), Montessori còn "Đã vững" ở dạng ẩn;
+//       Cambridge S mặc định "Đạt yêu cầu"; không %, không điểm; không cuộn
+//       ngang; thẻ bộ mức chung vẫn còn.
 //   [2] Sửa chữ mức S ở tab Cambridge, Lưu, tải lại trang: chữ mới còn.
 //   [3] Chữ xếp loại: máy chủ từ chối, màn hiện câu giải thích, sổ không đổi.
 //   [4] Thêm một mức mới ở tab Thể chất, lưu được.
@@ -90,14 +92,25 @@ try {
       vai.join(' · ') === 'Dạy mới · Ôn tập · Vào Bài đã hoàn thành', vai);
     check('mức P: tháng sau Ôn tập', await p.locator('.ad-tct-vt').inputValue() === 'on-tap');
     check('mức P có nút Ẩn', await p.locator('[data-an]').count() === 1);
-    const cqs = dong(page, 'chua-quan-sat-thay');
-    check('"Chưa quan sát thấy" KHÔNG có nút Ẩn, ghi "Luôn giữ"',
-      await cqs.locator('[data-an]').count() === 0 && /Luôn giữ/.test(await cqs.innerText()));
-    const nen = await cqs.evaluate(e => getComputedStyle(e).backgroundColor);
-    check('"Chưa quan sát thấy" nền xám trung tính, không đỏ, không cam', (() => {
-      const [r, g, b] = (nen.match(/\d+/g) || []).map(Number);
-      return r !== undefined && Math.max(r, g, b) - Math.min(r, g, b) < 24 && !(r === 0 && g === 0 && b === 0);
-    })(), nen);
+    const dangHien = async () => {
+      const ra = [];
+      for (const d of await page.locator('#ad-tct-ds .ad-tct-muc').all()) {
+        if ((await d.locator('[data-an]').innerText()).trim() === 'Ẩn') ra.push(await d.locator('.ad-tct-kytu').inputValue());
+      }
+      return ra.join(' ');
+    };
+    check('Montessori: bốn mức đang hiện NA P W M', await dangHien() === 'NA P W M', await dangHien());
+    check('Montessori còn "Đã vững" ở dạng ẩn, có nút Hiện lại',
+      /Đã ẩn/.test(await dong(page, 'da-vung').innerText())
+      && (await dong(page, 'da-vung').locator('[data-an]').innerText()).trim() === 'Hiện lại');
+    check('không có dòng "Chưa quan sát thấy"', await page.locator('#ad-tct-ds .ad-tct-muc[data-ma="chua-quan-sat-thay"]').count() === 0
+      && !/Chưa quan sát thấy/.test(await page.locator('#ad-tct').innerText()));
+    await chonCt(page, 'nuoc-ngoai');
+    check('Cambridge: bốn mức NA W S M, S là "Đạt yêu cầu"', await dangHien() === 'NA W S M'
+      && await dong(page, 'da-vung').locator('.ad-tct-nhan').inputValue() === 'Đạt yêu cầu', await dangHien());
+    await chonCt(page, 'the-chat');
+    check('Thể chất: bốn mức NA N S M', await dangHien() === 'NA N S M', await dangHien());
+    await chonCt(page, 'chu-nhiem');
     const tho = await page.locator('#ad-tct').innerText();
     check('không phần trăm, không điểm, không xếp hạng', !/%|điểm|xếp hạng|xếp loại/i.test(tho), tho.slice(0, 400));
     check('thẻ bộ mức chung vẫn còn ngay trên', await page.locator('#ad-ndg-bo-muc').count() === 1);
