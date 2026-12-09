@@ -196,6 +196,7 @@ Object.assign(App.views.admin, {
       'kehoachbe-dat-ca-nhom': 'Đặt kế hoạch cho cả nhóm',
       'kehoachbe-chep-thang': 'Chép kế hoạch tháng trước',
       'kehoachbe-nhin-lai': 'Ghi nhìn lại cuối tháng',
+      'kehoachbe-xuat-excel': 'Tải kế hoạch tháng của nhóm ra tệp Excel',
       'kehoachbe-sap-xep-bai': 'Sắp xếp thứ tự bài trong kho bài học',
       'kehoachbe-nap-bai': 'Nạp danh sách bài học từ tệp Excel',
       'kehoachbe-nap-lo-trinh': 'Nạp lộ trình Cambridge theo tuần từ tệp Excel',

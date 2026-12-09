@@ -216,6 +216,7 @@ App.views.kehoachbe = {
           </select>
         </div>
         <div class="muted small mt-8" id="kb-tong" style="line-height:1.6">${this.htmlTong(d.tong)}</div>
+        ${d.classId ? `<a class="btn outline block mt-8" id="kb-xuat-excel" href="#" download>📤 Xuất Excel để in</a>` : ''}
       </div>` : ''}
 
       <div id="kb-than"></div>`;
@@ -241,6 +242,14 @@ App.views.kehoachbe = {
         if (this._be) this._camThang = false;
         this._be = e.target.value;
         this.veLap(document.getElementById('kb-than'));
+      };
+    }
+    // Xuất Excel (09/12, mục 11): cả nhóm, hoặc đúng bé đang chọn.
+    const xuat = document.getElementById('kb-xuat-excel');
+    if (xuat) {
+      xuat.onclick = () => {
+        xuat.href = `/api/kehoachbe/xuat-excel?classId=${encodeURIComponent(d.classId)}&thang=${encodeURIComponent(this._thang)}`
+          + (this._be ? `&studentId=${encodeURIComponent(this._be)}` : '');
       };
     }
     const tabs = document.getElementById('kb-tabs');

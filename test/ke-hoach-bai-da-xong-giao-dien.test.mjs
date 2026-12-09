@@ -16,6 +16,7 @@
 //         Thành thạo", nằm bên trái chip (màn rộng);
 //       - "Đã học các tháng trước" chỉ còn Việc khác;
 //       - Lưu nháp không xoá bài nào của kế hoạch.
+//       - nút "Xuất Excel để in" tải tệp của đúng bé đang chọn (U13).
 //   [2] Khổ 390px: cột lịch sử xếp chồng trên chip, không tràn ngang.
 //   [3] Gia đình: đường của gia đình không có lichSuBai.
 //   Cuối cùng: không lỗi JavaScript.
@@ -163,6 +164,18 @@ try {
       /Việc khác các tháng trước/.test(lsViec) && /Xếp khối theo màu/.test(lsViec) && !/Tháp hồng|Rót nước/.test(lsViec), lsViec);
     const chu = await page.locator('#view').innerText();
     check('màn không có phần trăm', !/%/.test(chu));
+
+    // Nút "Xuất Excel" (U13, mục 11): đang chọn s1 thì tải tệp của đúng bé đó.
+    const nutXuat = page.locator('#kb-xuat-excel');
+    check('có nút "Xuất Excel để in"', await nutXuat.count() === 1 && /Xuất Excel/.test(await nutXuat.innerText()));
+    const [tai] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), nutXuat.click()]);
+    const tep = fs.readFileSync(await tai.path());
+    const xlsx = (await import('module')).createRequire(import.meta.url)(path.join(GOC, 'lib', 'xlsx.js'));
+    const bang = xlsx.doc(tep);
+    const beTrongTep = [...new Set(bang[0].hang.slice(1).map(h => h[0]))];
+    check('tải về tệp Excel đúng tháng, chỉ bé s1',
+      /xuat-excel\?classId=c1&thang=2026-12&studentId=s1$/.test(tai.url()) && bang[0].ten === 'Kế hoạch tháng' && beTrongTep.length === 1,
+      { url: tai.url(), beTrongTep });
 
     // Lưu nháp: kế hoạch tháng 12 giữ nguyên hai bài, không thêm Tháp hồng.
     await page.locator('#kb-luu').click();

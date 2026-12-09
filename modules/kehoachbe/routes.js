@@ -1847,6 +1847,178 @@ module.exports = (app, { db, modules }) => {
     });
   });
 
+  // XUẤT EXCEL KẾ HOẠCH THÁNG CỦA NHÓM (09/12, mục 11) — cho cô và quản lý
+  // in ra, ghi tay rồi đối chiếu. Cùng quyền với màn lập kế hoạch: xem được
+  // nhóm (`canAccessClass`); một bé (`studentId`) thì thêm quyền với bé và bé
+  // phải thuộc nhóm. Ba trang: kế hoạch tháng (mỗi bài một hàng, kèm lịch sử
+  // từ đầu năm học), Cambridge theo block chứa giữa tháng, chú giải ba thang.
+  // Không cột phần trăm, không cột đếm gì về bé (QUY TẮC 4).
+  const TEN_TRANG_THAI = { nhap: 'Nháp', 'cho-duyet': 'Chờ duyệt', 'da-duyet': 'Đã duyệt', 'tra-lai': 'Gửi lại cô sửa' };
+  const thangNgan = (t) => `T${Number(t.slice(5, 7))}`;
+  app.get('/api/kehoachbe/xuat-excel', requireRole('teacher', 'admin'), (req, res) => {
+    const classId = chuoi(req.query.classId, 40);
+    if (!classId) return res.status(400).json({ error: 'Chưa chọn nhóm lớp' });
+    if (!db.canAccessClass(req.user, classId)) {
+      return res.status(403).json({ error: 'Không có quyền xem kế hoạch của nhóm này' });
+    }
+    const thang = String(req.query.thang || '');
+    if (!THANG_RE.test(thang)) return res.status(400).json({ error: 'Tháng chưa đúng dạng' });
+    let dsBe = beCuaNhom(classId);
+    const studentId = chuoi(req.query.studentId, 40);
+    if (studentId) {
+      if (!db.canAccessStudent(req.user, studentId)) {
+        return res.status(403).json({ error: 'Không có quyền xem kế hoạch của bé này' });
+      }
+      dsBe = dsBe.filter(b => b.id === studentId);
+      if (!dsBe.length) return res.status(404).json({ error: 'Bé này không thuộc nhóm lớp đã chọn' });
+    }
+    const khaiLua = luaNhom.khaiCua(db, classId);
+    const lichSuBai = lichSuBaiCuaNhom(dsBe.map(b => b.id), thang);
+
+    // Chữ mức theo thang của chương trình; "Chưa quan sát thấy" (bản cũ) và
+    // mức ngoài thang trùng chữ của thang thì ghi nguyên chữ — cùng luật với
+    // tệp xuất của văn phòng (xuatbaocao).
+    const nhoMuc = new Map();
+    const mucCua = (ct, ma) => {
+      const khoa = `${ct}\n${ma}`;
+      if (!nhoMuc.has(khoa)) nhoMuc.set(khoa, ndg.timMucCt(db, ct, ma));
+      return nhoMuc.get(khoa);
+    };
+    const chuThang = new Map();
+    const trungThang = (ct, k) => {
+      if (!chuThang.has(ct)) chuThang.set(ct, new Set(ndg.boMucCt(db, ct).map(x => String(x.kyTu || '').toUpperCase())));
+      return chuThang.get(ct).has(String(k || '').toUpperCase());
+    };
+    const chuMuc = (ct, ma) => {
+      const m = ma ? mucCua(ct, ma) : null;
+      if (!m) return '';
+      if (!m.kyTu || ma === 'chua-quan-sat-thay' || (m.ngoaiThang && trungThang(ct, m.kyTu))) return m.nhan;
+      return `${m.kyTu} · ${m.nhan}`;
+    };
+    const tenGoc = (g) => (GOC_LINH_VUC.find(x => x[0] === g) || [g, g || ''])[1];
+    const thuTuGoc = (g) => { const i = MA_GOC.indexOf(g); return i < 0 ? MA_GOC.length : i; };
+    const tenNhan = (ma) => (NHAN_BAI.find(x => x[0] === ma) || [ma, ''])[1];
+    const tenTiep = (ma) => (TIEP_TUC.find(x => x[0] === ma) || [ma, ''])[1];
+    const tenKetLuan = (ma) => (KET_LUAN_BAI.find(x => x[0] === ma) || [ma, ''])[1];
+    const chuLichSu = (x) => (x ? x.thang.map(t => `${thangNgan(t.thang)} ${tenNhan(t.nhan).toLowerCase()}`).join(', ') : '');
+    const chuGanNhat = (x) => {
+      if (!x || !x.ganNhat) return '';
+      const g = x.ganNhat;
+      const chu = g.chuCai && g.mucDo !== 'chua-quan-sat-thay' ? `${g.chuCai} · ${g.ten}` : g.ten;
+      return `${chu} (${thangNgan(g.thang)})`;
+    };
+
+    const COT_THANG = ['Bé', 'Lứa', 'Chương trình', 'Lĩnh vực', 'Môn', 'Bài / việc', 'Tháng này', 'Các tháng trước',
+      'Gần nhất', 'Nhìn lại tháng này', 'Ghi chú', 'Trạng thái', 'Ghi chép tay'];
+    const hangThang = [COT_THANG];
+    for (const be of dsBe) {
+      const lua = luaKhoCuaBe(be.dob, thang, khaiLua);
+      const dau = [be.name, lua ? tenLuaDu(lua) : ''];
+      const k = db.first('kehoachbe_ke', 'SELECT * FROM kehoachbe_ke WHERE studentId = ? AND thang = ?', [be.id, thang]);
+      if (!k) { hangThang.push([...dau, '', '', '', 'Chưa lập kế hoạch tháng này', '', '', '', '', '', '', '']); continue; }
+      const tt = trangThaiCt(k);
+      const ls = lichSuBai.get(be.id) || {};
+      const dong = [
+        ...baiCuaKe(k.id).map(b => {
+          const ct = chuongTrinhCuaGoc(b.gocLinhVuc);
+          const nhinLai = [b.mucDo ? chuMuc(ct, b.mucDo) : tenKetLuan(b.ketQua), b.tiepTuc ? tenTiep(b.tiepTuc) : '']
+            .filter(Boolean).join(' — ');
+          return { goc: b.gocLinhVuc, ct, mon: b.linhVucCon ? tenConCua(b.linhVucCon) : '', ten: b.ten,
+            nhan: tenNhan(b.nhan), truoc: chuLichSu(ls[b.baiHocId]), ganNhat: chuGanNhat(ls[b.baiHocId]),
+            nhinLai, ghiChu: b.nhanXet || '' };
+        }),
+        ...mucCuaKe(k.id).map(m => {
+          const ct = chuongTrinhCuaGoc(m.gocLinhVuc);
+          return { goc: m.gocLinhVuc, ct, mon: '', ten: m.noiDung, nhan: 'Việc khác', truoc: '', ganNhat: '',
+            nhinLai: chuMuc(ct, m.ketQua), ghiChu: m.nhanXet || '' };
+        }),
+      ].map((d, i) => ({ ...d, i })).sort((a, b) => thuTuGoc(a.goc) - thuTuGoc(b.goc) || a.i - b.i);
+      if (!dong.length) {
+        hangThang.push([...dau, '', '', '', 'Kế hoạch tháng này chưa có bài', '', '', '', '', '', TEN_TRANG_THAI[k.trangThai] || 'Nháp', '']);
+      }
+      for (const d of dong) {
+        hangThang.push([...dau, nhomCo.CHUONG_TRINH[d.ct] || '', tenGoc(d.goc), d.mon, d.ten, d.nhan, d.truoc, d.ganNhat,
+          d.nhinLai, d.ghiChu, TEN_TRANG_THAI[tt[d.ct].trangThai] || 'Nháp', '']);
+      }
+    }
+
+    // CAMBRIDGE THEO BLOCK: block của bé chứa ngày 15 của tháng (tháng rơi vào
+    // kỳ nghỉ giữa hai block thì block cuối cùng chạm tháng đó).
+    const COT_BLOCK = ['Bé', 'Block', 'Môn', 'Tuần', 'Mã', 'Mục tiêu', 'Loại', 'Nhìn lại', 'Ở block sau', 'Ghi chú',
+      'Trạng thái', 'Ghi chép tay'];
+    const hangBlock = [COT_BLOCK];
+    const giuaThang = `${thang}-15`;
+    const dauThang = `${thang}-01`;
+    const cuoiThang = `${thang}-31`;
+    const soBlockDung = new Set();
+    const tenLoai = (ma) => (LOAI_MUC_TIEU.find(x => x[0] === ma) || [ma, ma || ''])[1];
+    const tenTiepBlock = (ma) => (TIEP_TUC_BLOCK.find(x => x[0] === ma) || [ma, ''])[1];
+    let bo = null;
+    try { damBaoCungCo(); bo = boLoTrinh(); } catch (_) { bo = null; }   // bảng lộ trình chưa có (máy cũ): trang này trống
+    for (const be of bo ? dsBe : []) {
+      const info = blockCuaBe(be, bo);
+      if (info.khongHoc) continue;
+      if (info.chuaRoLua) { hangBlock.push([be.name, '', '', '', '', 'Chưa rõ lứa Cambridge của bé', '', '', '', '', '', '']); continue; }
+      const cham = info.cacBlock.filter(c => c.tuNgay <= cuoiThang && c.denNgay >= dauThang);
+      const x = cham.find(c => c.tuNgay <= giuaThang && c.denNgay >= giuaThang) || cham[cham.length - 1];
+      if (!x) {
+        hangBlock.push([be.name, '', '', '', '', info.hl ? 'Tháng này không thuộc block nào' : 'Nhóm chưa đặt lịch block', '', '', '', '', '', '']);
+        continue;
+      }
+      soBlockDung.add(x.soBlock);
+      const ke = keBlockCua(be.id, info.namHoc, info.lua, x.soBlock);
+      const song = mucTieuBlock(bo, info.lua, x.soBlock, tatCuaNhom(be.classId));
+      const { tuNgay, denNgay } = khoangCua(info, x.soBlock, ke);
+      const block = blockChoManHinh(docBan(ke) ? monTuBan(banCuaKe(ke.id), song, bo) : song.mon, x.soBlock, tuNgay, denNgay);
+      const nl = new Map(ke ? nhinLaiCua(ke.id).map(r => [r.baiHocId, r]) : []);
+      const nhanBlock = `Block ${x.soBlock} (${ngayDuCua(tuNgay)} – ${ngayDuCua(denNgay)})`;
+      const trangThai = ke ? TEN_TRANG_THAI[ke.trangThai] || 'Nháp' : 'Chưa lập';
+      let co = false;
+      for (const m of block.mon) {
+        for (const t of m.tuan) {
+          for (const mu of t.muc) {
+            const r = nl.get(mu.baiHocId);
+            co = true;
+            hangBlock.push([be.name, nhanBlock, m.ten, t.nhan, mu.ma, mu.ten, tenLoai(mu.loai),
+              r ? chuMuc('nuoc-ngoai', r.mucDo) : '', r && r.tiepTuc ? tenTiepBlock(r.tiepTuc) : '', r ? r.nhanXet || '' : '',
+              trangThai, '']);
+          }
+        }
+      }
+      if (!co) hangBlock.push([be.name, nhanBlock, '', '', '', 'Lộ trình của block này chưa có mục tiêu', '', '', '', '', trangThai, '']);
+    }
+    const tenTrangBlock = soBlockDung.size === 1 ? `Cambridge Block ${[...soBlockDung][0]}` : 'Cambridge theo block';
+
+    // CHÚ GIẢI: ba thang (cả mức đã ẩn — bản cũ có thể mang mức ấy), mức ngoài
+    // thang mà tệp này thật sự dùng, và nhãn bài của tháng.
+    const dongGiai = (ct, m, them) => [nhomCo.CHUONG_TRINH[ct], m.kyTu || m.nhan,
+      [[...new Set([m.nhan, m.nhanEn].filter(Boolean))].join(' · '), m.dienGiai].filter(Boolean).join(' — ') + them];
+    const chuGiai = [['Chương trình', 'Chữ', 'Nghĩa']];
+    for (const ct of ndg.CHUONG_TRINH_CT) {
+      for (const m of ndg.boMucCt(db, ct)) chuGiai.push(dongGiai(ct, m, m.an ? ' (đã ẩn, chỉ còn ở bản cũ)' : ''));
+      for (const [khoa, m] of nhoMuc) {
+        if (m && m.ngoaiThang && khoa.startsWith(`${ct}\n`)) chuGiai.push(dongGiai(ct, m, ' (mức chung của trường, ngoài thang này)'));
+      }
+    }
+    chuGiai.push([],
+      ['Cột "Tháng này"', '', `${NHAN_BAI.map(x => x[1]).join(' · ')} · Việc khác (việc cô tự ghi, ngoài kho bài)`],
+      ['Cột "Các tháng trước"', '', 'Từ đầu năm học: T10 = tháng 10, kèm nhãn bài của tháng đó.'],
+      ['Cột "Gần nhất"', '', 'Mức nhìn lại gần nhất của bài ở các tháng trước, kèm tháng.'],
+      [],
+      ['', '', 'Chữ chỉ là nhãn đọc kèm, đúng bộ chữ trên tờ giấy của trường; không dùng để so các bé với nhau.'],
+      ['', '', 'Ô "Nhìn lại" còn trống: cô chưa ghi nhìn lại — không phải con không làm được.']);
+
+    db.audit(req.user.id, 'kehoachbe-xuat-excel', studentId || null, { classId, thang, soBe: dsBe.length });
+    const buf = xlsx.ghi([
+      { ten: 'Kế hoạch tháng', dongTieuDe: true, cot: [24, 14, 18, 18, 18, 40, 12, 26, 22, 26, 30, 14, 30], hang: hangThang },
+      { ten: tenTrangBlock, dongTieuDe: true, cot: [24, 28, 16, 18, 10, 50, 10, 22, 22, 30, 14, 30], hang: hangBlock },
+      { ten: 'Chú giải', dongTieuDe: true, cot: [22, 14, 90], hang: chuGiai },
+    ]);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Ke-hoach-${thang}.xlsx"`);
+    res.send(buf);
+  });
+
   // DANH MỤC BÀI HỌC — cô đọc, văn phòng / quản lý soạn.
   app.get('/api/kehoachbe/bai-hoc', requireRole('teacher', 'admin'), (req, res) => {
     const tatCa = req.user.role === 'admin' && String(req.query.tatCa || '') === '1';
