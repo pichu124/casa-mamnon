@@ -213,6 +213,10 @@ try {
       }))], /từ 2 đến 8/);
     tuChoi('mã lạ (màn hình cũ)', 'the-chat', [...dongGhi('the-chat'), { ma: 'muc_lala', kyTu: 'L', nhan: 'Lạ', nhanEn: 'Odd', vaiTro: 'on-tap' }], /tải lại trang/);
     tuChoi('chương trình lạ', 'khong-co', dongGhi('the-chat'), /chương trình/);
+    for (const ct of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      tuChoi(`chương trình mang tên khoá của Object: ${ct}`, ct, dongGhi('the-chat'), /chương trình/);
+      check(`  …boMucCt('${ct}') là thang rỗng, không nổ`, JSON.stringify(ndg.boMucCt(db, ct)) === '[]');
+    }
     tuChoi('lượt rỗng', 'the-chat', [], /Chưa có mức/);
     // Một dòng sai giữa nhiều dòng đúng: cả lượt dừng.
     const vao = sua('nuoc-ngoai', 'chua-day', { nhan: 'Chưa tới lượt' });

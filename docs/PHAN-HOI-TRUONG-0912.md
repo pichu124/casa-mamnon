@@ -56,6 +56,16 @@ Quy tắc tự động (cô sửa tay được sau):
 
 QUY TẮC 2 và 4 giữ nguyên: "Chưa dạy / Chưa giới thiệu" không tô đỏ, không phải thất bại; không %, không xếp hạng.
 
+**Chủ dự án chốt thêm 09/12/2026:**
+
+- Mức S của Cambridge ghi đúng chữ của trường **"Đạt yêu cầu"** (kèm "Strong progress"). Người gác nhãn chỉ mở
+  đúng nguyên cụm này, chỉ ở thang theo chương trình; "Đạt", "Chưa đạt", "Không đạt", chữ "đạt" ghép khác, và bộ
+  mức chung vẫn bị chặn.
+- Ba thang **chỉ có bốn mức của trường**, không có "Chưa quan sát thấy": bài đã đưa vào kế hoạch dạy thì cô phải
+  dạy. Bộ mức chung (Hành trình, ghi chép quan sát) vẫn giữ mức ấy. Bản ghi cũ mang mức ấy vẫn đọc ra nguyên chữ.
+- Mức Cambridge tới gia đình **qua báo cáo Cambridge đã duyệt** (sau ngày công bố), không có mã mục tiêu, không
+  Focus / Ongoing, không %.
+
 ## 14. Cambridge & Kết nối ở nhà — bốn tab
 
 - **Letter for Parent**, **Cambridge Weekly Plan**: gia đình đọc bản của tuần (theo lứa của nhóm).
