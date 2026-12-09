@@ -187,11 +187,7 @@ App.views.kehoachbe = {
             ${(d.danhSach || []).map(x => `<option value="${UI.esc(x.studentId)}" ${x.studentId === this._be ? 'selected' : ''}>${UI.esc(x.hoTen)}</option>`).join('')}
           </select>
         </div>
-        <div class="muted small mt-8" style="line-height:1.6">
-          ${UI.esc(String(d.tong.soBe))} bé · chưa lập ${UI.esc(String(d.tong.chuaLap))} ·
-          chờ duyệt ${UI.esc(String(d.tong.choDuyet))} · đã duyệt ${UI.esc(String(d.tong.daDuyet))}
-          ${d.tong.traLai ? ` · quản lý gửi lại ${UI.esc(String(d.tong.traLai))}` : ''}
-        </div>
+        <div class="muted small mt-8" id="kb-tong" style="line-height:1.6">${this.htmlTong(d.tong)}</div>
       </div>` : ''}
 
       <div id="kb-than"></div>`;
@@ -276,6 +272,26 @@ App.views.kehoachbe = {
   nhanTabDuyet(soChoDuyet) {
     if (soChoDuyet == null) return 'Duyệt';
     return `Duyệt (${soChoDuyet + (((this._data || {}).tong || {}).deXuatCho || 0) + (this._soBlockCho || 0)})`;
+  },
+  // DÒNG ĐẾM DƯỚI Ô "BÉ" — đếm theo trạng thái duyệt của đúng loại kế hoạch
+  // đang mở (phản hồi 09/12, mục 7): tab Cambridge theo block đếm kế hoạch
+  // block của block đang học, các tab còn lại đếm kế hoạch tháng.
+  htmlTong(t) {
+    return `${UI.esc(String(t.soBe))} bé · chưa lập ${UI.esc(String(t.chuaLap))} ·
+      chờ duyệt ${UI.esc(String(t.choDuyet))} · đã duyệt ${UI.esc(String(t.daDuyet))}
+      ${t.traLai ? ` · quản lý gửi lại ${UI.esc(String(t.traLai))}` : ''}`;
+  },
+  datTong(t) {
+    const o = document.getElementById('kb-tong');
+    if (o && t) o.innerHTML = this.htmlTong(t);
+  },
+  // Bé không học Cambridge (nhà trẻ) hoặc chưa rõ lứa không có kế hoạch block
+  // để lập — không tính vào "chưa lập".
+  tongBlock(l) {
+    const ds = l.be || [];
+    const hoc = ds.filter(b => !b.khongHoc && !b.chuaRoLua);
+    const dem = (tt) => hoc.filter(b => b.ke && b.ke.trangThai === tt).length;
+    return { soBe: ds.length, chuaLap: hoc.filter(b => !b.ke).length, choDuyet: dem('cho-duyet'), daDuyet: dem('da-duyet'), traLai: dem('tra-lai') };
   },
   datSoTabDuyet(soChoDuyet) {
     const b = document.querySelector('#kb-tabs [data-tab="duyet"]');
@@ -369,6 +385,7 @@ App.views.kehoachbe = {
         };
       }
     };
+    this.datTong(d.tong);
     if (ct === 'nuoc-ngoai' && !this._camThang && this.coLoTrinhCam()) {
       than.innerHTML = `${thanhTab}<div id="kb-blk"></div>`;
       ganTab();
@@ -1390,6 +1407,7 @@ App.views.kehoachbe = {
       than.innerHTML = '<div class="card"><div class="muted small">Nhóm nhà trẻ không học Cambridge.</div></div>';
       return;
     }
+    this.datTong(this.tongBlock(l));
     if (this._be) return this.veBlockBe(than, l);
     return this.veBlockNhom(than, l);
   },

@@ -335,6 +335,27 @@ async function chay(nhan, viewport, mobile, cong0) {
     await moKeHoach();
     await page.waitForSelector('.kb-blk-be[data-be="s1"]', { timeout: 10000 });
     check('danh sách bé: s1 "Đã duyệt"', /Đã duyệt/.test(await chuCua('.kb-blk-be[data-be="s1"]')));
+    // Phản hồi 09/12 mục 7: dòng đếm dưới ô "Bé" ở tab Cambridge đếm kế hoạch
+    // BLOCK (s1 đã duyệt, s5 chờ duyệt), không đếm kế hoạch tháng (chưa có bản nào).
+    {
+      const dsBe = ((await req('GET', '/api/kehoachbe/block/lich?classId=c1', { cookie: NN })).data || {}).be || [];
+      const hoc = dsBe.filter(b => !b.khongHoc && !b.chuaRoLua);
+      const dem = (tt) => hoc.filter(b => b.ke && b.ke.trangThai === tt).length;
+      const muon = `${dsBe.length} bé · chưa lập ${hoc.filter(b => !b.ke).length} · chờ duyệt ${dem('cho-duyet')} · đã duyệt ${dem('da-duyet')}`;
+      await page.waitForTimeout(300);
+      const dongDem = await chuCua('.card:has(#kb-be) .muted.small');
+      check(`tab Cambridge: dòng đếm theo kế hoạch block "${muon}" (chờ duyệt 1, đã duyệt 1)`,
+        dem('cho-duyet') === 1 && dem('da-duyet') === 1 && dongDem.trim() === muon, dongDem);
+      await page.click('#kb-ct [data-ct="chu-nhiem"]');
+      await page.waitForTimeout(500);
+      const dongThang = await chuCua('.card:has(#kb-be) .muted.small');
+      check('sang tab Montessori & KNS: dòng đếm về kế hoạch tháng (chưa bé nào có bản tháng)',
+        dongThang.trim() === `${dsBe.length} bé · chưa lập ${dsBe.length} · chờ duyệt 0 · đã duyệt 0`, dongThang);
+      await page.click('#kb-ct [data-ct="nuoc-ngoai"]');
+      await page.waitForSelector('.kb-blk-be[data-be="s1"]', { timeout: 10000 });
+      await page.waitForTimeout(300);
+      check('về tab Cambridge: dòng đếm lại theo kế hoạch block', (await chuCua('.card:has(#kb-be) .muted.small')).trim() === muon);
+    }
     await page.selectOption('#kb-be', 's1');
     await page.waitForSelector('#kb-blk-nhin-lai', { timeout: 10000 });
     const keDuyet = await chuCua('#kb-blk-ke');
