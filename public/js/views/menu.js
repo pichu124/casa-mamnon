@@ -22,8 +22,9 @@
 //      ngày ghi rõ đang theo mẫu nào; sửa món ngay trên lưới. Tuần chưa công bố:
 //      "Lưu" (không báo ai), "Lưu và hẹn công bố…", "Lưu và công bố ngay". Tuần
 //      đã công bố: chỉ "Lưu và gửi điều chỉnh cho phụ huynh", kèm lý do (Đ268).
+//      Không còn thẻ Excel theo tuần và thẻ tệp tuần (phản hồi 09/12, Đ281).
 //   2. "Kho thực đơn mẫu": bấm một mẫu là mở rộng ra lưới 5 ngày để cân đối món,
-//      nạp mẫu bằng tệp Excel.
+//      nạp mẫu bằng tệp Excel — chỗ duy nhất nạp Excel.
 //   3. "Thực đơn dự kiến": chọn tháng, mỗi tuần một mẫu, xem trước cả tháng.
 // Trên máy tính (≥ 1100px) lưới hiện đủ 5 ngày một hàng (`.luoi-5`).
 // Màn của cô và gia đình chỉ xem. Gia đình chỉ xem MỘT tuần — tuần máy chủ chọn
@@ -59,7 +60,6 @@ App.views.menu = {
   _tuanGiaDinh: null, // tuần máy chủ cho gia đình xem lần tải trước
   // Ngày học bù của tuần đang xem, máy chủ trả trong `ngayHocBu` (Đ263): [{ngay, ten}].
   _hocBu: [],
-  _hocBuXl: [], // ngày học bù của ba tuần trong ô chọn tuần thẻ Excel (Đ280)
 
   laQuanTri() { return App.state.user && App.state.user.role === 'admin'; },
   laGiaDinh() { return App.state.user && App.state.user.role === 'parent'; },
@@ -119,9 +119,7 @@ App.views.menu = {
       <div id="mn-nguon"></div>
       <div id="mn-cong-bo"></div>
       <div id="menu-days"></div>
-      <div id="mn-lich-su"></div>
-      <div id="menu-excel"></div>
-      <div id="menu-tep"></div>`;
+      <div id="mn-lich-su"></div>`;
     root.innerHTML = `${UI.pageHeader('Thực đơn của bé')}${this.segTab()}<div id="menu-coso"></div>
       <div id="menu-${this.tab}">${theTuan}</div>`;
     this.ganSegTab(root);
@@ -234,7 +232,7 @@ App.views.menu = {
       this._hocBu = data.ngayHocBu || [];
       this._dieuChinh = data.dieuChinh || {};
       this.veCoSo();
-      this.veTep(data.tep || [], data.from, !!data.taiTepDuoc);
+      this.veTep(data.tep || []);
       const ten = document.getElementById('mn-ten-tuan');
       if (ten) ten.textContent = this.tenTuan(data.from, this._hocBu);
       // Thứ Sáu, cuối tuần máy chủ đã chuyển gia đình sang tuần sau: mở Thứ Hai.
@@ -305,28 +303,6 @@ App.views.menu = {
       : '';
   },
 
-  // NHẮC ĐĂNG THỰC ĐƠN TUẦN SAU VÀO THỨ SÁU.
-  //
-  // Nhà trường chốt nếp làm việc: "thực đơn này sẽ được admin cơ sở up lên vào
-  // thứ 6 hàng tuần để thông báo thực đơn và kế hoạch học tập cho tuần tới".
-  //
-  // Đây là một LỜI NHẮC, không phải một chốt chặn. Chặn không cho làm việc
-  // khác cho tới khi soạn xong là biến một nếp tốt thành một cái cửa khoá, và
-  // thứ Sáu là hôm bận nhất của văn phòng. Nhắc thì người ta làm; chặn thì
-  // người ta tìm đường vòng.
-  // ---- Thực đơn bằng tệp Excel mẫu THEO TUẦN (góp ý 06/10 mục 3; 16/10 mục 1) ----
-  //
-  // 06/10: *"hãy tạo 1 form mẫu bằng Excel theo đúng cấu trúc bạn cần, sau đó
-  // mình sẽ up lên và bạn sẽ tự điền vào từng ngày"*. 16/10: *"Để upload theo
-  // tuần k cần để theo tháng"* — mẫu nay là MỘT TUẦN đúng khuôn bảng của trường
-  // (cột là Thứ Hai → Thứ Sáu, hàng là món của từng bữa, mỗi ô một món). Chọn
-  // tuần → tải mẫu (món đã có điền sẵn) → điền, hay dán bảng của trường → nạp
-  // lên → xem trước từng ngày → Lưu. Ngày để trống trong tệp không bị đụng tới.
-  // Tệp khuôn tháng đã điền trước đây vẫn nạp được (máy chủ tự nhận khuôn).
-  // Ô "Dán bảng" của Đ132 đã gỡ ở Đ231 (chủ dự án chốt 07/10): tệp mẫu là
-  // đường duy nhất để đổ thực đơn từ Excel.
-  _tuanXl: '',   // Thứ Hai của tuần đang chọn ở thẻ Excel
-
   congNgay(iso, n) {
     const d = UI.parseDate(iso);
     d.setDate(d.getDate() + n);
@@ -344,218 +320,50 @@ App.views.menu = {
     return `Tuần ${UI.fmtDateShort(thuHai)}${nam} – ${UI.fmtDateShort(cuoi)}/${cuoi.slice(0, 4)}`;
   },
 
-  veExcel(tuNgay, week = this.week) {
-    const o = document.getElementById('menu-excel');
-    if (!o) return;
-    // `tuNgay` là Thứ Hai của tuần đang xem, do máy chủ tính theo giờ Việt Nam;
-    // `week` là số tuần cách tuần này (máy chủ trả, kể cả khi mở bằng ?tuan=).
-    const nay = this.congNgay(tuNgay, -7 * week);
-    const cacTuan = [['tuần này', 0], ['tuần sau', 7], ['tuần sau nữa', 14]].map(([ten, n]) => ({ ten, t2: this.congNgay(nay, n) }));
-    // Mặc định tuần sau — tuần văn phòng soạn vào thứ Sáu; vẽ lại thì giữ tuần đã chọn.
-    if (!cacTuan.some(t => t.t2 === this._tuanXl)) this._tuanXl = cacTuan[1].t2;
-    o.innerHTML = `
-      <div class="card">
-        <div class="card-title">📊 Thực đơn bằng tệp Excel</div>
-        <div class="muted small" style="line-height:1.6;margin-bottom:8px">
-          Chọn tuần rồi tải tệp mẫu về: mỗi cột là một ngày từ Thứ Hai đến Thứ Sáu, mỗi ô một món
-          (bữa sáng 3 dòng riêng). Điền món — hoặc dán bảng thực đơn của trường vào — rồi nạp lên,
-          app tự đặt món vào đúng từng ngày của tuần đã chọn. Ngày để trống trong tệp thì giữ nguyên.
-        </div>
-        <div class="field" style="margin-bottom:8px">
-          <label for="mn-xl-tuan">Thực đơn của tuần</label>
-          <select id="mn-xl-tuan">
-            ${cacTuan.map(t => `<option value="${UI.esc(t.t2)}" ${t.t2 === this._tuanXl ? 'selected' : ''}>${UI.esc(this.tenTuan(t.t2, [...this._hocBuXl, ...(t.t2 === tuNgay ? this._hocBu : [])]))} (${UI.esc(t.ten)})</option>`).join('')}
-          </select>
-        </div>
-        <a class="btn outline block" id="mn-xl-tai" href="#">📥 Tải tệp mẫu</a>
-        <button class="btn primary block mt-8" id="mn-xl-nap">📤 Nạp tệp Excel đã điền</button>
-        <input type="file" id="mn-xl-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">
-      </div>`;
-    const lienKet = () => `/api/menu/mau-excel?tuan=${encodeURIComponent(this._tuanXl)}`
-      + (this._coSo ? `&campusId=${encodeURIComponent(this._coSo)}` : '');
-    const tai = document.getElementById('mn-xl-tai');
-    tai.href = lienKet();
-    const chon = document.getElementById('mn-xl-tuan');
-    chon.onchange = () => { this._tuanXl = chon.value; tai.href = lienKet(); };
-    const oFile = document.getElementById('mn-xl-file');
-    document.getElementById('mn-xl-nap').onclick = () => oFile.click();
-    oFile.onchange = () => this.napExcel(oFile);
-  },
-
-  async napExcel(oFile) {
-    const f = oFile.files && oFile.files[0];
-    oFile.value = '';
-    if (!f) return;
-    if (!/\.xlsx$/i.test(f.name)) return UI.toast('Cần tệp Excel dạng .xlsx — tải tệp mẫu của app về rồi điền vào đó nhé', 'error');
-    if (f.size > 3 * 1024 * 1024) return UI.toast('Tệp quá lớn — tệp thực đơn chỉ vài chục KB', 'error');
-    let tep;
-    try {
-      tep = await new Promise((ok, that) => {
-        const r = new FileReader();
-        r.onload = () => ok(r.result); r.onerror = () => that(new Error('Không đọc được tệp'));
-        r.readAsDataURL(f);
-      });
-    } catch (err) { return UI.toast(err.message, 'error'); }
-    // Gửi kèm tuần đã chọn: tệp khuôn tuần chỉ có Thứ Hai… Thứ Sáu, máy chủ đặt vào đúng ngày.
-    const than = { tep, campusId: this._coSo || '', tuan: this._tuanXl };
-    let xem;
-    try { xem = await API.post('/api/menu/nap-excel', than); } catch (err) {
-      // Hộp thoại, không phải thông báo thoáng qua: câu của máy chủ chỉ cách sửa
-      // (chọn đúng tuần, dùng tệp mẫu…), cần đọc hết rồi mới làm theo được.
-      return UI.modal(`
-        <div id="mn-xl-loi" class="card" style="background:var(--danger-tint);line-height:1.6">${UI.esc(err.message)}</div>
-        <div class="muted small mt-8">Chưa lưu gì vào thực đơn.</div>
-        <button class="btn outline block mt-14" onclick="UI.closeModal()">Đã hiểu</button>
-      `, 'Chưa nạp được tệp Excel');
-    }
-    const ds = xem.ngay || [];
-    const soGhiDe = ds.filter(n => n.daCo && !n.khongDoi).length;
-    // Ngày "giống bản đang có" không được ghi, nên không tính vào số ngày lưu.
-    const soDoi = ds.filter(n => !n.khongDoi).length;
-    UI.modal(`
-      <div class="muted small" style="line-height:1.6;margin-bottom:8px">
-        Tệp <b>${UI.esc(f.name)}</b>${xem.tuan ? ` — thực đơn <b>${UI.esc(this.tenTuan(xem.tuan, ds.map(n => ({ ngay: n.date }))))}</b> —` : ''} có <b>${ds.length}</b> ngày có món${soGhiDe ? ` — trong đó <b>${soGhiDe}</b> ngày đang có
-        thực đơn sẽ được THAY bằng món trong tệp` : ''}. Xem lại rồi bấm Lưu.
-      </div>
-      ${(xem.canhBao || []).length ? `<div class="card" style="background:#fff8e1;margin-bottom:10px">
-        ${(xem.canhBao || []).map(c => `<div class="small" style="line-height:1.6">• ${UI.esc(c)}</div>`).join('')}</div>` : ''}
-      <div id="mn-xl-xem" style="max-height:50vh;overflow:auto">
-        ${ds.map(n => `
-          <div class="list-row" style="align-items:flex-start">
-            <div class="row-main">
-              <div class="row-title">${UI.esc(n.thu)} ${UI.esc(UI.fmtDate(n.date, { weekday: false }))}${
-  n.khongDoi ? ' · <span class="muted small">giống bản đang có, không đổi</span>'
-    : (n.daCo ? ' · <span class="muted small">thay bản đang có</span>' : '')}</div>
-              ${n.bua.map(b => `<div class="row-sub"><b>${UI.esc(b.label)}:</b> ${UI.esc(b.items.join(', '))}</div>`).join('')}
-              ${(n.giuBua || []).length ? `<div class="row-sub muted">Giữ nguyên (trong tệp không có bữa này): ${UI.esc(n.giuBua.join(', '))}</div>` : ''}
-            </div>
-          </div>`).join('') || '<div class="muted small">Không có ngày nào có món trong tệp.</div>'}
-      </div>
-      ${soDoi && xem.canLyDo ? `<div class="field mt-14" style="margin-bottom:0">
-          <label for="mn-xl-ly-do">Lý do điều chỉnh (bắt buộc — tuần này đã công bố cho phụ huynh)</label>
-          <textarea id="mn-xl-ly-do" rows="2" maxlength="300" placeholder="VD: Bếp gửi bảng thực đơn mới"></textarea>
-        </div>
-        <button class="btn primary block mt-8" id="mn-xl-luu-dieu-chinh">${UI.icon('send', 18)} Lưu và gửi điều chỉnh cho phụ huynh</button>`
-    : (soDoi ? `<button class="btn primary block mt-14" id="mn-xl-luu">${UI.icon('check', 18)} Lưu ${soDoi} ngày vào thực đơn</button>
-      <button class="btn block mt-8" id="mn-xl-luu-cong-bo">${UI.icon('send', 18)} Lưu và công bố ngay</button>
-      <div class="muted small mt-8">“Lưu” chưa báo gia đình. “Lưu và công bố ngay” đăng tuần này cho phụ huynh, mỗi nhà một tin.</div>`
-      : (ds.length ? '<div class="muted small mt-14" id="mn-xl-khong-doi">Tệp giống hệt thực đơn đang có — không có ngày nào cần lưu.</div>' : ''))}
-    `, 'Xem trước thực đơn từ tệp Excel');
-    // Tuần chưa công bố: "Lưu" im lặng hay "Lưu và công bố ngay". Tuần đã công
-    // bố: chỉ một nút, kèm lý do bắt buộc (Đ268) — như thẻ Thực đơn tuần.
-    const nut = ['mn-xl-luu', 'mn-xl-luu-cong-bo', 'mn-xl-luu-dieu-chinh'].map(id => document.getElementById(id)).filter(Boolean);
-    const luuTep = async (id) => {
-      // Lưu từ tệp vẽ lại cả màn — đang soạn cả tuần dở thì hỏi trước, như mọi
-      // đường rời màn soạn khác (vòng rà Đ232).
-      if (!this.boSoanNeuDongY()) return;
-      const oLyDo = document.getElementById('mn-xl-ly-do');
-      const lyDo = oLyDo ? oLyDo.value.trim() : '';
-      if (oLyDo && !lyDo) { oLyDo.focus(); return UI.toast('Thực đơn tuần này đã công bố cho phụ huynh — ghi lý do điều chỉnh giúp nhé', 'error'); }
-      nut.forEach(b => { b.disabled = true; });
-      try {
-        const r = await API.post('/api/menu/nap-excel', {
-          ...than, luu: true, ...(lyDo ? { lyDo } : {}), ...(id === 'mn-xl-luu-cong-bo' ? { congBo: { ngay: true } } : {}),
-        });
-        UI.closeModal();
-        const luu = `Đã lưu thực đơn ${r.daGhi ?? r.daLuu} ngày`;
-        let them = r.dieuChinh ? `Đã gửi điều chỉnh cho phụ huynh (${r.dieuChinh.soNgay} ngày)` : '';
-        if (r.congBo) them = r.congBo.loi || (r.congBo.soTuan ? 'Đã công bố cho phụ huynh' : 'Tuần này đã công bố từ trước');
-        UI.toast(them ? `${luu}. ${them}` : luu, r.congBo && r.congBo.loi ? 'error' : 'success');
-        this.load();
-      } catch (err) { nut.forEach(b => { b.disabled = false; }); UI.toast(err.message, 'error'); }
-    };
-    nut.forEach(b => { b.onclick = () => luuTep(b.id); });
-  },
-
   // ---- Tệp thực đơn cả tuần (Đ160 — TD-04) ----
   //
-  // Nhà trường xin "tải tệp lên" cho cả tuần. Đây là BẢN ĐÍNH KÈM, không thay
-  // chỗ bảng thực đơn đã gõ: app không đọc được chữ trong một tệp PDF hay một
-  // tấm ảnh, nên nếu để nó thay chỗ thì màn từng ngày của gia đình, phần Nhật
-  // ký "hôm nay con ăn gì" và bảng đối chiếu Tiền ăn đều mất dữ liệu.
+  // Tệp văn phòng đã treo cho một tuần (ảnh chụp bảng thực đơn, PDF) là BẢN
+  // ĐÍNH KÈM để gia đình và cô mở ra xem, không thay chỗ bảng thực đơn đã gõ.
   //
-  // Với gia đình mà tuần đó không có tệp nào thì KHÔNG vẽ gì cả — một ô trống
-  // ghi "chưa có tệp" chỉ làm màn hình dài thêm và không nói được điều gì.
-  _tep: [],
-  veTep(ds, tuNgay, taiDuoc) {
+  // Phản hồi 09/12 (Đ281): thẻ "Tệp thực đơn tuần này" (tải tệp lên, xoá) và
+  // thẻ "Thực đơn bằng tệp Excel" theo tuần đã BỎ khỏi thẻ Thực đơn tuần của
+  // người soạn — nạp Excel chỉ còn ở Kho thực đơn mẫu. Tệp đã treo giữ nguyên
+  // và vẫn hiện ở đây; đường máy chủ (/api/menu/tep, /api/menu/nap-excel,
+  // /api/menu/mau-excel) giữ nguyên.
+  //
+  // Tuần không có tệp nào thì KHÔNG vẽ gì cả — một ô trống ghi "chưa có tệp"
+  // chỉ làm màn hình dài thêm và không nói được điều gì.
+  veTep(ds) {
     const o = document.getElementById('menu-tep');
     if (!o) return;
-    this._tep = ds;
-    this._tuanTep = tuNgay;
-    if (!ds.length && !taiDuoc) { o.innerHTML = ''; return; }
+    if (!ds.length) { o.innerHTML = ''; return; }
     const bieuTuong = (loai) => (loai === 'anh' ? '🖼️' : (loai === 'pdf' ? '📕' : '📄'));
     const co = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
     o.innerHTML = `
       <div class="card">
-        <div class="card-title">📎 Tệp thực đơn tuần này${taiDuoc ? `<span class="spacer"></span>
-          <button class="btn sm outline" id="mn-tep-them">+ Tải tệp lên</button>` : ''}</div>
-        ${ds.length ? ds.map(t => `
+        <div class="card-title">📎 Tệp thực đơn tuần này</div>
+        ${ds.map(t => `
           <div class="list-row">
             <div class="row-main">
               <div class="row-title">${bieuTuong(t.loai)} ${UI.esc(t.tenGoc)}</div>
               <div class="row-sub">${UI.esc(co(t.bytes))}${t.rieng ? ' · riêng cơ sở này' : ' · cả trường'}</div>
             </div>
-            <div class="row-end" style="display:flex;gap:8px">
+            <div class="row-end">
               <a class="btn sm outline" href="/api/menu/tep/${UI.esc(t.id)}" target="_blank" rel="noopener">Mở</a>
-              ${taiDuoc ? `<button class="btn sm outline" data-xoa-tep="${UI.esc(t.id)}">Xoá</button>` : ''}
             </div>
-          </div>`).join('') : `<div class="muted small">
-            Chưa treo tệp nào cho tuần này. Bếp gửi ảnh chụp bảng thực đơn hay tệp PDF thì
-            tải thẳng lên đây cho gia đình mở.
-          </div>`}
-        ${taiDuoc ? `<div class="muted small mt-8" style="line-height:1.7">
-          Tệp treo lên là để gia đình <b>mở ra xem</b>. Bảng thực đơn từng ngày ở dưới vẫn
-          phải gõ (hoặc nạp tệp Excel mẫu ở trên) — app chỉ đọc được chữ trong bảng ấy, và đó là thứ
-          màn hình của gia đình, Nhật ký ngày và bảng đối chiếu Tiền ăn đang dùng.
-        </div>
-        <input type="file" id="mn-tep-file" accept="image/*,application/pdf,.pdf,.docx" style="display:none">` : ''}
+          </div>`).join('')}
       </div>`;
-    if (!taiDuoc) return;
-    const nut = document.getElementById('mn-tep-them');
-    const oFile = document.getElementById('mn-tep-file');
-    if (nut && oFile) {
-      nut.onclick = () => oFile.click();
-      oFile.onchange = () => this.taiTepLen(oFile);
-    }
-    // Mã tệp đi qua `data-`, không qua tham số chuỗi của onclick: tên tệp là
-    // chữ người dùng gõ, và một dấu nháy trong đó là thoát ra khỏi chuỗi JS.
-    for (const b of o.querySelectorAll('[data-xoa-tep]')) {
-      b.onclick = () => this.xoaTep(b.dataset.xoaTep);
-    }
   },
 
-  async taiTepLen(oFile) {
-    const f = oFile && oFile.files && oFile.files[0];
-    if (!f) return;
-    oFile.value = '';
-    try {
-      const dataUrl = await new Promise((ok, hong) => {
-        const r = new FileReader();
-        r.onload = () => ok(String(r.result || ''));
-        r.onerror = () => hong(new Error('Không đọc được tệp này'));
-        r.readAsDataURL(f);
-      });
-      await API.post('/api/menu/tep', {
-        tuNgay: this._tuanTep, campusId: this._coSo || '', ten: f.name, dataUrl,
-      });
-      UI.toast('Đã treo tệp thực đơn cho tuần này', 'success');
-      await this.load();
-    } catch (e) {
-      UI.toast(e.message || 'Chưa tải được tệp', 'error');
-    }
-  },
-
-  async xoaTep(id) {
-    if (!confirm('Gỡ tệp này khỏi thực đơn tuần?')) return;
-    try {
-      await API.del(`/api/menu/tep/${encodeURIComponent(id)}`);
-      UI.toast('Đã gỡ tệp', 'success');
-      await this.load();
-    } catch (e) {
-      UI.toast(e.message || 'Chưa gỡ được tệp', 'error');
-    }
-  },
-
+  // NHẮC ĐĂNG THỰC ĐƠN TUẦN SAU VÀO THỨ SÁU.
+  //
+  // Nhà trường chốt nếp làm việc: "thực đơn này sẽ được admin cơ sở up lên vào
+  // thứ 6 hàng tuần để thông báo thực đơn và kế hoạch học tập cho tuần tới".
+  //
+  // Đây là một LỜI NHẮC, không phải một chốt chặn. Chặn không cho làm việc
+  // khác cho tới khi soạn xong là biến một nếp tốt thành một cái cửa khoá, và
+  // thứ Sáu là hôm bận nhất của văn phòng. Nhắc thì người ta làm; chặn thì
+  // người ta tìm đường vòng.
   veNhac(menus, from) {
     const o = document.getElementById('menu-nhac');
     if (!o) return;
@@ -687,7 +495,6 @@ App.views.menu = {
       this._tenCoSo = data.tenCoSo || '';
       this._cacCoSo = data.cacCoSo || [];
       this._hocBu = data.ngayHocBu || [];
-      this._hocBuXl = data.hocBuBaTuan || [];
       this._from = data.from;
       this._week = data.week;
       this._congBo = data.congBo || null;
@@ -698,8 +505,6 @@ App.views.menu = {
       const ten = document.getElementById('mn-ten-tuan');
       if (ten) ten.textContent = this.tenTuan(data.from, this._hocBu);
       this.veNhac(menus, data.from);
-      this.veExcel(data.from, data.week);
-      this.veTep(data.tep || [], data.from, !!data.taiTepDuoc);
       const coSan = new Map(menus.map(m => [m.date, m]));
       this._tuan = this.ngayTrongTuan(data.from).map(date => ({
         date,
@@ -1010,7 +815,7 @@ App.views.menu = {
   },
 
   // Ô "DÁN TỪ BẢNG" (Đ132) ĐÃ GỠ — chủ dự án chốt 07/10: chỉ dùng tệp Excel mẫu
-  // (`veExcel` / `/api/menu/nap-excel`, Đ226). Hai đường cùng làm một việc là
+  // (Đ226; từ Đ281 chỉ còn ở Kho thực đơn mẫu). Hai đường cùng làm một việc là
   // hai chỗ phải giữ cho hiểu bảng giống nhau; tệp mẫu thì máy chủ đọc và cho
   // xem trước từng ngày trước khi lưu, nên chắc hơn.
 

@@ -7,7 +7,8 @@
 //     bố lúc 17:30 thứ Sáu", ba nút Lưu / Lưu và hẹn công bố… / Lưu và công bố
 //     ngay — không còn "Lưu và gửi cho phụ huynh". Hẹn giờ, rồi công bố ngay.
 //   • Tuần đã công bố: chỉ một nút "Lưu và gửi điều chỉnh cho phụ huynh" + ô lý do
-//     bắt buộc; lưu xong hiện "Lịch sử điều chỉnh". Hộp nạp Excel cũng hỏi lý do.
+//     bắt buộc; lưu xong hiện "Lịch sử điều chỉnh". Đường nạp Excel của máy chủ
+//     cũng hỏi lý do (thẻ Excel theo tuần đã bỏ khỏi màn — Đ281).
 //   • Gia đình: không nút chuyển tuần, thấy dòng "Đã điều chỉnh: …, vì …".
 //   • Cô: vẫn chuyển tuần được, cũng thấy dòng điều chỉnh.
 //   • Không lỗi JS, không cuộn ngang ở 390px.
@@ -147,24 +148,27 @@ try {
     && /Lý do: Nhà cung cấp hết cá/.test(ls), ls);
   check('…gia đình nhận tin điều chỉnh', soTinThucDon() > truocDc);
 
-  // Hộp nạp Excel cho tuần đã công bố cũng hỏi lý do.
-  const tai = await fetch(`${BASE}/api/menu/mau-excel?tuan=${A}&campusId=cs1`, {
-    headers: { Cookie: (await ctx.cookies()).map(c => `${c.name}=${c.value}`).join('; ') } });
+  // Thẻ Excel theo tuần đã bỏ khỏi màn (phản hồi 09/12, Đ281); đường nạp Excel
+  // của máy chủ vẫn giữ nguyên và vẫn hỏi lý do cho tuần đã công bố.
+  check('thẻ tuần không còn thẻ "Thực đơn bằng tệp Excel" (Đ281)',
+    await page.locator('#mn-xl-file, #mn-xl-tai').count() === 0 && !/Thực đơn bằng tệp Excel/.test(await page.locator('#view').innerText()));
+  const cookie = (await ctx.cookies()).map(c => `${c.name}=${c.value}`).join('; ');
+  const tai = await fetch(`${BASE}/api/menu/mau-excel?tuan=${A}&campusId=cs1`, { headers: { Cookie: cookie } });
   const bang = xlsx.doc(Buffer.from(await tai.arrayBuffer()));
   const trang = bang.find(b => b.ten === 'Thực đơn');
   const iTrua = trang.hang.findIndex(h => /^Bữa trưa/.test(String((h || [])[0] || '')));
   trang.hang[iTrua][5] = 'Phở bò Excel';
-  const tep = xlsx.ghi([{ ten: 'Thực đơn', dongTieuDe: true, hang: trang.hang }]);
-  await page.selectOption('#mn-xl-tuan', A);
-  await page.setInputFiles('#mn-xl-file', { name: 'thuc-don.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: tep });
-  await page.waitForSelector('#mn-xl-xem', { timeout: 8000 });
-  check('nạp Excel tuần đã công bố: hỏi lý do, một nút "Lưu và gửi điều chỉnh cho phụ huynh"',
-    await page.locator('#mn-xl-ly-do').count() === 1 && await page.locator('#mn-xl-luu-dieu-chinh').count() === 1
-    && await page.locator('#mn-xl-luu').count() === 0);
-  await page.fill('#mn-xl-ly-do', 'Bếp gửi bảng mới');
-  await page.click('#mn-xl-luu-dieu-chinh');
-  const tXl = await choToast(page, /Đã gửi điều chỉnh/);
-  check('…lưu được, đã gửi điều chỉnh', /Đã gửi điều chỉnh/.test(tXl), tXl);
+  const tep = `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${
+    Buffer.from(xlsx.ghi([{ ten: 'Thực đơn', dongTieuDe: true, hang: trang.hang }])).toString('base64')}`;
+  const napXl = (than) => fetch(`${BASE}/api/menu/nap-excel`, {
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tep, campusId: 'cs1', tuan: A, ...than }) }).then(async r => ({ status: r.status, data: await r.json() }));
+  const xemXl = await napXl({});
+  check('nạp Excel tuần đã công bố (đường máy chủ): xem trước báo cần lý do', xemXl.status === 200 && xemXl.data.canLyDo === true, xemXl.data);
+  const thieuXl = await napXl({ luu: true });
+  check('…lưu không lý do bị từ chối', thieuXl.status === 400 && /lý do/.test(thieuXl.data.error || ''), thieuXl.data);
+  const coXl = await napXl({ luu: true, lyDo: 'Bếp gửi bảng mới' });
+  check('…có lý do: lưu được, đã gửi điều chỉnh', coXl.status === 200 && !!coXl.data.dieuChinh, coXl.data);
   await ctx.close();
 
   // =========================================================================

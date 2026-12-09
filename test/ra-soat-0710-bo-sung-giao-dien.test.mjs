@@ -10,22 +10,20 @@
 //      Lưu nháp không xoá bài ấy (kèm mức độ đã nhìn lại).
 //   3. Kế hoạch của bé: phần Cambridge còn trống thì chip gợi ý từ tháng trước
 //      được tích sẵn đúng nhãn, dù phần Montessori đã lưu trước.
-//   4. Thực đơn: đang soạn cả tuần dở mà bấm Lưu từ tệp Excel → hỏi trước.
+//   4. Thực đơn: đang soạn cả tuần dở mà rời sang tuần khác → hỏi trước (thẻ
+//      Excel theo tuần đã bỏ ở Đ281).
 //   5. Nhật ký: phần đã gửi rồi bỏ hết → thẻ và hộp Gửi nói "gia đình còn thấy
 //      bản cũ", gửi là gỡ; bé có đơn nghỉ không được chọn sẵn.
 //   6. Nhật ký: ghi chú của mốc vệ sinh hiện trong hộp soát và trên màn gia đình.
 //   7. Nhân sự: bảng công có link "Ảnh vào" mở được; cô thấy ảnh của chính mình.
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import Database from 'better-sqlite3';
 import { chromium } from 'playwright';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
-  batPhanHe, khoaVaoCoSo, datChucVu, HOM_NAY, CHROMIUM, tatBannerMoiCai, GOC, goCoNuocNgoaiMau,
+  batPhanHe, khoaVaoCoSo, datChucVu, HOM_NAY, CHROMIUM, tatBannerMoiCai, goCoNuocNgoaiMau,
 } from './_chung.mjs';
 
-const require = createRequire(import.meta.url);
-const xlsx = require(path.join(GOC, 'lib', 'xlsx.js'));
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('ra-soat-0710-bs-gd');
 sinhDuLieu(DIR);
@@ -220,40 +218,24 @@ try {
   }
 
   // =========================================================================
-  console.log('\n[4] Thực đơn: đang soạn cả tuần dở mà bấm Lưu từ tệp Excel → hỏi trước');
+  console.log('\n[4] Thực đơn: đang soạn cả tuần dở mà rời sang tuần khác → hỏi trước');
   {
     await dangNhap('hieutruong', 'quantri2026');
     await moMan('#/menu');
     // Đ264c: thẻ "Thực đơn tuần" của người soạn là lưới gõ được ngay, không còn
-    // nút "Soạn cả tuần" — gõ thẳng vào ô là "đang soạn dở".
+    // nút "Soạn cả tuần" — gõ thẳng vào ô là "đang soạn dở". Thẻ Excel theo tuần
+    // (đường lưu từ tệp mà mục này từng canh) đã bỏ khỏi thẻ tuần (Đ281); lối
+    // rời màn soạn còn lại vẫn phải hỏi trước.
     await page.waitForSelector('#tt-mon-0-0', { timeout: 8000 });
+    check('thẻ tuần không còn ô nạp tệp Excel (Đ281)', await page.locator('#mn-xl-file, #mn-xl-nap').count() === 0);
     await page.fill('#tt-mon-0-0', 'Món đang gõ dở');
-    const [y, m] = HOM.split('-').map(Number);
-    const tg = new Date(Date.UTC(y, m - 1 + 2, 1));
-    while (tg.getUTCDay() === 0 || tg.getUTCDay() === 6) tg.setUTCDate(tg.getUTCDate() + 1);
-    const ngay = tg.toISOString().slice(0, 10);
-    const tep = xlsx.ghi([{ ten: 'Thực đơn', dongTieuDe: true, hang: [
-      ['Ngày', 'Thứ', 'Bữa sáng', 'Bữa phụ sáng', 'Bữa trưa', 'Bữa phụ chiều', 'Sữa Vinamilk'],
-      [`${ngay.slice(8, 10)}/${ngay.slice(5, 7)}/${ngay.slice(0, 4)}`, '', 'Cháo', '', 'Cơm', '', ''],
-    ] }]);
-    await page.setInputFiles('#mn-xl-file', { name: 'thuc-don.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: tep });
-    await page.waitForTimeout(1500);
-    check('đối chứng — hộp xem trước mở ra', await page.locator('#mn-xl-luu').count() === 1);
     hopThoai.length = 0;
-    guiDi.length = 0;
     traLoi = 'dismiss';
-    await page.click('#mn-xl-luu');
+    await page.click('#menu-seg button:nth-child(2)');
     await page.waitForTimeout(800);
     traLoi = 'accept';
-    check('bấm Lưu thì HỎI "đang soạn dở thực đơn cả tuần"', hopThoai.some(x => /soạn dở thực đơn cả tuần/.test(x)), hopThoai);
-    check('cô chọn ở lại: chưa lưu gì', !guiDi.some(x => /nap-excel/.test(x.url) && /"luu":true/.test(x.than)), guiDi);
-    check('phần đang gõ trong màn soạn còn nguyên', (await page.inputValue('#tt-mon-0-0').catch(() => '')) === 'Món đang gõ dở');
-    if (await page.locator('#mn-xl-luu').count()) {
-      await page.click('#mn-xl-luu');
-      await page.waitForTimeout(1500);
-    }
-    const daLuu = csdl(c => c.prepare('SELECT meals FROM menus WHERE date = ?').get(ngay), true);
-    check('cô đồng ý rời màn soạn: thực đơn từ tệp được lưu', !!daLuu && /Cháo/.test(daLuu.meals || ''), daLuu);
+    check('bấm "Tuần sau" thì HỎI "đang soạn dở thực đơn cả tuần"', hopThoai.some(x => /soạn dở thực đơn cả tuần/.test(x)), hopThoai);
+    check('cô chọn ở lại: phần đang gõ trong màn soạn còn nguyên', (await page.inputValue('#tt-mon-0-0').catch(() => '')) === 'Món đang gõ dở');
   }
 
   // =========================================================================

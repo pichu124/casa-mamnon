@@ -89,8 +89,9 @@ try {
   check('không còn nút Chép tuần trước', await page.locator('#btn-chep-tuan').count() === 0);
   // Đ264c: thẻ tuần là lưới gõ được ngay (không còn nút "Soạn cả tuần"). Tuần
   // này đã công bố (Đ268) nên nút lưu là "Lưu và gửi điều chỉnh cho phụ huynh".
-  check('tab tuần là lưới gõ được ngay và vẫn có tệp Excel', await page.locator('#menu-days textarea').count() > 0
-    && await page.locator('.mn-nut-luu button').count() >= 1 && await page.locator('#mn-xl-tai').count() === 1);
+  // Thẻ Excel theo tuần đã bỏ khỏi tab tuần (phản hồi 09/12, Đ281) — nạp Excel ở Kho thực đơn mẫu.
+  check('tab tuần là lưới gõ được ngay, không còn thẻ Excel theo tuần', await page.locator('#menu-days textarea').count() > 0
+    && await page.locator('.mn-nut-luu button').count() >= 1 && await page.locator('#mn-xl-tai').count() === 0);
   let tn = await khongTranNgang();
   check('tab Thực đơn tuần không tràn ngang ở 390px', tn.ok, tn);
 

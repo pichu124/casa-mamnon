@@ -1,15 +1,16 @@
-// Bài canh GIAO DIỆN: hộp xem trước Excel thực đơn có HAI NÚT (chủ dự án
-// 01/12, sau Đ264 — đợt Đ265). Bấm trên trình duyệt thật.
+// Bài canh: nạp Excel thực đơn có HAI CÁCH LƯU (chủ dự án 01/12, sau Đ264 —
+// đợt Đ265) — "Lưu" im lặng và "Lưu và công bố ngay".
 //
 // Chạy bằng:  node test/thuc-don-excel-hai-nut-giao-dien.test.mjs
 //
-//   1. Nạp tệp tuần sau (chưa công bố): hộp xem trước có "Lưu N ngày vào thực
-//      đơn" và "Lưu và công bố ngay" (Đ268, thay "Lưu và gửi cho phụ huynh"),
-//      kèm một dòng nói rõ nút nào báo gia đình.
-//   2. Bấm "Lưu": thực đơn đổi, gia đình KHÔNG nhận tin.
-//   3. Nạp lại tệp có sửa, bấm "Lưu và công bố ngay": gia đình (hai con ở hai
-//      nhóm) nhận đúng MỘT tin; lời báo trên màn nói đã công bố.
-//   4. 390px: hộp không tràn ngang.
+// Phản hồi của trường 09/12 (Đ281): thẻ "Thực đơn bằng tệp Excel" và hộp xem
+// trước hai nút đã BỎ khỏi thẻ Thực đơn tuần — nạp Excel chỉ còn ở Kho thực đơn
+// mẫu. Đường máy chủ `/api/menu/nap-excel` giữ nguyên (Nguyên tắc số 1), nên bài
+// canh hai cách lưu trên chính đường ấy, và canh màn không còn thẻ cũ:
+//
+//   1. 390px: thẻ Thực đơn tuần không còn thẻ Excel; Kho thực đơn mẫu có "Nạp Excel".
+//   2. Lưu (không công bố): thực đơn đổi, gia đình KHÔNG nhận tin.
+//   3. Lưu kèm công bố ngay: gia đình (hai con ở hai nhóm) nhận đúng MỘT tin.
 //
 // Máy chủ chạy ĐỒNG HỒ THỬ thứ Tư 09/12/2026 (trình duyệt cùng giờ): tuần sau
 // chưa công bố chỉ khi chưa tới chiều thứ Sáu (Đ268).
@@ -73,56 +74,40 @@ try {
   await page.fill('#lg-pass', 'quantri2026');
   await page.click('button[type=submit]');
   await page.waitForSelector('.tile-grid', { timeout: 10000 });
-  const moTuanSau = async () => {
-    await page.evaluate((h) => { location.hash = h; }, `#/menu/tuan/${t2Sau}`);
-    await page.waitForSelector('#mn-xl-file', { state: 'attached', timeout: 10000 });
-    // Bếp cơ sở 1, để tin đi đúng các nhóm của cơ sở 1.
-    const chon = page.locator('#menu-coso, select[id*="coso"]').first();
-    if (await chon.count()) await chon.selectOption('cs1').catch(() => {});
-    await page.waitForTimeout(600);
-  };
-  const napTep = async (buffer) => {
-    await page.setInputFiles('#mn-xl-file', {
-      name: 'thuc-don.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });
-    await page.waitForSelector('#mn-xl-xem', { timeout: 10000 });
-  };
-  const choToast = async (re) => {
-    await page.waitForSelector(`.toast >> text=/${re.source}/`, { timeout: 8000 }).catch(() => {});
-    return (await page.locator('.toast').allInnerTexts()).join(' | ');
-  };
+  const napXl = (buf, than = {}) => req('POST', '/api/menu/nap-excel', { cookie: QT, body: {
+    tep: `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${Buffer.from(buf).toString('base64')}`,
+    campusId: 'cs1', tuan: t2Sau, ...than } });
 
-  console.log('\n[1] Hộp xem trước có hai nút');
-  await moTuanSau();
-  await napTep(await tepSua('Bún cá hai nút một'));
-  const nutLuu = await page.locator('#mn-xl-luu').innerText().catch(() => '');
-  const nutGui = await page.locator('#mn-xl-luu-cong-bo').innerText().catch(() => '');
-  check('có nút "Lưu 1 ngày vào thực đơn"', /Lưu 1 ngày vào thực đơn/.test(nutLuu), nutLuu);
-  check('có nút "Lưu và công bố ngay"', /Lưu và công bố ngay/.test(nutGui), nutGui);
-  const hop = await page.locator('#modal-overlay').innerText();
-  check('có dòng nói rõ "Lưu" chưa báo gia đình', /“Lưu” chưa báo gia đình/.test(hop), hop.slice(-300));
+  console.log('\n[1] Thẻ Thực đơn tuần không còn thẻ Excel; Excel ở Kho thực đơn mẫu (Đ281)');
+  await page.evaluate((h) => { location.hash = h; }, `#/menu/tuan/${t2Sau}`);
+  await page.waitForSelector('#menu-days textarea', { timeout: 10000 });
+  check('không còn thẻ "Thực đơn bằng tệp Excel" và ô nạp tệp',
+    await page.locator('#mn-xl-file, #mn-xl-tai, #mn-xl-nap').count() === 0
+    && !/Thực đơn bằng tệp Excel/.test(await page.locator('#view').innerText()));
+  await page.click('#menu-tab-seg [data-tab="kho"]');
+  await page.waitForSelector('#mn-mau-them, [data-nap-mau]', { timeout: 8000 });
+  check('Kho thực đơn mẫu nói cách "Nạp Excel"', /Nạp Excel/.test(await page.locator('#view').innerText()));
   const tran = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
-  check('390px: hộp xem trước không tràn ngang', tran);
+  check('390px: không tràn ngang', tran);
+  await ctx.close();
 
-  console.log('\n[2] Bấm "Lưu": thực đơn đổi, gia đình không nhận tin');
-  await page.click('#mn-xl-luu');
-  const t1 = await choToast(/Đã lưu thực đơn/);
-  check('lời báo "Đã lưu thực đơn 1 ngày", không nói đã gửi', /Đã lưu thực đơn 1 ngày/.test(t1) && !/Đã gửi/.test(t1), t1);
+  console.log('\n[2] Lưu từ tệp, không công bố: thực đơn đổi, gia đình không nhận tin');
+  const xem = await napXl(await tepSua('Bún cá hai nút một'));
+  check('xem trước: một ngày có đổi, chưa cần lý do', xem.status === 200
+    && (xem.data.ngay || []).filter(n => !n.khongDoi).length === 1 && !xem.data.canLyDo, xem.data);
+  const l1 = await napXl(await tepSua('Bún cá hai nút một'), { luu: true });
+  check('lưu được 1 ngày, không công bố', l1.status === 200 && l1.data.daGhi === 1 && !l1.data.congBo, l1.data);
   const ba1 = await thuBa();
   check('Thứ Ba tuần sau có món trong tệp', !!ba1 && JSON.stringify(ba1.meals).includes('Bún cá hai nút một'), ba1);
   check('gia đình KHÔNG nhận tin thực đơn nào', (await tinThucDon()).length === truoc, (await tinThucDon()).map(n => n.title));
 
-  console.log('\n[3] Nạp tệp có sửa, bấm "Lưu và công bố ngay"');
-  await page.waitForTimeout(800);
-  await moTuanSau();
-  await napTep(await tepSua('Bún cá hai nút hai'));
-  await page.click('#mn-xl-luu-cong-bo');
-  const t2 = await choToast(/Đã công bố/);
-  check('lời báo nói đã lưu và đã công bố cho phụ huynh', /Đã lưu thực đơn 1 ngày/.test(t2) && /Đã công bố cho phụ huynh/.test(t2), t2);
+  console.log('\n[3] Tệp có sửa, lưu kèm công bố ngay');
+  const l2 = await napXl(await tepSua('Bún cá hai nút hai'), { luu: true, congBo: { ngay: true } });
+  check('lưu được và đã công bố cho phụ huynh', l2.status === 200 && l2.data.daGhi === 1 && l2.data.congBo && l2.data.congBo.soTuan === 1, l2.data);
   const ds = await tinThucDon();
   check('nhà hai con nhận đúng MỘT tin', ds.length === truoc + 1, ds.map(n => n.title));
   const ba2 = await thuBa();
   check('Thứ Ba tuần sau có món vừa sửa', !!ba2 && JSON.stringify(ba2.meals).includes('Bún cá hai nút hai'), ba2);
-  await ctx.close();
 
   check('không có lỗi JavaScript trên trang', loiJs.length === 0, loiJs);
 } catch (err) {

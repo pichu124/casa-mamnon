@@ -160,6 +160,30 @@ try {
     check('…máy chủ ghi đúng món mới', JSON.stringify(doc("SELECT meals FROM menu_campus WHERE campusId = 'cs1' AND date = ?", congNgay(A, 3))).includes('Gà kho gừng'));
   } else check('ghi lý do rồi lưu được', false, 'không có ô lý do để ghi');
 
+  // =========================================================================
+  console.log('\n[2] Thẻ "Thực đơn tuần" không còn thẻ Excel và thẻ tệp; Excel còn ở Kho thực đơn mẫu');
+  const chu = await page.locator('#view').innerText();
+  check('không còn thẻ "Thực đơn bằng tệp Excel"', !/Thực đơn bằng tệp Excel/.test(chu));
+  check('không còn thẻ "Tệp thực đơn tuần này"', !/Tệp thực đơn tuần này/.test(chu));
+  check('…không còn nút tải mẫu / nạp tệp / tải tệp lên nào ở thẻ tuần',
+    await page.locator('#mn-xl-tai, #mn-xl-nap, #mn-xl-file, #mn-tep-them, #mn-tep-file, [data-xoa-tep], #menu-excel, #menu-tep').count() === 0);
+  await page.click('#menu-tab-seg [data-tab="kho"]');
+  await page.waitForSelector('[data-nap-mau]', { timeout: 8000 });
+  check('Kho thực đơn mẫu vẫn có "Tải Excel" và "Nạp Excel"',
+    await page.locator('[data-tai-mau]').count() >= 1 && await page.locator('[data-nap-mau]').count() >= 1);
+  {
+    const ma = tao.data.mau.id;
+    const r = await fetch(`${BASE}/api/menu/mau/${encodeURIComponent(ma)}/excel`, { headers: { Cookie: vp } });
+    const buf = Buffer.from(await r.arrayBuffer());
+    const [chonTep] = await Promise.all([page.waitForEvent('filechooser'), page.click(`[data-nap-mau="${ma}"]`)]);
+    await chonTep.setFiles({ name: 'mau.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: buf });
+    await page.waitForSelector('#mn-mau-xem', { timeout: 8000 }).catch(() => {});
+    check('…nạp tệp Excel của mẫu: hiện hộp xem trước 5 ngày', r.status === 200
+      && await page.locator('#mn-mau-xem .list-row').count() === 5, r.status);
+    await page.click('#mn-mau-luu-xl').catch(() => {});
+    const tXl = await choToast(page, /thực đơn mẫu|không đổi gì/);
+    check('…lưu từ tệp chạy như cũ', /không đổi gì|Đã cập nhật/.test(tXl), tXl);
+  }
   await ctx.close();
 
   check('không có lỗi JavaScript nào', loiJs.length === 0, loiJs);
