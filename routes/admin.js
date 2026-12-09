@@ -203,6 +203,9 @@ module.exports = (app) => {
         soMucHien: ndg.SO_MUC_HIEN, tong: ndg.TOI_DA_TONG,
         kyTu: ndg.TOI_DA_KY_TU, nhan: ndg.TOI_DA_NHAN, dienGiai: ndg.TOI_DA_DIEN_GIAI,
       },
+      // THANG THEO CHƯƠNG TRÌNH (Đ281, phản hồi 09/12 mục 9): { [ct]: [mức…] }
+      // cho Montessori & KNS, Cambridge, P.E. Bộ mức chung ở trên giữ nguyên.
+      boMucCt: ndg.theoCt(db),
     });
   });
 
@@ -214,6 +217,23 @@ module.exports = (app) => {
     const kq = ndg.ghiBoMuc(db, (req.body || {}).boMuc, req.user.id);
     if (kq.loi) return res.status(400).json({ error: kq.loi, ma: kq.ma });
     res.json({ ok: true, boMuc: kq.boMuc });
+  });
+
+  // THANG CỦA MỘT CHƯƠNG TRÌNH (Đ281). Cùng chốt với bộ mức chung: thang của
+  // Montessori, Cambridge hay P.E đều dùng chung ba cơ sở. Người gác chữ cấm
+  // (cả tiếng Anh), "Chưa quan sát thấy" không ẩn được, số mức, trùng chữ —
+  // tất cả nằm trong `ndg.ghiBoMucCt`.
+  app.put('/api/admin/nhan-danh-gia/bo-muc-ct', onlyAdmin, (req, res) => {
+    if (chanNeuChiMotCoSo(req, res, 'Sửa thang đánh giá theo chương trình dùng chung cả trường')) return;
+    const b = req.body || {};
+    // Chặn ở đây chứ không để tới thư viện: `ct` như "constructor" tra trúng
+    // thuộc tính có sẵn của đối tượng và làm đường ghi ném lỗi.
+    if (!ndg.CHUONG_TRINH_CT.includes(b.ct)) {
+      return res.status(400).json({ error: 'Không có chương trình này. Anh/chị tải lại trang rồi thử lại giúp nhé.' });
+    }
+    const kq = ndg.ghiBoMucCt(db, b.ct, b.boMuc, req.user.id);
+    if (kq.loi) return res.status(400).json({ error: kq.loi, ma: kq.ma });
+    res.json({ ok: true, ct: b.ct, boMuc: kq.boMuc });
   });
 
   app.put('/api/admin/nhan-danh-gia', onlyAdmin, (req, res) => {
