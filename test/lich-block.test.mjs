@@ -13,6 +13,8 @@
 //     không có tuần 7.
 //   • KHÔNG BAO GIỜ NÉM (Nguyên tắc số 1): chưa ai đăng ký, `kehoachbe` đang tắt
 //     hoặc đang lỗi, hàm đọc ném lỗi → null; và lỗi chỉ ghi log một lần.
+//   • MỘT NGUỒN DUY NHẤT: phân hệ thứ hai xin giữ lịch thì bị từ chối, nguồn cũ
+//     không bị đè lặng lẽ.
 //
 // Công tắc bật/tắt là công tắc THẬT của `lib/modules.js` trên cơ sở dữ liệu tạm,
 // không phải hàm giả.
@@ -202,6 +204,26 @@ console.log('\n[9] Hàm đọc ném lỗi → null, chỉ ghi log MỘT lần');
   check('dòng log nêu tên phân hệ', /kehoachbe/.test(loiDaGhi[0] || ''), loiDaGhi[0]);
   check('nguồn trả không phải mảng → lichNhom null',
     lichBlock.dangKy('kehoachbe', { lichNhom: () => 'x', luaCuaBe: () => '' }) && lichBlock.lichNhom('n1') === null);
+}
+
+console.log('\n[10] Chỉ MỘT nguồn: phân hệ thứ hai xin giữ lịch thì bị từ chối, không đè nguồn cũ');
+{
+  check('nguồn đang có (kehoachbe) đăng ký lại được', lichBlock.dangKy('kehoachbe', nguonChuan) === true);
+  const truoc = JSON.stringify([lichBlock.lichNhom('n1'), lichBlock.tuanCua('n1', '2026-09-02'), lichBlock.luaCuaBe('b1')]);
+  check('đối chứng — nguồn cũ đang trả lịch thật', /"soBlock":1/.test(truoc), truoc);
+  loiDaGhi.length = 0;
+  const lichLa = {
+    lichNhom: () => [{ soBlock: 9, tuNgay: '2026-09-01', denNgay: '2026-12-31' }],
+    luaCuaBe: () => '5-6',
+  };
+  check('phân hệ khác tên xin đăng ký → bị từ chối', lichBlock.dangKy('phan-he-khac', lichLa) === false);
+  const sau = JSON.stringify([lichBlock.lichNhom('n1'), lichBlock.tuanCua('n1', '2026-09-02'), lichBlock.luaCuaBe('b1')]);
+  check('lịch, tuần block và lứa vẫn đọc từ nguồn cũ — không bị đè', sau === truoc, [truoc, sau]);
+  check('có đúng một dòng log nêu tên cả hai phân hệ',
+    loiDaGhi.length === 1 && /phan-he-khac/.test(loiDaGhi[0]) && /kehoachbe/.test(loiDaGhi[0]), loiDaGhi);
+  check('xin lại lần nữa vẫn bị từ chối, và không ghi log thêm',
+    lichBlock.dangKy('phan-he-khac', lichLa) === false && loiDaGhi.length === 1, loiDaGhi);
+  check('chính kehoachbe đăng ký lại (nạp lại mã) vẫn được', lichBlock.dangKy('kehoachbe', nguonChuan) === true);
 }
 
 xong();
