@@ -115,8 +115,8 @@ try {
   check('mẫu 3–6 chưa ai dùng: sửa tại chỗ (cùng mã, vẫn đang dùng), bỏ dòng Cambridge, giữ mã dòng còn lại',
     b.mau?.active && !b.mau.thayBang
       && JSON.stringify((b.dong || []).map(d => [d.id, d.linhVucCon])) === JSON.stringify([['bcd_b1', 'ngon-ngu-viet'], ['bcd_b3', '']]), b.dong);
-  const soDot = csdl(c => c.prepare("SELECT COUNT(*) AS n FROM baocaohoctap_dot_nap").get().n);
-  check('dấu "đã chạy" ghi đúng một dòng', soDot === 1, soDot);
+  const soDot = csdl(c => c.prepare("SELECT COUNT(*) AS n FROM baocaohoctap_dot_nap WHERE dot = 'd281-mau-thang-3-6-bo-cambridge'").get().n);
+  check('dấu "đã chạy" của mẫu 3–6 ghi đúng một dòng', soDot === 1, soDot);
 
   // Trường tự thêm lại một dòng Cambridge vào bản mới, khởi động lại → không đổi.
   const sua = await req('PUT', `/api/baocaohoctap/mau/${moiId}`, { cookie: QL, body: {
