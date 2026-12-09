@@ -234,6 +234,14 @@ Object.assign(App.views.admin, {
       'cambridge-block-sua': 'Sửa block Cambridge',
       'cambridge-tep-them': 'Thêm tệp Cambridge',
       'cambridge-tep-xoa': 'Xoá tệp Cambridge',
+      'cambridge-kho-mau-nap': 'Nạp tệp Word vào Kho mẫu Cambridge',
+      'cambridge-kho-mau-tao': 'Thêm mẫu Cambridge',
+      'cambridge-kho-mau-sua': 'Sửa mẫu Cambridge',
+      'cambridge-kho-mau-an': 'Ẩn mẫu Cambridge',
+      'cambridge-kho-mau-hien': 'Hiện lại mẫu Cambridge',
+      'cambridge-lich-hen': 'Hẹn giờ gửi Letter / Weekly Plan',
+      'cambridge-lich-gui-ngay': 'Gửi ngay Letter / Weekly Plan',
+      'cambridge-lich-cai-dat': 'Đổi giờ tự gửi Letter / Weekly Plan',
 
       // Học phí và tiền ăn
       'hocphi-create': 'Ghi một khoản thu',

@@ -363,12 +363,15 @@ console.log('\n[7] Cambridge & Kết nối ở nhà — văn phòng soạn, gia 
 // ===========================================================================
 // Góp ý của trường 06/10, mục 5: bỏ tab "Tất cả"; mỗi loại bài một mẫu soạn;
 // "Thêm block" chỉ ở tab Letter for Parent; gia đình chỉ thấy BLOCK ĐANG HỌC.
-console.log('\n[7b] Cambridge — ba tab, ba mẫu soạn, gia đình chỉ thấy block đang học');
+// Đ281 (góp ý mục 14): Home Connection thôi có tab và thôi nhận bài mới; ban
+// giám hiệu có thêm hai tab Kho mẫu, Lịch dự kiến.
+console.log('\n[7b] Cambridge — bốn tab của ban giám hiệu, mẫu soạn theo loại, gia đình chỉ thấy block đang học');
 {
   await dangNhap('hieutruong', 'quantri2026');
   await moMan('#/cambridge');
   const tab = await page.locator('#cam-loc button').allInnerTexts();
-  check('đúng BA tab, không còn "Tất cả"', tab.length === 3 && !tab.some(t => /Tất cả/.test(t)), tab);
+  check('đúng BỐN tab: Letter for Parent, Cambridge Weekly Plan, Kho mẫu, Lịch dự kiến — không còn "Tất cả", "Home Connection"',
+    tab.map(t => t.trim()).join(' | ') === 'Letter for Parent | Cambridge Weekly Plan | Kho mẫu | Lịch dự kiến', tab);
   check('mở sẵn ở Letter for Parent',
     /Letter for Parent/.test(await page.locator('#cam-loc button.active').innerText().catch(() => '')));
   check('tab Letter có nút Thêm block', await page.locator('#cam-block-quan-ly').count() === 1);
@@ -403,20 +406,11 @@ console.log('\n[7b] Cambridge — ba tab, ba mẫu soạn, gia đình chỉ th�
   await page.click('#cam-hd-them');
   check('bấm "Thêm hoạt động" thì hiện khối 3', await hien(khoi(3)));
   check('đủ BA khối thì nút "Thêm hoạt động" ẩn — tối đa ba', !(await hien('#cam-hd-them')));
-  // Góp ý 16/10, mục 9: Home Connection chỉ còn tiêu đề, nội dung, gửi cho ai,
-  // tuần, khung Cambridge (block, tuần trong block, lứa tuổi).
-  // Góp ý 18/11 (Đ260m): ô "Gắn vào tuần" thay bằng hai ô "Áp dụng từ … đến …"
-  // — trường muốn ghi thời gian áp dụng, "không phải theo từng tuần".
-  await page.selectOption('#cam-loai', 'ket-noi');
-  check('Home Connection: có Nội dung, Gửi cho ai, Áp dụng từ – đến, Block, Tuần trong block, Lứa tuổi',
-    (await hien('#cam-noidung')) && (await hien('#cam-phamvi')) && (await hien('#cam-tu')) && (await hien('#cam-den'))
-      && (await hien('#cam-block')) && (await hien('#cam-tuan-so')) && (await hien('#modal-overlay #cam-lua')));
-  const hcThua = [];
-  for (const sel of ['#cam-mon', '#cam-chu-de', '#cam-tu-vung', '#cam-song', '#cam-story', '#cam-ket-noi', khoi(1), '#cam-hd-them']) {
-    if (await hien(sel)) hcThua.push(sel);
-  }
-  check('Home Connection: KHÔNG còn ô Hoạt động, Chủ đề, Từ vựng, Song / Chant (cũng không khối hoạt động)',
-    hcThua.length === 0, hcThua);
+  // Đ281: soạn bài mới không còn chọn Home Connection (góp ý 16/10, mục 9 về
+  // mẫu soạn Home Connection giờ chỉ còn áp dụng khi sửa bài cũ).
+  const loaiSoan = await page.locator('#cam-loai option').evaluateAll(o => o.map(x => x.value));
+  check('soạn mới: Loại bài chỉ còn Letter for Parent, Cambridge Weekly Plan',
+    loaiSoan.join('|') === 'thu-phu-huynh|cambridge', loaiSoan);
 
   // Soạn một Weekly Plan HAI HOẠT ĐỘNG, không có ô Nội dung, chọn lứa 4–5, rồi
   // lưu bằng nút trên màn. Hai điều phải đúng: lứa đã chọn được GHI THẬT (Đ206
