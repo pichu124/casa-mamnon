@@ -63,10 +63,13 @@ const DIR = thuMucTam('cambridge-bon-tab-giao-dien');
 sinhDuLieu(DIR);
 batPhanHe(DIR, ['cambridge', 'kehoachbe']);
 const NGUON_LICH = path.join(DIR, 'nguon-lich.cjs');
-fs.writeFileSync(NGUON_LICH, `require(${JSON.stringify(path.join(GOC, 'lib', 'lich-block.js'))}).dangKy('kehoachbe', {
+// Đăng ký SAU khi máy chủ nạp xong phân hệ (setImmediate chạy khi server.js đã
+// chạy hết phần đồng bộ): từ U15 "Kế hoạch của bé" tự đăng ký nguồn thật lúc
+// nạp, và nguồn đăng ký sau thắng — nguồn giả phải đến sau mới còn hiệu lực.
+fs.writeFileSync(NGUON_LICH, `setImmediate(() => require(${JSON.stringify(path.join(GOC, 'lib', 'lich-block.js'))}).dangKy('kehoachbe', {
   lichNhom: () => [{ soBlock: 3, tuNgay: ${JSON.stringify(TU_BLOCK)}, denNgay: ${JSON.stringify(cong(T0, 40))} }],
   luaCuaBe: () => undefined,
-});\n`);
+}));\n`);
 const mk = {
   qt: taoQuanTri(DIR, 'Hiệu Trưởng BT', 'bt_qt'),
   vp: taoQuanTri(DIR, 'Văn phòng BT', 'bt_vp'),

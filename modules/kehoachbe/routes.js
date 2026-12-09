@@ -5227,6 +5227,32 @@ module.exports = (app, { db, modules }) => {
   });
 
   // =========================================================================
+  // SỔ LỊCH BLOCK (09/12, mục 14) — phân hệ Cambridge hỏi qua lib/lich-block.js
+  // =========================================================================
+  //
+  // Đăng ký đúng hàm tính của thẻ "Lịch block" (GET /block/lich): lịch nhóm
+  // qua `cacBlockCua` kèm ngày riêng từng block của nhóm (mục 6); lứa Cambridge
+  // của bé qua `luaCambridgeCuaBe` (lịch riêng / lứa văn phòng chọn thắng). Bên
+  // hỏi không biết tên bảng nào; phân hệ này tắt thì sổ trả null. Nhóm chưa
+  // đặt lịch (cả nhóm nhà trẻ) cũng null — "chưa biết tuần block", để bên hỏi
+  // hiện lời nhắc đặt lịch thay vì một lịch rỗng. Hàm đọc không lọc quyền —
+  // bên gọi tự hỏi canAccessClass / canAccessStudent.
+  require('../../lib/lich-block').dangKy('kehoachbe', {
+    lichNhom(classId) {
+      const lich = lichNhom(classId);
+      if (!lich) return null;
+      damBaoCungCo();
+      return cacBlockCua(lichHieuLuc(lich, null), soBlockToiDaCua(boLoTrinh(), ''), ngay.homNay(), mocCua(classId, ''))
+        .map(({ soBlock, tuNgay, denNgay }) => ({ soBlock, tuNgay, denNgay }));
+    },
+    luaCuaBe(studentId) {
+      const be = db.findStudent(studentId);
+      if (!be) return '';
+      return luaCambridgeCuaBe(be, lichNhom(be.classId), lichRiengCua(be.id, be.classId)).lua;
+    },
+  });
+
+  // =========================================================================
   // HUY HIỆU (Đ154) — số việc đang chờ CHÍNH NGƯỜI NÀY duyệt
   // =========================================================================
   //
