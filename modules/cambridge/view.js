@@ -124,6 +124,7 @@ App.views.cambridge = {
     for (const b of root.querySelectorAll('[data-sua]')) b.onclick = () => this.moSoan(b.dataset.sua);
     for (const b of root.querySelectorAll('[data-cong-bo]')) b.onclick = () => this.congBo(b.dataset.congBo);
     for (const b of root.querySelectorAll('[data-thu-hoi]')) b.onclick = () => this.thuHoi(b.dataset.thuHoi);
+    this.ganKeHoachTuMau(root);
   },
 
   // ---- Block của chương trình (Đ143) ----
@@ -438,27 +439,134 @@ App.views.cambridge = {
 
   // Bài chép từ Kho mẫu (Đ281) vẽ theo từng môn. `noiDung` của bài ấy chỉ là
   // bản chữ trơn cho app cũ còn trong điện thoại, màn mới không vẽ nó.
+  //
+  // Phản hồi 10/12: nội dung Cambridge hiện ĐÚNG NHƯ MẪU CỦA TRƯỜNG, nhãn tiếng
+  // Anh theo mẫu (chủ dự án chốt "Tiếng Anh theo mẫu"); phần khung của app
+  // (nút, ngày, phạm vi) vẫn tiếng Việt.
+  //   • Letter for Parent → một lá thư: Dear parents and carers, / Block n,
+  //     Week m / đoạn mở đầu / từng môn: "This week…" + "You can support your
+  //     child's learning by:" + gạch đầu dòng / Coming up! / Many thanks!
+  //   • Weekly Plan → "Block n: chủ đề · Week m", thẻ môn ESL · Maths ·
+  //     Explore, rồi Topic / What we are learning (Read more) / Key vocabulary
+  //     / Home Links & Family Activities.
   theTuMau(b) {
-    const t = b.tuMau;
-    const laThu = b.loai === 'thu-phu-huynh';
-    const dong = (ten, gt) => (gt ? `
-          <div class="small" style="line-height:1.6;margin-bottom:6px">
-            <b>${UI.esc(ten)}:</b> <span style="white-space:pre-wrap">${UI.esc(gt)}</span>
-          </div>` : '');
+    return b.loai === 'thu-phu-huynh' ? this.theThuTuMau(b.tuMau) : this.theKeHoachTuMau(b);
+  },
+  // Chữ nhiều dòng: các dòng "• …" liền nhau thành danh sách gạch đầu dòng,
+  // dòng khác thành đoạn văn; dòng khớp `dam` in đậm.
+  khoiChuMau(chu, dam = null) {
+    const ra = [];
+    let ds = [];
+    const dongDs = () => {
+      if (ds.length) ra.push(`<ul class="cam-mau-ds" style="margin:2px 0 8px;padding-left:22px;line-height:1.6">${ds.map(x => `<li>${UI.esc(x)}</li>`).join('')}</ul>`);
+      ds = [];
+    };
+    for (const dong of String(chu || '').split('\n')) {
+      const t = dong.trim();
+      if (!t) continue;
+      const g = t.match(/^[•●◦▪]\s*(.*)$/);
+      if (g) { ds.push(g[1]); continue; }
+      dongDs();
+      ra.push(`<p style="line-height:1.6;margin:0 0 8px${dam && dam.test(t) ? ';font-weight:700' : ''}">${UI.esc(t)}</p>`);
+    }
+    dongDs();
+    return ra.join('');
+  },
+  tenTuanMau(t, kieuThu) {
+    const onTap = t.laOnTap ? (kieuThu ? ' – Review week' : ' · Review week') : '';
+    return kieuThu
+      ? `Block ${t.soBlock}, Week ${t.soTuan}${onTap}`
+      : `Block ${t.soBlock}${t.chuDeBlock ? `: ${t.chuDeBlock}` : ''} · Week ${t.soTuan}${onTap}`;
+  },
+  theThuTuMau(t) {
+    const tieuDe = (chu) => `<div class="cam-thu-dau" style="font-family:var(--phong-tieu-de);font-weight:700;font-size:1.08rem;color:var(--tieu-de);margin:4px 0 8px">${UI.esc(chu)}</div>`;
     const mon = (t.mon || []).map(m => `
-        <div class="cam-mon-mau" style="margin-bottom:10px">
-          <div class="small" style="font-weight:600;margin-bottom:4px">${UI.esc(m.ten || '')}</div>
-          ${laThu
-            ? `${m.hocGi ? `<div class="small" style="line-height:1.6;margin-bottom:6px;white-space:pre-wrap">${UI.esc(m.hocGi)}</div>` : ''}
-               ${dong('Cùng con ở nhà', m.oNha)}${dong('Sắp tới', m.sapToi)}`
-            : `${dong('Chủ đề', m.chuDe)}${dong('Con học gì', m.hocGi)}${dong('Từ vựng', m.tuVung)}${dong('Cùng con ở nhà', m.oNha)}`}
+        <div class="cam-thu-mon" style="margin-bottom:6px">
+          <div style="font-weight:700;margin:10px 0 4px">${UI.esc(m.ten || '')}</div>
+          ${this.khoiChuMau(m.hocGi)}
+          ${m.oNha ? `<p style="line-height:1.6;margin:0 0 4px">You can support your child’s learning by:</p>${this.khoiChuMau(m.oNha)}` : ''}
         </div>`).join('');
+    // "Coming up!": dòng đầu là "Block n, Week m" thì đứng chung với tiêu đề,
+    // như trong thư giấy; "A special request…" in đậm.
+    let sapToi = '';
+    if (t.sapToi) {
+      const dong = String(t.sapToi).split('\n');
+      const dau = /^Block\s+\d/i.test(dong[0] || '') ? dong.shift() : '';
+      sapToi = `${tieuDe(`Coming up!${dau ? ` ${dau}` : ''}`)}${this.khoiChuMau(dong.join('\n'), /^A\s+special\s+request\b/i)}`;
+    }
     return `
-      <div style="border-left:3px solid var(--primary);padding-left:10px">
-        ${dong('Chủ đề của block', t.chuDeBlock)}
+      <div class="cam-thu" style="line-height:1.6">
+        <p style="margin:0 0 6px">Dear parents and carers,</p>
+        ${tieuDe(this.tenTuanMau(t, true))}
+        ${this.khoiChuMau(t.loiMo)}
         ${mon}
-        ${laThu ? dong('Sắp tới', t.sapToi) : ''}
+        ${sapToi}
+        <p style="margin:8px 0 0">Many thanks!</p>
       </div>`;
+  },
+  // Tên ngắn trên thẻ môn của Weekly Plan, theo mẫu trường: ESL · Maths · Explore.
+  tenTheMon(ten) {
+    const t = String(ten || '');
+    if (/ESL|Communication/i.test(t)) return 'ESL';
+    if (/^Math/i.test(t)) return 'Maths';
+    if (/Explore/i.test(t)) return 'Explore';
+    return t;
+  },
+  theKeHoachTuMau(b) {
+    const t = b.tuMau;
+    const ds = t.mon || [];
+    const nhan = (chu) => `<div class="muted small" style="font-weight:600;margin:10px 0 2px">${UI.esc(chu)}</div>`;
+    const DAI = 160;
+    const panel = (m, i) => `
+        <div class="cam-kt-mon" data-kt-mon="${i}" style="border-left:3px solid var(--primary);padding-left:12px;${i ? 'display:none' : ''}">
+          ${ds.length > 1 ? '' : `<div style="font-weight:700;margin-bottom:2px">${UI.esc(m.ten || '')}</div>`}
+          ${m.chuDe ? `${nhan('Topic')}<div style="font-family:var(--phong-tieu-de);font-weight:700;font-size:1.05rem;color:var(--tieu-de)">${UI.esc(m.chuDe)}</div>` : ''}
+          ${m.hocGi ? `${nhan('What we are learning')}
+            <div class="cam-kt-hoc" style="line-height:1.6;white-space:pre-wrap;${String(m.hocGi).length > DAI ? 'display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden' : ''}">${UI.esc(m.hocGi)}</div>
+            ${String(m.hocGi).length > DAI ? '<button type="button" data-kt-them style="font:inherit;background:none;border:0;padding:4px 0;color:var(--primary);font-weight:600;cursor:pointer">Read more</button>' : ''}` : ''}
+          ${m.tuVung ? `${nhan('Key vocabulary')}<div style="line-height:1.6;font-weight:600;white-space:pre-wrap">${UI.esc(m.tuVung)}</div>` : ''}
+          ${m.oNha ? `${nhan('Home Links & Family Activities')}${this.khoiChuMau(m.oNha)}` : ''}
+        </div>`;
+    return `
+      <div class="cam-ke-tuan" data-ke-tuan="${UI.esc(b.id)}">
+        <div class="cam-kt-dau" style="font-family:var(--phong-tieu-de);font-weight:700;font-size:1.12rem;color:var(--tieu-de);margin-bottom:8px">${UI.esc(this.tenTuanMau(t, false))}</div>
+        ${ds.length > 1 ? `
+          <div class="seg seg-tab cam-kt-the mb-8" role="tablist">
+            ${ds.map((m, i) => `<button type="button" class="${i ? '' : 'active'}" data-kt-the="${i}" title="${UI.esc(m.ten || '')}">${UI.esc(this.tenTheMon(m.ten))}</button>`).join('')}
+          </div>` : ''}
+        ${ds.map(panel).join('')}
+      </div>`;
+  },
+  // Thẻ môn và "Read more" của Weekly Plan — gắn sau mỗi lần vẽ danh sách.
+  ganKeHoachTuMau(root) {
+    // "Read more" chỉ hiện khi chữ BỊ CẮT THẬT (màn rộng thì 160 ký tự có khi
+    // chỉ 2 dòng). Môn đang ẩn chưa đo được — đo lại khi bấm sang thẻ ấy.
+    const doCat = (khung) => {
+      for (const nut of khung.querySelectorAll('[data-kt-them]')) {
+        const chu = nut.previousElementSibling;
+        if (!chu || !chu.offsetParent || nut.textContent !== 'Read more') continue;
+        nut.style.display = chu.scrollHeight > chu.clientHeight + 1 ? '' : 'none';
+      }
+    };
+    for (const khung of root.querySelectorAll('[data-ke-tuan]')) {
+      for (const nut of khung.querySelectorAll('[data-kt-the]')) {
+        nut.onclick = () => {
+          for (const n of khung.querySelectorAll('[data-kt-the]')) n.classList.toggle('active', n === nut);
+          for (const p of khung.querySelectorAll('[data-kt-mon]')) p.style.display = p.dataset.ktMon === nut.dataset.ktThe ? '' : 'none';
+          doCat(khung);
+        };
+      }
+      doCat(khung);
+      for (const nut of khung.querySelectorAll('[data-kt-them]')) {
+        nut.onclick = () => {
+          const chu = nut.previousElementSibling;
+          const mo = nut.textContent === 'Read more';
+          if (mo) { chu.style.display = 'block'; chu.style.webkitLineClamp = 'unset'; chu.style.overflow = 'visible'; }
+          else { chu.style.display = '-webkit-box'; chu.style.webkitLineClamp = '3'; chu.style.overflow = 'hidden'; }
+          nut.textContent = mo ? 'Show less' : 'Read more';
+        };
+      }
+    }
   },
 
   theBai(b, d) {
@@ -985,10 +1093,12 @@ App.views.cambridge = {
         <div class="card-title">Môn ${i + 1} <span class="spacer"></span>
           <button type="button" class="btn outline sm" data-bo-mon>${UI.icon('x', 14)}</button></div>
         <div class="field"><label>Tên môn</label><input data-o="ten" value="${UI.esc(x.ten || '')}" placeholder="Ví dụ: Mathematics"></div>
-        <div class="field" data-cho-mau="cambridge"><label>Chủ đề (Topic)</label><input data-o="chuDe" value="${UI.esc(x.chuDe || '')}"></div>
-        <div class="field"><label>Con học gì</label><textarea data-o="hocGi" rows="3">${UI.esc(x.hocGi || '')}</textarea></div>
-        <div class="field" data-cho-mau="cambridge"><label>Từ vựng</label><textarea data-o="tuVung" rows="2">${UI.esc(x.tuVung || '')}</textarea></div>
-        <div class="field"><label>Cùng con ở nhà</label><textarea data-o="oNha" rows="3">${UI.esc(x.oNha || '')}</textarea></div>
+        <div class="field" data-cho-mau="cambridge"><label>Topic</label><input data-o="chuDe" value="${UI.esc(x.chuDe || '')}"></div>
+        <div class="field"><label><span data-cho-mau="cambridge">What we are learning</span><span data-cho-mau="thu-phu-huynh">This week… (đoạn kể tuần này)</span></label>
+          <textarea data-o="hocGi" rows="3">${UI.esc(x.hocGi || '')}</textarea></div>
+        <div class="field" data-cho-mau="cambridge"><label>Key vocabulary</label><textarea data-o="tuVung" rows="2">${UI.esc(x.tuVung || '')}</textarea></div>
+        <div class="field"><label><span data-cho-mau="cambridge">Home Links &amp; Family Activities</span><span data-cho-mau="thu-phu-huynh">You can support your child’s learning by:</span></label>
+          <textarea data-o="oNha" rows="3" placeholder="Mỗi dòng một ý; dòng bắt đầu bằng • thành gạch đầu dòng">${UI.esc(x.oNha || '')}</textarea></div>
       </div>`;
     UI.modal(`
       ${m ? `<div class="muted small mb-8">${UI.esc(`${m.tenLoai} · ${m.ey} (${m.tenLua}) · Block ${m.soBlock} · Tuần ${m.soTuan}`)}</div>` : `
@@ -1004,9 +1114,11 @@ App.views.cambridge = {
       <label class="small mb-8" style="display:flex;gap:8px;align-items:center;cursor:pointer">
         <input type="checkbox" id="km-s-on-tap" ${m && m.laOnTap ? 'checked' : ''}> Tuần ôn tập
       </label>
+      <div class="field" data-cho-mau="thu-phu-huynh"><label>Đoạn mở đầu thư (sau “Block, Week”, trước môn đầu tiên — có thể để trống)</label>
+        <textarea id="km-s-loi-mo" rows="3">${UI.esc(m ? (m.loiMo || '') : '')}</textarea></div>
       <div id="km-s-mon">${mon.map(khoiMon).join('')}</div>
       <button type="button" class="btn outline sm mb-8" id="km-s-them-mon">${UI.icon('plus', 14)} Thêm môn</button>
-      <div class="field" data-cho-mau="thu-phu-huynh"><label>Sắp tới (Coming up)</label>
+      <div class="field" data-cho-mau="thu-phu-huynh"><label>Coming up! (dòng đầu: Block, Week của tuần sau; rồi lời nhờ gia đình)</label>
         <textarea id="km-s-sap-toi" rows="3">${UI.esc(m ? m.sapToi : '')}</textarea></div>
       <button class="btn primary block" id="km-s-luu">${UI.icon('check', 18)} Lưu mẫu</button>
       <div class="muted small center mt-8">Mẫu đã sửa tay được giữ nguyên khi nạp lại tệp Word, trừ khi chọn “ghi đè”.</div>
@@ -1043,6 +1155,7 @@ App.views.cambridge = {
         chuDeBlock: document.getElementById('km-s-chu-de').value,
         laOnTap: document.getElementById('km-s-on-tap').checked,
         sapToi: laTuan ? '' : document.getElementById('km-s-sap-toi').value,
+        loiMo: laTuan ? '' : document.getElementById('km-s-loi-mo').value,
         mon: [...document.querySelectorAll('#modal-overlay .km-mon')].map((k) => {
           const o = (ten) => (k.querySelector(`[data-o="${ten}"]`) || {}).value || '';
           return { ten: o('ten'), chuDe: laTuan ? o('chuDe') : '', hocGi: o('hocGi'), tuVung: laTuan ? o('tuVung') : '', oNha: o('oNha') };

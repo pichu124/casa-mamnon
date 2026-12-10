@@ -196,6 +196,89 @@ console.log('\n[3] Letter for Parent — thư từng tuần');
     b && b.soTuan === 4 && b.mon.length === 1 && b.mon[0].oNha === '• making a chain of ten clips.' && b.sapToi === '', b);
 }
 
+// Phản hồi 10/12: block có 7 tuần mà nạp Letter chỉ ra 4–5 tuần. Tệp thật
+// ghi tiêu đề tuần ôn tập là "Block 1, Week 6 – Review week" (EY1) hoặc
+// "Block 1, Week 6 (Review week)" (EY2), và có chỗ quên dấu phẩy
+// "Block 2 Week 5". Bộ đọc cũ chỉ nhận đúng "Block n, Week m" nên các thư ấy
+// bị dồn vào thư liền trước (một thư 8 môn). Đoạn mở đầu thư (trước môn đầu
+// tiên) cũng bị bỏ — trường muốn thư hiện đúng như lá thư.
+console.log('\n[3b] Letter — tuần ôn tập, tiêu đề thiếu dấu phẩy, đoạn mở đầu');
+{
+  const cham = (t) => p(t, { numbering: { reference: 'cham', level: 0 } });
+  const thu = (dau, moDau, sap) => [
+    p('Dear parents and carers,'),
+    p(dau, { style: 'EarlyYearsBlockheading' }),
+    ...moDau.map(t => p(t)),
+    p('Mathematics', { style: 'EarlyYearsBoldText' }),
+    p(`This week we counted puddles (${dau}).`),
+    p("You can support your child's learning by:"),
+    cham('counting steps on the stairs.'),
+    p("Let's Explore", { style: 'EarlyYearsBoldText' }),
+    p('This week we looked at clouds.'),
+    p("You can support your child's learning by:"),
+    cham('naming cloud shapes together.'),
+    ...(sap ? [p(`Coming up! ${sap}`, { style: 'EarlyYearsBlockheading' }), p('Invented note about next week.')] : []),
+    p('Many thanks!'),
+  ];
+  const buf = await dongGoi([
+    ...thu('Block 2, Week 4', ['Invented welcome paragraph one.', 'Invented welcome paragraph two.'], 'Block 2, Week 5'),
+    ...thu('Block 2 Week 5', [], 'Block 2, Week 6 – Review week'),
+    ...thu('Block 2, Week 6 – Review week', ['Invented review intro.'], 'Block 2, Week 7 (Review week)'),
+    ...thu('Block 2, Week 7 (Review week)', [], 'Block 3, Week 1'),
+    ...thu('Block 3, Week 1 (Review)', [], ''),
+  ], {
+    styles: {
+      paragraphStyles: [
+        { id: 'EarlyYearsBlockheading', name: 'EarlyYearsBlockheading', run: { bold: true } },
+        { id: 'EarlyYearsBoldText', name: 'EarlyYearsBoldText', run: { bold: true } },
+      ],
+    },
+  });
+  const r = docTepMau(buf, 'EY1_letters.docx');
+  check('không lỗi', !r.loi, r.loi);
+  const tuan = (r.muc || []).map(x => `${x.soBlock}.${x.soTuan}`);
+  check('năm thư → năm mục, không thư nào bị dồn', JSON.stringify(tuan) === JSON.stringify(['2.4', '2.5', '2.6', '2.7', '3.1']), tuan);
+  check('mỗi thư đúng hai môn (không có thư 4 môn do dồn)',
+    (r.muc || []).every(x => x.mon.length === 2), (r.muc || []).map(x => x.mon.length));
+  const theo = Object.fromEntries((r.muc || []).map(x => [`${x.soBlock}.${x.soTuan}`, x]));
+  check('"– Review week" và "(Review week)" → tuần ôn; tuần thường không',
+    theo['2.6'] && theo['2.6'].laOnTap === true && theo['2.7'] && theo['2.7'].laOnTap === true
+      && theo['2.4'] && theo['2.4'].laOnTap === false && theo['2.5'] && theo['2.5'].laOnTap === false,
+    Object.values(theo).map(x => x.laOnTap));
+  check('"(Review)" ngắn cũng là tuần ôn', theo['3.1'] && theo['3.1'].laOnTap === true, theo['3.1'] && theo['3.1'].laOnTap);
+  check('"Block 2 Week 5" (thiếu dấu phẩy) vẫn là một thư', theo['2.5'] && /\(Block 2 Week 5\)/.test(theo['2.5'].mon[0].hocGi),
+    theo['2.5'] && theo['2.5'].mon[0]);
+  check('đoạn mở đầu thư → loiMo (giữ nhiều đoạn)',
+    theo['2.4'] && theo['2.4'].loiMo === 'Invented welcome paragraph one.\nInvented welcome paragraph two.', theo['2.4'] && theo['2.4'].loiMo);
+  check('thư tuần ôn có đoạn mở đầu riêng', theo['2.6'] && theo['2.6'].loiMo === 'Invented review intro.', theo['2.6'] && theo['2.6'].loiMo);
+  check('thư không có đoạn mở đầu → loiMo rỗng', theo['2.5'] && theo['2.5'].loiMo === '', theo['2.5'] && theo['2.5'].loiMo);
+  check('"Coming up!" của tuần ôn giữ nguyên chữ "Review week"',
+    theo['2.5'] && theo['2.5'].sapToi === 'Block 2, Week 6 – Review week\nInvented note about next week.', theo['2.5'] && theo['2.5'].sapToi);
+  check('đoạn mở đầu không lọt vào môn', !(r.muc || []).some(x => x.mon.some(m => /Invented welcome|review intro/.test(m.hocGi + m.oNha))));
+}
+
+// Review Đ283: thư quá 8 môn (thường do hai thư bị dồn vì một kiểu tiêu đề lạ)
+// thì phần thừa KHÔNG được chảy vào đoạn mở đầu — đoạn ấy hiện ngay đầu thư cho
+// gia đình. Văn phòng phải thấy cảnh báo ở bước xem trước.
+console.log('\n[3c] Letter quá 8 môn — phần thừa không lọt vào đoạn mở đầu, có cảnh báo');
+{
+  const than = [p('Dear parents and carers,'), p('Block 1, Week 1', { style: 'EarlyYearsBlockheading' })];
+  for (let i = 1; i <= 9; i += 1) {
+    than.push(p(`Subject ${i}`, { style: 'EarlyYearsBoldText' }), p(`This week body ${i}.`),
+      p("You can support your child's learning by:"), p(`• home ${i}.`));
+  }
+  than.push(p('Block 1 – Week 2'), p('Mathematics', { style: 'EarlyYearsBoldText' }), p('This week merged.'));
+  const r = docTepMau(await dongGoi(than, {
+    styles: { paragraphStyles: [
+      { id: 'EarlyYearsBlockheading', name: 'EarlyYearsBlockheading' }, { id: 'EarlyYearsBoldText', name: 'EarlyYearsBoldText' }] },
+  }), 'EY1_letters.docx');
+  const a = (r.muc || [])[0];
+  check('một thư, giữ 8 môn đầu', a && a.mon.length === 8, a && a.mon.length);
+  check('đoạn mở đầu vẫn rỗng (chữ môn 9 và thư dồn không lọt vào)', a && a.loiMo === '', a && a.loiMo);
+  check('cảnh báo thư quá 8 môn, nhắc kiểm tra thư bị dồn',
+    (r.canhBao || []).some(c => /Block 1 · Tuần 1/.test(c) && /8 môn/.test(c)), r.canhBao);
+}
+
 console.log('\n[4] Tệp rỗng, hỏng, không phải Word, không đúng mẫu → { loi } tiếng Việt, không ném');
 {
   const word = await dongGoi([p('Shopping list'), p('Apples and pears.')]);

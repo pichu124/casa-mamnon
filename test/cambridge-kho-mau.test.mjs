@@ -243,6 +243,60 @@ try {
     check('không có đường DELETE', xoa.status === 404 || xoa.status === 405, xoa.status);
     check('mẫu vẫn còn', (await req('GET', `/api/cambridge/kho-mau/${idTay}`, { cookie: QT })).status === 200);
   }
+
+  // =========================================================================
+  // Phản hồi 10/12: Letter tuần ôn tập bị dồn vào thư trước, đoạn mở đầu thư
+  // bị bỏ. Đoạn mở đầu nằm ở bảng phụ `cambridge_mau_loi_mo`.
+  console.log('\n[8] Letter: tuần ôn tập thành mẫu riêng, đoạn mở đầu được giữ, sửa được');
+  {
+    const tepOn = async (moDau) => dongGoi([
+      p('Dear parents and carers,'), p('Block 4, Week 5'),
+      p('Mathematics'), p('This week we hopped 4.5.'), p("You can support your child's learning by:"), p('• hopping.'),
+      p('Coming up! Block 4, Week 6 – Review week'), p('Many thanks!'),
+      p('Dear parents and carers,'), p('Block 4, Week 6 – Review week'), p(moDau),
+      p('Mathematics'), p('This week we looked back 4.6.'), p("You can support your child's learning by:"), p('• looking back.'),
+      p('Many thanks!'),
+      p('Dear parents and carers,'), p('Block 4 Week 7 (Review week)'),
+      p('Mathematics'), p('This week we looked back again 4.7.'), p("You can support your child's learning by:"), p('• again.'),
+      p('Many thanks!'),
+    ]);
+    const t = { ten: 'EY2_letters_block4.docx', dataUrl: dataUrl(await tepOn('Invented review intro 4.6.')) };
+    const r = await nap(VP, { tep: [t], luu: true });
+    const muc = r.data?.tep?.[0]?.muc || [];
+    check('ba thư → ba mẫu mới (tuần ôn không bị dồn)',
+      muc.map(x => `${x.soBlock}.${x.soTuan}:${x.trangThai}:${x.soMon}`).join(' ') === '4.5:moi:1 4.6:moi:1 4.7:moi:1', muc);
+    check('tuần 6 và 7 là tuần ôn', muc.filter(x => x.laOnTap).map(x => x.soTuan).join(',') === '6,7', muc.map(x => x.laOnTap));
+    const ds = (await req('GET', '/api/cambridge/kho-mau?loai=thu-phu-huynh&lua=4-5&soBlock=4', { cookie: VP })).data?.mau || [];
+    const id6 = ds.find(x => x.soTuan === 6)?.id;
+    const id5 = ds.find(x => x.soTuan === 5)?.id;
+    const ct6 = (await req('GET', `/api/cambridge/kho-mau/${id6}`, { cookie: VP })).data;
+    check('chi tiết mẫu tuần 6: có đoạn mở đầu, đoạn ấy không lọt vào môn',
+      ct6?.loiMo === 'Invented review intro 4.6.' && ct6?.laOnTap === true && ct6?.mon?.[0]?.hocGi === 'This week we looked back 4.6.', ct6);
+    const ct5 = (await req('GET', `/api/cambridge/kho-mau/${id5}`, { cookie: VP })).data;
+    check('thư không có đoạn mở đầu → loiMo rỗng', ct5?.loiMo === '', ct5?.loiMo);
+    check('"Coming up" giữ chữ Review week', ct5?.sapToi === 'Block 4, Week 6 – Review week', ct5?.sapToi);
+
+    const lai = await nap(VP, { tep: [t], luu: true });
+    check('nạp lại y nguyên → cả ba "không đổi"', lai.data?.tong?.giong === 3 && lai.data?.tong?.capNhat === 0, lai.data?.tong);
+    const doi = { ten: t.ten, dataUrl: dataUrl(await tepOn('Changed intro 4.6.')) };
+    const lai2 = await nap(VP, { tep: [doi], luu: true });
+    const tt = Object.fromEntries((lai2.data?.tep?.[0]?.muc || []).map(x => [x.soTuan, x.trangThai]));
+    check('chỉ đổi đoạn mở đầu → tuần ấy "cập nhật", tuần khác "không đổi"',
+      tt[6] === 'cap-nhat' && tt[5] === 'giong' && tt[7] === 'giong', tt);
+    check('đoạn mở đầu mới được ghi',
+      (await req('GET', `/api/cambridge/kho-mau/${id6}`, { cookie: VP })).data?.loiMo === 'Changed intro 4.6.');
+
+    const sua = await req('PUT', `/api/cambridge/kho-mau/${id6}`, { cookie: VP, body: { mon: ct6.mon } });
+    check('sửa mẫu mà không gửi loiMo → đoạn mở đầu giữ nguyên', sua.status === 200 && sua.data?.loiMo === 'Changed intro 4.6.', sua.data?.loiMo);
+    const sua2 = await req('PUT', `/api/cambridge/kho-mau/${id6}`, { cookie: VP, body: { mon: ct6.mon, loiMo: 'Văn phòng viết lại đoạn mở đầu.' } });
+    check('sửa đoạn mở đầu từ màn hình', sua2.data?.loiMo === 'Văn phòng viết lại đoạn mở đầu.', sua2.data?.loiMo);
+    const sua3 = await req('PUT', `/api/cambridge/kho-mau/${id6}`, { cookie: VP, body: { mon: ct6.mon, loiMo: '' } });
+    check('xoá trắng đoạn mở đầu được', sua3.data?.loiMo === '', sua3.data?.loiMo);
+    const tay = await req('POST', '/api/cambridge/kho-mau', {
+      cookie: QL, body: { loai: 'thu-phu-huynh', lua: '5-6', soBlock: 6, soTuan: 1, loiMo: 'Lời chào đầu năm.', mon: [{ ten: 'Mathematics', hocGi: 'a' }] },
+    });
+    check('thêm mẫu Letter bằng tay kèm đoạn mở đầu', tay.status === 201 && tay.data?.loiMo === 'Lời chào đầu năm.', tay.data);
+  }
 } finally {
   await sv.dung();
   donThuMucTam(DIR);

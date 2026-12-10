@@ -43,7 +43,7 @@ const weeklyPlan = () => dongGoi([
   new Table({ rows: [
     hang(['', 'Talk Time', 'Number Fun']),
     hang(['Topic', 'Puddles', 'Raindrops']),
-    hang(['What We Are Learning', 'We jump over puddles.', 'We count raindrops on the window.']),
+    hang(['What We Are Learning', 'We jump over puddles.', `We count raindrops on the window. ${'We count again and again with friends. '.repeat(8)}The end of raindrops.`]),
     hang(['Key Vocabulary', 'puddle, splash', 'one, two, three']),
     hang(['Home Links & Family Activities', ['• Find a puddle on the way home.'], ['• Count cups at dinner.']]),
   ] }),
@@ -51,6 +51,7 @@ const weeklyPlan = () => dongGoi([
 const letter = () => dongGoi([
   p('Dear parents and carers,'),
   p('Block 3, Week 3'),
+  p('Invented welcome paragraph for the test.'),
   p('Mathematics'),
   p('This week we sorted shells by size.'),
   p("You can support your child's learning by:"),
@@ -226,17 +227,53 @@ try {
   check('gia đình thấy đúng hai tab, mở sẵn ở Letter for Parent',
     await cacTab() === HAI_TAB && await tabDangMo() === 'Letter for Parent', await cacTab());
   const theThu = await page.locator('#view .card', { hasText: 'Block 3' }).first().innerText().catch(() => '');
-  check('Letter từ mẫu: tên môn, chữ của môn, "Cùng con ở nhà", "Sắp tới"',
-    /Mathematics/.test(theThu) && /This week we sorted shells by size\./.test(theThu)
-      && /Cùng con ở nhà:\s*• sorting spoons together\./.test(theThu) && /Sắp tới:/.test(theThu), theThu);
+  // Phản hồi 10/12: Letter hiện như một lá thư, đúng thứ tự của mẫu trường.
+  const thuTu = ['Dear parents and carers,', 'Block 3, Week 3', 'Invented welcome paragraph for the test.', 'Mathematics',
+    'This week we sorted shells by size.', 'You can support your child’s learning by:', 'sorting spoons together.',
+    'Coming up! Block 3, Week 4', 'Many thanks!'];
+  const viTri = thuTu.map(x => theThu.indexOf(x));
+  check('Letter từ mẫu hiện như lá thư: Dear… / Block, Week / đoạn mở đầu / môn / This week / You can support… / Coming up! / Many thanks!',
+    viTri.every((v, i) => v >= 0 && (i === 0 || v > viTri[i - 1])), { viTri, theThu });
+  check('Letter không còn nhãn tiếng Việt "Cùng con ở nhà" / "Sắp tới:"', !/Cùng con ở nhà|Sắp tới:/.test(theThu), theThu);
+  const gach = await page.locator('#view .card', { hasText: 'Block 3' }).first().locator('ul.cam-mau-ds li').allInnerTexts();
+  check('gạch đầu dòng là danh sách thật (không còn ký tự "• " trong chữ)', gach.join('|') === 'sorting spoons together.', gach);
+  const phong = await page.evaluate(() => {
+    const el = document.querySelector('#view .cam-thu-dau');
+    return { ff: el ? getComputedStyle(el).fontFamily : '', nap: document.fonts.check('700 16px "Baloo 2"', 'Block ạ') };
+  });
+  check('tiêu đề thư dùng phông tiêu đề Baloo 2, và phông đã nạp được (có tiếng Việt)', /Baloo 2/.test(phong.ff) && phong.nap, phong);
   check('bài viết tay của văn phòng vẫn hiện như cũ',
     /Tuần này các bé tập rửa tay\./.test(await page.locator('#view').innerText()));
   await page.locator('#cam-loc button', { hasText: 'Cambridge Weekly Plan' }).click();
   await page.waitForTimeout(1200);
-  const theWp = await page.locator('#view .card', { hasText: 'Block 3' }).first().innerText().catch(() => '');
-  check('Weekly Plan từ mẫu: mỗi môn có Chủ đề, Con học gì, Từ vựng, Cùng con ở nhà — mang chữ văn phòng vừa sửa',
-    /Talk Time/.test(theWp) && /Chủ đề:\s*Puddles/.test(theWp) && /Con học gì:\s*We jump over big puddles in boots\./.test(theWp)
-      && /Từ vựng:\s*puddle, splash/.test(theWp) && /Cùng con ở nhà:/.test(theWp) && /Number Fun/.test(theWp), theWp);
+  const theWpLoc = page.locator('#view .card', { hasText: 'Block 3' }).first();
+  const theWp = await theWpLoc.innerText().catch(() => '');
+  // Phản hồi 10/12: theo mẫu Weekly Plan của trường — tiêu đề "Block n: chủ đề
+  // · Week m", thẻ môn, rồi Topic / What we are learning / Key vocabulary /
+  // Home Links & Family Activities (không còn "Ideas to try at home").
+  check('Weekly Plan: tiêu đề "Block 3: Rainy days · Week 3", hai thẻ môn, thẻ đầu đang mở',
+    /Block 3: Rainy days · Week 3/.test(theWp)
+      && (await theWpLoc.locator('[data-kt-the]').allInnerTexts()).join('|') === 'Talk Time|Number Fun'
+      && /active/.test(await theWpLoc.locator('[data-kt-the="0"]').getAttribute('class') || ''), theWp);
+  check('Weekly Plan môn đầu: Topic / What we are learning / Key vocabulary / Home Links & Family Activities — mang chữ văn phòng vừa sửa',
+    /Topic\s*Puddles/.test(theWp) && /What we are learning\s*We jump over big puddles in boots\./.test(theWp)
+      && /Key vocabulary\s*puddle, splash/.test(theWp) && /Home Links & Family Activities\s*Find a puddle on the way home\./.test(theWp)
+      && !/Ideas to try at home|Cùng con ở nhà|Con học gì/.test(theWp), theWp);
+  check('môn thứ hai chưa hiện khi chưa bấm thẻ', !/Raindrops/.test(theWp), theWp);
+  await theWpLoc.locator('[data-kt-the="1"]').click();
+  const theWp2 = await theWpLoc.innerText();
+  check('bấm thẻ "Number Fun": hiện môn hai, ẩn môn một',
+    /Topic\s*Raindrops/.test(theWp2) && /Count cups at dinner\./.test(theWp2) && !/Puddles/.test(theWp2), theWp2);
+  const hoc = theWpLoc.locator('[data-kt-mon="1"] .cam-kt-hoc');
+  const cao = async () => hoc.evaluate(el => ({ cao: el.clientHeight, du: el.scrollHeight }));
+  const truocMo = await cao();
+  check('"What we are learning" dài: thu gọn (chữ bị cắt) và có nút Read more',
+    truocMo.du > truocMo.cao + 10 && await theWpLoc.locator('[data-kt-mon="1"] [data-kt-them]').innerText() === 'Read more', truocMo);
+  await theWpLoc.locator('[data-kt-mon="1"] [data-kt-them]').click();
+  const sauMo = await cao();
+  check('bấm Read more: hiện đủ chữ, nút đổi thành Show less',
+    sauMo.du <= sauMo.cao + 2 && sauMo.cao > truocMo.cao && await theWpLoc.locator('[data-kt-mon="1"] [data-kt-them]').innerText() === 'Show less', sauMo);
+  check('môn đầu chữ ngắn: không có nút Read more', await theWpLoc.locator('[data-kt-mon="0"] [data-kt-them]').count() === 0);
   const cacThe = await page.locator('#view .card', { hasText: 'Block 3' }).count();
   check('gia đình chỉ thấy một Weekly Plan từ mẫu (lứa 4–5 của bé nhóm Chồi 2)', cacThe === 1, cacThe);
   const hcApi = await page.evaluate(async () => (await (await fetch('/api/cambridge?loai=ket-noi')).json()).bai.map(b => b.tieuDe));
