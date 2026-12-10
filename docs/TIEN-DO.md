@@ -20,6 +20,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Phản hồi trường 09/12 (Đ281): 14 việc — thực đơn, ba loại báo cáo, thang bốn mức theo chương trình, xuất / nạp Excel, Cambridge bốn tab** → khung “Đ281” ngay dưới đây, `docs/PHAN-HOI-TRUONG-0912.md`
 - **Độ ổn định sau Đ281 (Đ282): lịch block chỉ một nguồn, bảng góc → chương trình về một chỗ** → khung “Đ282” ngay dưới đây
 - **Phản hồi trường 10/12 (Đ283): Letter đủ 7 tuần / block, thư hiện như lá thư, Weekly Plan theo mẫu, phông tiêu đề** → khung “Đ283” ngay dưới đây
+- **Lệnh xoá Letter / Weekly Plan để làm lại (Đ284): `npm run xoa-cambridge-mau`** → khung “Đ284” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -46,6 +47,52 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > `dontra_*` và ảnh trong `uploads/` của máy đã chạy bản cũ không bị đụng tới, vẫn
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
+
+### Đ284 — lệnh xoá Letter / Weekly Plan để văn phòng làm lại (10/12/2026)
+
+Chủ dự án yêu cầu: máy chủ thật đang giữ Kho mẫu nạp bằng bản đọc tệp cũ
+(thiếu tuần 6–7, tuần 5 dồn 8 môn — xem Đ283) cùng các bài Letter / Weekly Plan
+đã gửi theo kho ấy; muốn **xoá hẳn** để làm lại cho đỡ rối, **giữ phần làm trước
+07/12**. Chủ dự án chọn phạm vi "Letter + Weekly Plan" (không đụng lộ trình
+Cambridge trong Kho bài học, lịch block, kế hoạch block của cô) và "xoá hẳn"
+(không chỉ ẩn / thu hồi).
+
+`scripts/xoa-cambridge-mau.js` (`npm run xoa-cambridge-mau`), theo khuôn của
+`sua-quyen-chu-nhiem`: dòng đầu là bộ canh `DATA_DIR`; **mặc định chỉ xem**
+(liệt kê số bài theo loại / nhóm, số mẫu, số dòng lịch, tệp kèm); `--xoa` thì
+chạy `scripts/backup.js` trước — sao lưu hỏng là dừng — rồi xoá trong **một giao
+dịch IMMEDIATE**, chọn lại danh sách NGAY TRONG giao dịch (đồng hồ hẹn giờ có
+thể vừa gửi thêm bài trong lúc sao lưu — review độc lập chỉ ra): bài
+`thu-phu-huynh` / `cambridge` tạo từ 00:00 ngày mốc giờ Việt Nam
+(mặc định 2026-12-07, đổi bằng `--tu`) cùng tám bảng phụ của bài; toàn bộ
+`cambridge_mau` / `_mon` / `_loi_mo`; dòng `cambridge_lich_cong_bo` của tuần từ
+mốc (còn dấu "đã gửi" thì đồng hồ không gửi lại tuần ấy sau khi nạp mẫu mới).
+Bản xem trước in riêng các tuần "bỏ qua" và giờ hẹn riêng sẽ mất để văn phòng
+đặt lại. Giữ: bài trước mốc, bài không ghi giờ tạo, Home Connection, giờ tự gửi. Tệp
+ảnh / tài liệu của bài bị xoá chỉ xoá trên đĩa sau khi giao dịch xong, và ảnh
+còn bài khác dùng chung thì giữ. Ghi `audit_log` `cambridge-xoa-lam-lai` (có
+tên tiếng Việt ở màn Nhật ký — `goi-ten` đòi).
+
+**Chưa làm, để chủ dự án quyết:** dòng chuông `thongbao_be` của các bài đã gửi
+không bị xoá (Cambridge gửi chuông không kèm `nguon` nên không lần ra được dòng
+nào thuộc bài nào): phụ huynh còn thấy dòng "Cambridge tuần từ 07/12…", bấm vào
+thì không còn bài; gửi lại thì nhận thêm một dòng cùng tên.
+
+**Một điều phải nói với văn phòng** (đã thử trên app thật): nạp lại Kho mẫu
+khi tự gửi đang bật thì trong vòng một phút đồng hồ **gửi bù tuần này** cho mọi
+nhóm đã có lịch block. Muốn soát xong mới gửi thì **ban giám hiệu** tắt "Tự gửi"
+ở Lịch dự kiến trước (văn phòng khoá cơ sở không đổi được giờ tự gửi chung —
+403), nạp, soát, rồi bật lại.
+
+**Kiểm thử.** `test/xoa-cambridge-mau.test.mjs` 28/0 (thêm vào `npm test`): xem
+trước không đổi gì, mốc sai dạng dừng mã 2, sao lưu hỏng thì không xoá gì, bản
+sao lưu chụp TRƯỚC khi xoá (đảo thứ tự thì bài báo đỏ), cảnh báo tuần bỏ qua, ranh giới 23:59 06/12 giờ VN giữ —
+00:00 07/12 xoá (đổi mốc sang UTC thì bài báo đỏ 9 phép), dòng phụ / tệp / ảnh
+dùng chung, lịch tuần cũ, chạy lần hai. Chạy app thật có đồng hồ hẹn giờ (dữ
+liệu ở /tmp): nạp 3 tệp Letter thật → tự gửi bù → lệnh xem trước → `--xoa` khi
+máy chủ đang chạy → 70 giây không tự gửi lại → Kho mẫu trống, phụ huynh không
+còn Letter tuần này, trang chủ bình thường → BGH tắt tự gửi → nạp lại 120 mẫu
+→ 70 giây không gửi → bật lại → gửi bù ngay; không lỗi JavaScript: 16/16 ĐẠT.
 
 ### Đ283 — phản hồi trường 10/12: Letter đủ tuần, thư như lá thư, Weekly Plan theo mẫu, phông tiêu đề (10/12/2026)
 
