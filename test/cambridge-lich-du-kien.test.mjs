@@ -125,6 +125,8 @@ try {
           mon: [{ ten: 'Talk Time', chuDe: `Mây ${soTuan}`, hocGi: `Thổi bong bóng ${lua}.`, tuVung: 'cloud', oNha: '• Ngắm mây.' },
             { ten: 'Number Fun', hocGi: 'Đếm mây.' }],
           sapToi: loai === 'thu-phu-huynh' ? `Block 2, Week ${soTuan + 1}` : '',
+          // Đoạn mở đầu thư (phản hồi 10/12) phải đi theo bản chụp tới gia đình.
+          ...(loai === 'thu-phu-huynh' ? { loiMo: `Lời mở đầu ${lua}.` } : {}),
         } });
         if (r.status === 201) soMau += 1;
       }
@@ -244,6 +246,10 @@ try {
     check('bài từ mẫu mang bản chụp từng môn và "Sắp tới"',
       b?.tuMau?.mon?.map(m => m.ten).join('|') === 'Talk Time|Number Fun' && b?.tuMau?.mon?.[0]?.hocGi === 'Thổi bong bóng 4-5.'
         && b?.tuMau?.sapToi === 'Block 2, Week 4' && b?.tuMau?.soBlock === 2 && b?.tuMau?.soTuan === 3, b?.tuMau);
+    check('bản chụp Letter mang đoạn mở đầu thư; bản chữ trơn cho app cũ cũng mở bằng đoạn ấy',
+      b?.tuMau?.loiMo === 'Lời mở đầu 4-5.' && /^Lời mở đầu 4-5\./.test(b?.noiDung || ''), { loiMo: b?.tuMau?.loiMo, noiDung: b?.noiDung });
+    const wp = tuMau.find(x => x.loai === 'cambridge');
+    check('Weekly Plan không có đoạn mở đầu', wp?.tuMau?.loiMo === '', wp?.tuMau?.loiMo);
     const co = (await req('GET', '/api/cambridge?loai=thu-phu-huynh', { cookie: CO })).data?.bai || [];
     check('cô Chồi 2 thấy Letter của cả hai lứa trong nhóm', co.filter(x => x.tuMau && x.classId === 'c1').length === 2,
       co.filter(x => x.tuMau).map(x => `${x.classId}/${x.tuMau.lua}`));

@@ -19,6 +19,8 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Bốn việc chủ dự án chốt sau Đ276 (Đ277): "Mở lại" giữ bản đã duyệt, chặn Cambridge theo tháng, báo cáo tháng điền Cambridge, siết bộ canh quyền** → khung “Đ277” ngay dưới đây
 - **Phản hồi trường 09/12 (Đ281): 14 việc — thực đơn, ba loại báo cáo, thang bốn mức theo chương trình, xuất / nạp Excel, Cambridge bốn tab** → khung “Đ281” ngay dưới đây, `docs/PHAN-HOI-TRUONG-0912.md`
 - **Độ ổn định sau Đ281 (Đ282): lịch block chỉ một nguồn, bảng góc → chương trình về một chỗ** → khung “Đ282” ngay dưới đây
+- **Phản hồi trường 10/12 (Đ283): Letter đủ 7 tuần / block, thư hiện như lá thư, Weekly Plan theo mẫu, phông tiêu đề** → khung “Đ283” ngay dưới đây
+- **Lệnh xoá Letter / Weekly Plan để làm lại (Đ284): `npm run xoa-cambridge-mau`** → khung “Đ284” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -45,6 +47,116 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > `dontra_*` và ảnh trong `uploads/` của máy đã chạy bản cũ không bị đụng tới, vẫn
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
+
+### Đ284 — lệnh xoá Letter / Weekly Plan để văn phòng làm lại (10/12/2026)
+
+Chủ dự án yêu cầu: máy chủ thật đang giữ Kho mẫu nạp bằng bản đọc tệp cũ
+(thiếu tuần 6–7, tuần 5 dồn 8 môn — xem Đ283) cùng các bài Letter / Weekly Plan
+đã gửi theo kho ấy; muốn **xoá hẳn** để làm lại cho đỡ rối, **giữ phần làm trước
+07/12**. Chủ dự án chọn phạm vi "Letter + Weekly Plan" (không đụng lộ trình
+Cambridge trong Kho bài học, lịch block, kế hoạch block của cô) và "xoá hẳn"
+(không chỉ ẩn / thu hồi).
+
+`scripts/xoa-cambridge-mau.js` (`npm run xoa-cambridge-mau`), theo khuôn của
+`sua-quyen-chu-nhiem`: dòng đầu là bộ canh `DATA_DIR`; **mặc định chỉ xem**
+(liệt kê số bài theo loại / nhóm, số mẫu, số dòng lịch, tệp kèm); `--xoa` thì
+chạy `scripts/backup.js` trước — sao lưu hỏng là dừng — rồi xoá trong **một giao
+dịch IMMEDIATE**, chọn lại danh sách NGAY TRONG giao dịch (đồng hồ hẹn giờ có
+thể vừa gửi thêm bài trong lúc sao lưu — review độc lập chỉ ra): bài
+`thu-phu-huynh` / `cambridge` tạo từ 00:00 ngày mốc giờ Việt Nam
+(mặc định 2026-12-07, đổi bằng `--tu`) cùng tám bảng phụ của bài; toàn bộ
+`cambridge_mau` / `_mon` / `_loi_mo`; dòng `cambridge_lich_cong_bo` của tuần từ
+mốc (còn dấu "đã gửi" thì đồng hồ không gửi lại tuần ấy sau khi nạp mẫu mới).
+Bản xem trước in riêng các tuần "bỏ qua" và giờ hẹn riêng sẽ mất để văn phòng
+đặt lại. Giữ: bài trước mốc, bài không ghi giờ tạo, Home Connection, giờ tự gửi. Tệp
+ảnh / tài liệu của bài bị xoá chỉ xoá trên đĩa sau khi giao dịch xong, và ảnh
+còn bài khác dùng chung thì giữ. Ghi `audit_log` `cambridge-xoa-lam-lai` (có
+tên tiếng Việt ở màn Nhật ký — `goi-ten` đòi).
+
+**Chưa làm, để chủ dự án quyết:** dòng chuông `thongbao_be` của các bài đã gửi
+không bị xoá (Cambridge gửi chuông không kèm `nguon` nên không lần ra được dòng
+nào thuộc bài nào): phụ huynh còn thấy dòng "Cambridge tuần từ 07/12…", bấm vào
+thì không còn bài; gửi lại thì nhận thêm một dòng cùng tên.
+
+**Một điều phải nói với văn phòng** (đã thử trên app thật): nạp lại Kho mẫu
+khi tự gửi đang bật thì trong vòng một phút đồng hồ **gửi bù tuần này** cho mọi
+nhóm đã có lịch block. Muốn soát xong mới gửi thì **ban giám hiệu** tắt "Tự gửi"
+ở Lịch dự kiến trước (văn phòng khoá cơ sở không đổi được giờ tự gửi chung —
+403), nạp, soát, rồi bật lại.
+
+**Kiểm thử.** `test/xoa-cambridge-mau.test.mjs` 28/0 (thêm vào `npm test`): xem
+trước không đổi gì, mốc sai dạng dừng mã 2, sao lưu hỏng thì không xoá gì, bản
+sao lưu chụp TRƯỚC khi xoá (đảo thứ tự thì bài báo đỏ), cảnh báo tuần bỏ qua, ranh giới 23:59 06/12 giờ VN giữ —
+00:00 07/12 xoá (đổi mốc sang UTC thì bài báo đỏ 9 phép), dòng phụ / tệp / ảnh
+dùng chung, lịch tuần cũ, chạy lần hai. Chạy app thật có đồng hồ hẹn giờ (dữ
+liệu ở /tmp): nạp 3 tệp Letter thật → tự gửi bù → lệnh xem trước → `--xoa` khi
+máy chủ đang chạy → 70 giây không tự gửi lại → Kho mẫu trống, phụ huynh không
+còn Letter tuần này, trang chủ bình thường → BGH tắt tự gửi → nạp lại 120 mẫu
+→ 70 giây không gửi → bật lại → gửi bù ngay; không lỗi JavaScript: 16/16 ĐẠT.
+
+### Đ283 — phản hồi trường 10/12: Letter đủ tuần, thư như lá thư, Weekly Plan theo mẫu, phông tiêu đề (10/12/2026)
+
+Trường gửi `BỔ_SUNG_10.12.2026.docx`, ba tệp Letter có tuần ôn tập (EY1, EY2, EY3)
+và ảnh bảng thang đánh giá. Chủ dự án chốt hai câu: **phông thay thế** và **nhãn
+tiếng Anh theo mẫu** cho phần nội dung Cambridge.
+
+1. **Nạp Letter thiếu tuần** (một block 7 tuần mà kho chỉ nhận 4–5).
+   - Nguyên nhân: bộ đọc (`modules/cambridge/doc-mau.js`) chỉ nhận đúng tiêu đề
+     `Block n, Week m`. Tệp thật còn ghi `Block 1, Week 6 – Review week` (EY1),
+     `Block 1, Week 6 (Review week)` (EY2) và có chỗ quên dấu phẩy `Block 2 Week 5`.
+     Các thư ấy bị dồn vào thư liền trước, thành một "tuần 5" có 8 môn.
+   - Nay nhận cả bốn kiểu. Đuôi "Review" đánh dấu **tuần ôn tập**.
+   - Trên tệp thật: EY1, EY2, EY3 mỗi tệp **40 thư**. Block 1–5 đủ 7 tuần, block 6
+     có 5 tuần, thư nào cũng đúng 3 môn.
+   - **Trên máy chủ đang chạy**: văn phòng chỉ cần **nạp lại** ba tệp. Tuần 5 bị dồn
+     được sửa về 3 môn ("cập nhật"), tuần 6–7 thành mẫu mới. Tuần đã sửa tay thì giữ,
+     trừ khi chọn ghi đè.
+2. **Letter hiện như một lá thư** đúng mẫu: Dear parents and carers, / Block n, Week m
+   / đoạn mở đầu / từng môn ("This week…", "You can support your child’s learning
+   by:" + gạch đầu dòng) / Coming up! + lời nhờ in đậm / Many thanks!
+   - **Đoạn mở đầu** (tuần đầu năm, tuần ôn) trước đây bị bỏ. Nay lưu ở **bảng phụ
+     mới** `cambridge_mau_loi_mo`: không ALTER bảng cũ, mẫu không có dòng nào là
+     thư không có đoạn mở đầu.
+   - Đoạn mở đầu đi vào bản chụp gửi gia đình (và bản chữ trơn cho app cũ). Sửa
+     được trong Kho mẫu.
+3. **Weekly Plan theo mẫu ảnh 3**: tiêu đề "Block n: chủ đề · Week m", thẻ môn
+   **ESL · Maths · Explore**, rồi Topic / What we are learning (chữ dài thu gọn 3
+   dòng, có **Read more**) / Key vocabulary / **Home Links & Family Activities**
+   (không dùng "Ideas to try at home").
+   - Nhãn trình sửa mẫu cũng theo mẫu trường. Khung app (nút, ngày, phạm vi) vẫn
+     tiếng Việt.
+4. **Phông chữ.** Trường muốn Anja Eliane (tiêu đề) và DIN (chữ thường). Anja Eliane
+   chỉ cho dùng cá nhân và không có dấu tiếng Việt; DIN là phông thương mại.
+   - Chủ dự án chọn phông thay thế: **Baloo 2** (tròn, đậm, có tiếng Việt, OFL) cho
+     tiêu đề `h1–h4` và `.card-title`; **Barlow** (gần DIN) giữ cho chữ thường.
+   - Tệp tự lưu trong `public/fonts` (lấy từ @fontsource/baloo-2 5.3.1, kèm
+     `OFL-Baloo2.txt`), không gọi Google Fonts, chạy được khi mất mạng.
+   - Trường gửi tệp phông gốc kèm giấy phép web thì chỉ đổi khối `@font-face` và
+     biến `--phong-tieu-de`.
+5. **Bảng thang đánh giá** (Montessori NA/P/W/M, Cambridge NA/W/S/M, P.E NA/N/S/M,
+   kèm luật chuyển nhanh) đã làm ở Đ281 (`lib/nhan-danh-gia.js`). Không có việc mới.
+
+**Kiểm thử**:
+- Bài mới / sửa:
+  - `cambridge-doc-word` [3b]: đỏ 9 phép trên mã cũ; cả bài xanh 69/0.
+  - `cambridge-kho-mau` [8]: 62/0.
+  - `cambridge-lich-du-kien` [6]: bản chụp mang đoạn mở đầu, 85/0.
+  - `cambridge-bon-tab-giao-dien` [5]: lá thư, thẻ môn, Read more, phông Baloo 2 đã
+    nạp, 35/0.
+- Chạy app thật bằng Playwright: 17/17 việc đạt.
+  - Văn phòng nạp ba tệp thật; xem trước báo 120 mẫu mới.
+  - Kho mẫu đủ tuần ở cả ba lứa; mở sửa tuần ôn thấy đoạn mở đầu.
+  - Ban giám hiệu đặt lịch block; "Gửi ngay".
+  - Phụ huynh đọc Letter như lá thư và Weekly Plan với thẻ ESL / Maths / Explore.
+  - Trang chủ cô và phụ huynh ở 412px không tràn ngang, không lỗi JavaScript.
+- `CHECK_FULL=1 ./scripts/check.sh` trên mã cuối: 245 bộ, 0 lỗi. `npm run test:giao-dien`: 97 bộ, 0 lỗi.
+- `public/sw.js` VERSION v160 (thêm 4 tệp phông vào bộ nhớ đệm).
+- Review đối kháng: **một lỗi chặn, đã sửa**. Thư quá 8 môn (thường do thư sau bị
+  dồn vì một kiểu tiêu đề lạ) làm chữ thừa chảy vào đoạn mở đầu, tức hiện ngay đầu thư
+  cho gia đình. Nay đoạn mở đầu chỉ nhận chữ **trước môn đầu tiên**, và xem trước nạp
+  có cảnh báo "thư có hơn 8 môn… mở tệp kiểm tra dòng Block …, Week …"
+  (`cambridge-doc-word` [3c], đỏ 2 phép trên bản trước).
+  - Góp ý tuỳ chọn đã làm: "Read more" chỉ hiện khi chữ bị cắt thật.
 
 ### Đ282 — độ ổn định: lịch block một nguồn, một bảng góc → chương trình (09/12/2026)
 

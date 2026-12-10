@@ -294,3 +294,14 @@ CREATE TABLE IF NOT EXISTS cambridge_cai_dat (
   giaTri      TEXT NOT NULL DEFAULT '',
   capNhatLuc  TEXT
 );
+
+-- ĐOẠN MỞ ĐẦU CỦA MỘT LETTER (phản hồi 10/12). Thư tuần đầu năm và thư tuần
+-- ôn tập có một đoạn dẫn trước các môn ("Welcome to the school! …"); trường
+-- muốn thư hiện đúng như lá thư nên phải giữ đoạn ấy. Bảng phụ khoá theo mẫu,
+-- vì `cambridge_mau` đã có dữ liệu và lược đồ phân hệ không được ALTER. Mẫu
+-- không có dòng nào = thư không có đoạn mở đầu.
+CREATE TABLE IF NOT EXISTS cambridge_mau_loi_mo (
+  mauId   TEXT PRIMARY KEY,
+  loiMo   TEXT NOT NULL DEFAULT '',
+  ghiLuc  TEXT
+);

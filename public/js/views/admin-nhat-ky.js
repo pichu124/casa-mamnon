@@ -235,6 +235,7 @@ Object.assign(App.views.admin, {
       'cambridge-block-sua': 'Sửa block Cambridge',
       'cambridge-tep-them': 'Thêm tệp Cambridge',
       'cambridge-tep-xoa': 'Xoá tệp Cambridge',
+      'cambridge-xoa-lam-lai': 'Xoá Letter / Weekly Plan để làm lại',
       'cambridge-kho-mau-nap': 'Nạp tệp Word vào Kho mẫu Cambridge',
       'cambridge-kho-mau-tao': 'Thêm mẫu Cambridge',
       'cambridge-kho-mau-sua': 'Sửa mẫu Cambridge',

@@ -176,7 +176,11 @@ function docKeHoachTuan(than, canhBao) {
 // ---------------------------------------------------------------------------
 // Mẫu 2 — Letter for Parent
 // ---------------------------------------------------------------------------
-const DAU_THU = /^Block\s+(\d{1,2})\s*,\s*Week\s+(\d{1,2})\s*$/i;
+// Tiêu đề một thư. Tệp thật của trường có ba kiểu (phản hồi 10/12):
+//   "Block 1, Week 1" · "Block 1, Week 6 – Review week" · "Block 1, Week 6 (Review week)"
+// và có chỗ quên dấu phẩy: "Block 2 Week 5". Nhận cả bốn; đuôi "Review" → tuần ôn.
+// Nhận hẹp hơn là thư ấy lặng lẽ dồn vào thư liền trước (một thư 8 môn).
+const DAU_THU = /^Block\s+(\d{1,2})\s*,?\s*Week\s+(\d{1,2})\s*([–—-]\s*Review(?:\s+week)?|\(\s*Review(?:\s+week)?\s*\))?\s*$/i;
 const SAP_TOI = /^Coming\s+up!?\s*(.*)$/i;
 const NHO_THEM = /^A\s+special\s+request\b/i;
 // Có thư lỡ đặt kiểu gạch đầu dòng cho cả đoạn "This week …" — đoạn ấy vẫn là phần học gì.
@@ -201,7 +205,7 @@ function docThu(than, canhBao) {
     const chu = k.chu.split('\n').join(' ');
     const dau = chu.match(DAU_THU);
     if (dau) {
-      thu = { soBlock: Number(dau[1]), soTuan: Number(dau[2]), chuDeBlock: '', laOnTap: false, mon: [], sapToi: '' };
+      thu = { soBlock: Number(dau[1]), soTuan: Number(dau[2]), chuDeBlock: '', laOnTap: !!dau[3], loiMo: '', mon: [], sapToi: '' };
       muc.push(thu);
       mon = null; che = '';
       continue;
@@ -212,7 +216,7 @@ function docThu(than, canhBao) {
     if (sap) { thu.sapToi = cat(noi(thu.sapToi, sap[1].trim())); che = 'sapToi'; continue; }
     if (NHO_THEM.test(chu)) { thu.sapToi = cat(noi(thu.sapToi, chu)); che = 'sapToi'; continue; }
     if (che !== 'sapToi' && laTenMon(k)) {
-      if (thu.mon.length >= TOI_DA_MON) { che = ''; mon = null; continue; }
+      if (thu.mon.length >= TOI_DA_MON) { thu.quaMon = true; che = ''; mon = null; continue; }
       mon = monRong(cat(chu));
       thu.mon.push(mon);
       che = 'hocGi';
@@ -220,6 +224,10 @@ function docThu(than, canhBao) {
     }
     const dong = laDauDong(k) && !THIS_WEEK.test(chu) ? dauDong(chu) : chu;
     if (che === 'sapToi') { thu.sapToi = cat(noi(thu.sapToi, dong)); continue; }
+    // Đoạn mở đầu thư — sau tiêu đề, TRƯỚC MÔN ĐẦU TIÊN (tuần đầu năm, tuần ôn).
+    // Hỏi `thu.mon.length`, không hỏi `mon`: quá 8 môn thì `mon` cũng về null,
+    // và chữ thừa (thường là thư sau bị dồn vào) không được hiện ở đầu thư.
+    if (!thu.mon.length) { thu.loiMo = cat(noi(thu.loiMo, dong)); continue; }
     if (!mon) continue;
     if (O_NHA.test(chu)) { che = 'oNha'; continue; }
     if (che === 'oNha') mon.oNha = cat(noi(mon.oNha, dong));
@@ -227,6 +235,11 @@ function docThu(than, canhBao) {
   }
   for (const x of muc) {
     if (!x.mon.length) canhBao.push(`Block ${x.soBlock} · Tuần ${x.soTuan}: thư không có phần nào theo môn.`);
+    if (x.quaMon) {
+      canhBao.push(`Block ${x.soBlock} · Tuần ${x.soTuan}: thư có hơn ${TOI_DA_MON} môn — chỉ lấy ${TOI_DA_MON} môn đầu. `
+        + 'Thường là thư tuần sau bị dồn vào vì tiêu đề tuần viết khác mẫu; mở tệp kiểm tra dòng "Block …, Week …".');
+    }
+    delete x.quaMon;
   }
   return muc;
 }

@@ -576,6 +576,7 @@ module.exports = (app, { db, modules }) => {
     return {
       soBlock: r.soBlock, soTuan: r.soTuan, lua: r.lua, ey: TEN_EY[r.lua] || '', tenLua: TEN_LUA_TUOI[r.lua] || r.lua,
       thuHai: r.thuHai, chuDeBlock: ban.chuDeBlock || '', laOnTap: !!ban.laOnTap, sapToi: ban.sapToi || '',
+      loiMo: typeof ban.loiMo === 'string' ? ban.loiMo : '',
       mon: Array.isArray(ban.mon) ? ban.mon : [],
     };
   }
@@ -728,6 +729,7 @@ module.exports = (app, { db, modules }) => {
         chuDeBlock: chuoi(o.chuDeBlock !== undefined ? o.chuDeBlock : (cu || {}).chuDeBlock, 200),
         laOnTap: (o.laOnTap !== undefined ? !!o.laOnTap : !!(cu || {}).laOnTap) ? 1 : 0,
         sapToi: chuoi(o.sapToi !== undefined ? o.sapToi : (cu || {}).sapToi, TOI_DA_CHU_MAU),
+        loiMo: chuoi(o.loiMo !== undefined ? o.loiMo : (cu || {}).loiMo, TOI_DA_CHU_MAU),
         mon: m.mon,
       },
     };
@@ -744,25 +746,38 @@ module.exports = (app, { db, modules }) => {
     }
     return ra;
   }
+  // Đoạn mở đầu thư của từng mẫu (bảng phụ `cambridge_mau_loi_mo`).
+  function loiMoCuaMau(ids) {
+    const ra = new Map(ids.map(id => [id, '']));
+    for (let i = 0; i < ids.length; i += 400) {
+      const lo = ids.slice(i, i + 400);
+      const marks = lo.map(() => '?').join(',');
+      for (const r of db.all('cambridge_mau_loi_mo',
+        `SELECT mauId, loiMo FROM cambridge_mau_loi_mo WHERE mauId IN (${marks})`, lo)) {
+        ra.set(r.mauId, r.loiMo || '');
+      }
+    }
+    return ra;
+  }
   function mauTheoKhoa(loai, lua, soBlock, soTuan) {
     return db.first('cambridge_mau',
       'SELECT * FROM cambridge_mau WHERE loai = ? AND lua = ? AND soBlock = ? AND soTuan = ?',
       [loai, lua, soBlock, soTuan]) || null;
   }
-  function vePhiaMau(m, mon, dayDu) {
+  function vePhiaMau(m, mon, dayDu, loiMo = '') {
     return {
       id: m.id, loai: m.loai, tenLoai: TEN_LOAI[m.loai] || m.loai,
       lua: m.lua, tenLua: TEN_LUA_TUOI[m.lua] || m.lua, ey: TEN_EY[m.lua] || '',
       soBlock: m.soBlock, soTuan: m.soTuan, chuDeBlock: m.chuDeBlock, laOnTap: !!m.laOnTap,
       sapToi: m.sapToi, nguon: m.nguon, tenTep: m.tenTep, daSuaTay: !!m.daSuaTay, active: !!m.active,
       nguoiSuaTen: tenNguoi(m.nguoiSua), capNhatLuc: m.capNhatLuc,
-      ...(dayDu ? { mon } : { monTen: mon.map(x => x.ten) }),
+      ...(dayDu ? { mon, loiMo } : { monTen: mon.map(x => x.ten) }),
     };
   }
   // Ghi một mẫu (mới hoặc sửa) cùng các môn của nó. Gọi trong giao dịch.
   function ghiMau(id, mau, them) {
     const luc = new Date().toISOString();
-    const { mon, ...goc } = mau;
+    const { mon, loiMo, ...goc } = mau;
     if (them.moi) {
       db.insert('cambridge_mau', {
         id, ...goc, nguon: them.nguon, tenTep: them.tenTep || '', daSuaTay: them.daSuaTay ? 1 : 0,
@@ -776,14 +791,17 @@ module.exports = (app, { db, modules }) => {
         daSuaTay: them.daSuaTay ? 1 : 0, nguoiSua: them.nguoi, capNhatLuc: luc,
       });
     }
+    db.run('DELETE FROM cambridge_mau_loi_mo WHERE mauId = ?', [id]);
+    if (loiMo) db.insert('cambridge_mau_loi_mo', { mauId: id, loiMo, ghiLuc: luc });
     db.run('DELETE FROM cambridge_mau_mon WHERE mauId = ?', [id]);
     mon.forEach((x, i) => db.insert('cambridge_mau_mon', {
       mauId: id, thuTu: i + 1, ten: x.ten, chuDe: x.chuDe, hocGi: x.hocGi, tuVung: x.tuVung, oNha: x.oNha, sapToi: '',
     }));
   }
   // Mẫu đang có và mục vừa đọc từ tệp có nói cùng một điều không.
-  function giongMau(cu, monCu, muc) {
+  function giongMau(cu, monCu, muc, loiMoCu = '') {
     if ((cu.chuDeBlock || '') !== (muc.chuDeBlock || '') || !!cu.laOnTap !== !!muc.laOnTap
+      || (loiMoCu || '') !== (muc.loiMo || '')
       || (cu.sapToi || '') !== (muc.sapToi || '') || monCu.length !== muc.mon.length) return false;
     return monCu.every((m, i) => O_MON.every(k => (m[k] || '') === (muc.mon[i][k] || '')));
   }
@@ -875,6 +893,7 @@ module.exports = (app, { db, modules }) => {
   // nhớ đệm điện thoại chỉ biết vẽ ô nội dung — nó vẫn đọc được thư.
   function vanBanTuMau(ban, loai) {
     const phan = [];
+    if (ban.loiMo) phan.push(ban.loiMo);
     for (const m of ban.mon) {
       const dong = [m.ten];
       if (loai === 'cambridge' && m.chuDe) dong.push(`Chủ đề: ${m.chuDe}`);
@@ -955,7 +974,10 @@ module.exports = (app, { db, modules }) => {
     const den = congNgay(thuHai, 6);
     const ghi = new Date().toISOString();
     const mon = monCuaMau([...can, ...lam].map(x => x.mau.id));
-    const banCua = (m) => ({ chuDeBlock: m.chuDeBlock, laOnTap: !!m.laOnTap, sapToi: m.sapToi, mon: mon.get(m.id) || [] });
+    const loiMo = loiMoCuaMau([...can, ...lam].map(x => x.mau.id));
+    const banCua = (m) => ({
+      chuDeBlock: m.chuDeBlock, laOnTap: !!m.laOnTap, loiMo: loiMo.get(m.id) || '', sapToi: m.sapToi, mon: mon.get(m.id) || [],
+    });
     const tieuDeTu = (loai, lua, soBlock, soTuan, chuDeBlock) => chuoi(`${TEN_LOAI[loai]} · ${TEN_EY[lua]} · Block ${soBlock} · Tuần ${soTuan}`
       + (chuDeBlock ? ` — ${chuDeBlock}` : ''), TOI_DA_TIEU_DE);
     const tieuDeCua = (x) => tieuDeTu(x.loai, x.lua, x.mau.soBlock, x.mau.soTuan, x.mau.chuDeBlock);
@@ -1265,7 +1287,7 @@ module.exports = (app, { db, modules }) => {
         const mau = {
           loai: r.loai, lua: r.lua, soBlock: x.soBlock, soTuan: x.soTuan,
           chuDeBlock: chuoi(x.chuDeBlock, 200), laOnTap: x.laOnTap ? 1 : 0,
-          sapToi: chuoi(x.sapToi, TOI_DA_CHU_MAU), mon: sach.mon || [],
+          sapToi: chuoi(x.sapToi, TOI_DA_CHU_MAU), loiMo: chuoi(x.loiMo, TOI_DA_CHU_MAU), mon: sach.mon || [],
         };
         const ra = { soBlock: x.soBlock, soTuan: x.soTuan, chuDeBlock: mau.chuDeBlock, laOnTap: !!x.laOnTap, soMon: mau.mon.length };
         const khoa = `${r.loai}|${r.lua}|${x.soBlock}|${x.soTuan}`;
@@ -1281,7 +1303,7 @@ module.exports = (app, { db, modules }) => {
           return { ...ra, trangThai: 'moi' };
         }
         if (cu.daSuaTay && !ghiDe) { tong.giuSuaTay += 1; return { ...ra, id: cu.id, trangThai: 'giu-sua-tay' }; }
-        if (giongMau(cu, monCuaMau([cu.id]).get(cu.id), mau)) { tong.giong += 1; return { ...ra, id: cu.id, trangThai: 'giong' }; }
+        if (giongMau(cu, monCuaMau([cu.id]).get(cu.id), mau, loiMoCuaMau([cu.id]).get(cu.id))) { tong.giong += 1; return { ...ra, id: cu.id, trangThai: 'giong' }; }
         tong.capNhat += 1;
         viec.push({ id: cu.id, mau, moi: false, tenTep: ten });
         return { ...ra, id: cu.id, trangThai: 'cap-nhat' };
@@ -1306,7 +1328,7 @@ module.exports = (app, { db, modules }) => {
     if (chanNeuKhongQuanLyMau(req, res)) return;
     const m = db.first('cambridge_mau', 'SELECT * FROM cambridge_mau WHERE id = ?', [chuoi(req.params.id, 40)]);
     if (!m) return res.status(404).json({ error: 'Không tìm thấy mẫu này' });
-    res.json(vePhiaMau(m, monCuaMau([m.id]).get(m.id), true));
+    res.json(vePhiaMau(m, monCuaMau([m.id]).get(m.id), true, loiMoCuaMau([m.id]).get(m.id)));
   });
 
   app.post('/api/cambridge/kho-mau', requireRole('teacher', 'admin'), (req, res) => {
@@ -1325,19 +1347,19 @@ module.exports = (app, { db, modules }) => {
     db.tx(() => ghiMau(id, s.mau, { moi: true, nguon: 'tay', daSuaTay: true, nguoi: req.user.id }));
     db.audit(req.user.id, 'cambridge-kho-mau-tao', id, { loai: s.mau.loai, lua: s.mau.lua });
     const m = db.first('cambridge_mau', 'SELECT * FROM cambridge_mau WHERE id = ?', [id]);
-    res.status(201).json(vePhiaMau(m, monCuaMau([id]).get(id), true));
+    res.status(201).json(vePhiaMau(m, monCuaMau([id]).get(id), true, loiMoCuaMau([m.id]).get(m.id)));
   });
 
   app.put('/api/cambridge/kho-mau/:id', requireRole('teacher', 'admin'), (req, res) => {
     if (chanNeuKhongQuanLyMau(req, res)) return;
     const cu = db.first('cambridge_mau', 'SELECT * FROM cambridge_mau WHERE id = ?', [chuoi(req.params.id, 40)]);
     if (!cu) return res.status(404).json({ error: 'Không tìm thấy mẫu này' });
-    const s = lamSachMau(req.body, cu);
+    const s = lamSachMau(req.body, { ...cu, loiMo: loiMoCuaMau([cu.id]).get(cu.id) });
     if (s.loi) return res.status(400).json({ error: s.loi });
     db.tx(() => ghiMau(cu.id, s.mau, { moi: false, daSuaTay: true, nguoi: req.user.id }));
     db.audit(req.user.id, 'cambridge-kho-mau-sua', cu.id, {});
     const m = db.first('cambridge_mau', 'SELECT * FROM cambridge_mau WHERE id = ?', [cu.id]);
-    res.json(vePhiaMau(m, monCuaMau([cu.id]).get(cu.id), true));
+    res.json(vePhiaMau(m, monCuaMau([cu.id]).get(cu.id), true, loiMoCuaMau([m.id]).get(m.id)));
   });
 
   // Ẩn / hiện một mẫu. KHÔNG có đường xoá: mẫu ẩn vẫn nằm nguyên, bài đã gửi từ
