@@ -9,10 +9,14 @@
 # Thứ tự, và bước nào hỏng thì sao:
 #   1. Kho mã có sửa tay chưa commit → DỪNG, không đụng gì.
 #   2. Sao lưu (npm run backup). Hỏng → DỪNG, không đụng gì.
-#   3. Lấy mã mới (git fetch). Không có gì mới → kiểm app có đang chạy đúng mã
-#      trên ổ đĩa không (Đ285). Mã đã được lấy về bằng cách khác (`git pull` tay)
-#      mà app chưa khởi động lại thì vẫn đang chạy bản cũ — khởi động lại hai lần
-#      như bước 6. App đang chạy đúng bản → thoát.
+#   3. Lấy mã mới (git fetch). Kiểm app có đang chạy đúng mã trên ổ đĩa không
+#      (Đ285): mã đã được lấy về bằng cách khác (`git pull` tay) mà app chưa khởi
+#      động lại thì app vẫn chạy bản cũ — tìm bản đó trong reflog (HEAD lúc app
+#      khởi động), đưa mã về đó, rồi đi tiếp bước 4–7 như cập nhật thường: lần lấy
+#      tay có đổi thư viện thì vẫn được cài, không lên thì vẫn quay lui; dừng giữa
+#      chừng thì trả mã về chỗ cũ. Không có gì mới: app đúng bản → thoát; app đang
+#      ngừng → khởi động; không tìm được bản app đang chạy → DỪNG, không khởi động
+#      lại mò.
 #   4. package.json / package-lock.json đổi → `npm ci` vào THƯ MỤC TẠM. Hỏng
 #      (mất mạng giữa chừng) → DỪNG: mã và node_modules đang chạy còn nguyên.
 #      Bản cũ `npm ci` xoá node_modules TRƯỚC khi cài: mất mạng giữa chừng là
@@ -41,6 +45,9 @@ TEN_MIEN="${TEN_MIEN:-}"
 CANH_ENV="${CANH_ENV:-/etc/casa-mamnon/canh-may.env}"
 CHO_GIAY="${CHO_GIAY:-40}"
 export DATA_DIR
+# Đường dẫn tuyệt đối của chính tệp này, lấy TRƯỚC khi `cd` (gọi `./cap-nhat.sh`
+# thì đường dẫn tương đối hết đúng sau khi cd vào kho mã).
+BAN_NAY="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")"
 
 loi() { printf '\n✘ %s\n' "$*" >&2; }
 buoc() { printf '\n▶ %s\n' "$*"; }
@@ -92,10 +99,21 @@ gio_ma_doi() {
   echo "$t"
 }
 
+# Đ285. Bản mã app đang chạy: HEAD lúc app khởi động (dòng reflog mới nhất không
+# muộn hơn giờ khởi động). Trống nếu reflog không có dòng nào đủ cũ.
+ban_app_dang_chay() {
+  local moc="$1" sha gd t
+  while read -r sha gd; do
+    t="$(printf '%s' "$gd" | sed -n 's/.*@{\([0-9][0-9]*\)}.*/\1/p')"
+    [ -n "$t" ] || continue
+    if [ "$t" -le "$moc" ]; then echo "$sha"; return 0; fi
+  done < <(git reflog --date=unix --format='%H %gd' 2>/dev/null || true)
+}
+
 # Đ285. ~/cap-nhat.sh là bản CHÉP ra ngoài kho: script trong kho có sửa thì bản
 # chép không tự đổi theo. Nhắc chép lại khi hai bản khác nhau.
 nhac_chep_lai() {
-  local ban_kho="$MA_NGUON/scripts/cap-nhat-may-chu.sh" ban_nay="${BASH_SOURCE[0]}"
+  local ban_kho="$MA_NGUON/scripts/cap-nhat-may-chu.sh" ban_nay="$BAN_NAY"
   [ -f "$ban_kho" ] || return 0
   [ "$(readlink -f "$ban_nay")" = "$(readlink -f "$ban_kho")" ] && return 0
   if ! cmp -s "$ban_nay" "$ban_kho"; then
@@ -129,36 +147,63 @@ echo "Bản sao trước cập nhật: ${BAN_SAO:-không thấy}"
 buoc "3/6 Lấy mã mới ($NHANH)"
 git fetch -q origin "$NHANH"
 MOI="$(git rev-parse "origin/$NHANH")"
+# Đ285. Mã trên ổ đĩa có thể đã được lấy về bằng tay (`git pull`) mà app chưa khởi
+# động lại — app vẫn chạy bản cũ. Tìm bản đó (HEAD lúc app khởi động), đưa mã về
+# đó rồi cập nhật như thường: lần lấy tay có đổi thư viện thì vẫn được cài vào thư
+# mục tạm, không lên thì quay lui về đúng bản app đang chạy. Áp cho cả khi nhánh
+# chính đã có thêm bản mới sau lần lấy tay.
+HEAD_GOC="$CU"
+APP_LEN="$(gio_app_khoi_dong)"
+DANG_CHAY=""
+if [ -n "$APP_LEN" ] && [ "$APP_LEN" != 0 ]; then
+  DANG_CHAY="$(ban_app_dang_chay "$APP_LEN")"
+  if [ -n "$DANG_CHAY" ] && [ "$DANG_CHAY" != "$CU" ] && git merge-base --is-ancestor "$DANG_CHAY" "$CU"; then
+    buoc "Mã đã lấy về bằng tay nhưng app VẪN CHẠY BẢN CŨ (app khởi động lúc $(dang_gio "$APP_LEN")) — đưa mã về bản app đang chạy ($(git log --oneline -1 "$DANG_CHAY")) rồi cập nhật như thường"
+    git reset -q --hard "$DANG_CHAY"
+    CU="$DANG_CHAY"
+  fi
+fi
+# Dừng trước khi đổi mã (cài thư viện hỏng…) mà đã đưa mã về bản app đang chạy →
+# trả mã về đúng chỗ cũ, để mã và node_modules trên ổ đĩa còn khớp nhau như lúc đầu.
+tra_ma_ve_cho_cu() {
+  if [ "$(git rev-parse HEAD)" != "$HEAD_GOC" ]; then git reset -q --hard "$HEAD_GOC"; fi
+}
 if [ "$MOI" = "$CU" ]; then
-  APP_LEN="$(gio_app_khoi_dong)"
-  MA_DOI="$(gio_ma_doi)"
   if [ -z "$APP_LEN" ]; then
     echo "Đã là bản mới nhất, không có gì để cập nhật."
     echo "  (Không đọc được giờ app khởi động. Nếu vừa lấy mã bằng tay thì khởi động lại: sudo systemctl restart $DICH_VU)"
     nhac_chep_lai
     exit 0
   fi
-  if [ "$APP_LEN" -ge "$MA_DOI" ]; then
+  if [ "$APP_LEN" = 0 ]; then
+    # App đang ngừng: không còn gì để giữ, khởi động là việc duy nhất.
+    buoc "Mã đã là bản mới nhất nhưng app ĐANG KHÔNG CHẠY — khởi động lại hai lần, mỗi lần chờ /healthz"
+    if ! khoi_dong_va_kiem || ! khoi_dong_va_kiem; then
+      sudo journalctl -u "$DICH_VU" -n 30 --no-pager >&2 || true
+      bao_nguoi_truc "App đang ngừng, khởi động $(git rev-parse --short HEAD) KHÔNG LÊN — cần người vào máy ngay. Bản sao trước đó: ${BAN_SAO##*/}. Xem: sudo journalctl -u $DICH_VU -n 100"
+      loi "App đang ngừng và không lên với mã đang có trên máy — xem mục \"Quay lui\" trong docs/MAY-CHU-THU-INTERDATA.md."
+      exit 1
+    fi
+    echo
+    echo "✔ App đã chạy: $(git log --oneline -1)"
+    nhac_chep_lai
+    exit 0
+  fi
+  MA_DOI="$(gio_ma_doi)"
+  if [ "$DANG_CHAY" = "$CU" ] || { [ -z "$DANG_CHAY" ] && [ "$APP_LEN" -ge "$MA_DOI" ]; }; then
     echo "Đã là bản mới nhất, không có gì để cập nhật."
     echo "  App đang chạy đúng bản này (khởi động lúc $(dang_gio "$APP_LEN"))."
     nhac_chep_lai
     exit 0
   fi
-  if [ "$APP_LEN" = 0 ]; then
-    buoc "Mã đã là bản mới nhất nhưng app ĐANG KHÔNG CHẠY — khởi động lại hai lần, mỗi lần chờ /healthz"
-  else
-    buoc "Mã đã là bản mới nhất nhưng app VẪN CHẠY BẢN CŨ (app khởi động lúc $(dang_gio "$APP_LEN"), mã đổi lúc $(dang_gio "$MA_DOI")) — khởi động lại hai lần, mỗi lần chờ /healthz"
-  fi
-  if ! khoi_dong_va_kiem || ! khoi_dong_va_kiem; then
-    sudo journalctl -u "$DICH_VU" -n 30 --no-pager >&2 || true
-    bao_nguoi_truc "Khởi động lại $(git rev-parse --short HEAD) (mã đã lấy về từ trước) KHÔNG LÊN — app đang ngừng, cần người vào máy ngay. Bản sao trước đó: ${BAN_SAO##*/}. Xem: sudo journalctl -u $DICH_VU -n 100"
-    loi "App không lên với mã đang có trên máy. Không tự quay lui được vì không biết bản cũ đang chạy là bản nào — xem mục \"Quay lui\" trong docs/MAY-CHU-THU-INTERDATA.md."
-    exit 1
-  fi
-  echo
-  echo "✔ App đã chạy đúng bản: $(git log --oneline -1)"
+  # Không biết chắc app đang chạy bản nào → không khởi động lại mò: lần lấy mã
+  # tay có thể đã đổi thư viện mà chưa cài, khởi động lại là sập app đang chạy.
+  loi "Mã trên máy đã đổi sau lúc app khởi động ($(dang_gio "$APP_LEN")), nhưng không tìm được app đang chạy bản nào — KHÔNG tự khởi động lại. App vẫn chạy như cũ."
+  echo "  Cần người xem: git -C $MA_NGUON reflog -10 --date=iso" >&2
+  echo "  Tìm dòng ngay trước lúc app khởi động, đưa mã về đó rồi chạy lại script này:" >&2
+  echo "    git -C $MA_NGUON reset --hard <mã-bản-đó> && $BAN_NAY" >&2
   nhac_chep_lai
-  exit 0
+  exit 1
 fi
 git log --oneline -20 "$CU..$MOI"
 
@@ -174,6 +219,7 @@ if ! git diff --quiet "$CU" "$MOI" -- package.json package-lock.json; then
   node -e 'const f=process.argv[1],fs=require("fs"),p=JSON.parse(fs.readFileSync(f));delete p.scripts;fs.writeFileSync(f,JSON.stringify(p,null,2))' "$TAM/package.json"
   if ! (cd "$TAM" && npm ci --omit=dev --no-audit --no-fund); then
     rm -rf "$TAM"
+    tra_ma_ve_cho_cu
     loi "Cài thư viện hỏng (thường là mất mạng) — dừng, chưa đổi gì. App vẫn chạy bản cũ."
     exit 1
   fi
@@ -200,7 +246,12 @@ quay_lui() {
 }
 
 buoc "5/6 Đổi sang bản mới"
-git merge -q --ff-only "$MOI"
+if ! git merge -q --ff-only "$MOI"; then
+  [ -n "$TAM" ] && rm -rf "$TAM"
+  tra_ma_ve_cho_cu
+  loi "Bản mới không nối tiếp được bản trên máy (nhánh $NHANH bị viết lại?) — dừng, chưa đổi gì. App vẫn chạy bản cũ."
+  exit 1
+fi
 if [ "$CAI_THU_VIEN" = 1 ]; then
   rm -rf node_modules.truoc-cap-nhat
   [ -d node_modules ] && mv node_modules node_modules.truoc-cap-nhat

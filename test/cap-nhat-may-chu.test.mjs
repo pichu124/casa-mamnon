@@ -48,9 +48,13 @@ viet(path.join(STUB, 'systemctl'), `#!/bin/sh
 case "$1" in show) cat ${T}/main-pid 2>/dev/null || echo 4242; exit 0 ;; esac
 echo "$*" >> ${LOG}/systemctl
 `, 0o755);
-// ps giả (Đ285): số giây tiến trình đã chạy, đọc từ tệp etimes (mặc định 0 —
-// vừa khởi động, tức đang chạy đúng mã trên ổ đĩa).
-viet(path.join(STUB, 'ps'), `#!/bin/sh\ncat ${T}/etimes 2>/dev/null || echo 0\n`, 0o755);
+// ps giả (Đ285): số giây tiến trình đã chạy. Có tệp app-start (giây Unix lúc app
+// khởi động) thì tính từ đó; không thì đọc tệp etimes (mặc định 0 — vừa khởi
+// động, tức đang chạy đúng mã trên ổ đĩa).
+viet(path.join(STUB, 'ps'), `#!/bin/sh
+if [ -f ${T}/app-start ]; then echo $(( $(date +%s) - $(cat ${T}/app-start) )); exit 0; fi
+cat ${T}/etimes 2>/dev/null || echo 0
+`, 0o755);
 viet(path.join(STUB, 'journalctl'), '#!/bin/sh\necho "(nhật ký giả)"\n', 0o755);
 viet(path.join(STUB, 'curl'), `#!/bin/sh
 case "$*" in *healthz*) ;; *) exit 0 ;; esac
@@ -92,10 +96,10 @@ function dayMoi(thayDoi, tin) {
   g(DEV, 'add', '-A'); g(DEV, 'commit', '-q', '-m', tin); g(DEV, 'push', '-q', 'origin', 'main');
   return g(DEV, 'rev-parse', 'HEAD');
 }
-function chay(script = SCRIPT) {
+function chay(script = SCRIPT, cwd = undefined) {
   for (const f of ['systemctl', 'npm', 'backup', 'bao']) fs.rmSync(path.join(LOG, f), { force: true });
   const r = spawnSync('bash', [script], {
-    encoding: 'utf8',
+    encoding: 'utf8', cwd,
     env: {
       PATH: `${STUB}:${process.env.PATH}`, HOME: T, MA_NGUON: MA, DATA_DIR: DATA,
       CANH_ENV: path.join(T, 'khong-co.env'), CHO_GIAY: '2',
@@ -164,21 +168,46 @@ check('lời in ra nói bản cũ đã chạy lại', r.out.includes('bản cũ 
 
 // Đ285. Sự cố thật 11/12: mã đã được `git pull` tay, `~/cap-nhat.sh` báo "Đã là bản
 // mới nhất" rồi thoát — app chạy bản cũ gần hai ngày mà không ai biết.
-const datApp = ({ pid = '4242', etimes = '0' } = {}) => {
+const datApp = ({ pid = '4242', etimes = '0', batDau = null } = {}) => {
   viet(path.join(T, 'main-pid'), `${pid}\n`);
   viet(path.join(T, 'etimes'), `${etimes}\n`);
+  if (batDau === null) fs.rmSync(path.join(T, 'app-start'), { force: true });
+  else viet(path.join(T, 'app-start'), `${batDau}\n`);
 };
-const v6 = dayMoi({ HONG: null }, 'v6 sửa');
-g(MA, 'pull', '-q', '--ff-only', 'origin', 'main');
+// Reflog ghi giờ theo giây: chừa khe trước và sau lúc "app khởi động" để dòng
+// reflog cũ chắc chắn sớm hơn, lần lấy tay chắc chắn muộn hơn.
+const ngu = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const giayNay = () => Math.floor(Date.now() / 1000);
+function appKhoiDongRoiLayTay(layTay) {
+  ngu(1100); const batDau = giayNay(); ngu(1100);
+  layTay();
+  return batDau;
+}
 
-console.log('\n[8] Mã đã lấy bằng tay, app vẫn chạy bản cũ → khởi động lại');
-datApp({ etimes: '172800' });
+// [7] vừa quay lui về v3 (node_modules khoa-3); v6 đổi package-lock (khoa-5 từ v5)
+// — đúng ca reviewer nêu: lấy tay mà không cài thư viện.
+const v6 = dayMoi({ HONG: null }, 'v6 sửa');
+let batDau = appKhoiDongRoiLayTay(() => g(MA, 'pull', '-q', '--ff-only', 'origin', 'main'));
+
+console.log('\n[8a] Lấy tay + `npm ci` tay, app chưa khởi động lại; cài thư viện hỏng → trả mã về chỗ cũ');
+viet(path.join(MA, 'node_modules', 'da-cai.txt'), 'khoa-5');   // `npm ci` tay đã cài thư viện của v6
+viet(path.join(T, 'npm-hong'), '');
+datApp({ batDau });
 r = chay();
-check('thoát 0, mã giữ nguyên bản đã lấy', r.ma === 0 && head() === v6, r.out);
-check('nói rõ app vẫn chạy bản cũ', r.out.includes('VẪN CHẠY BẢN CŨ'), r.out);
+fs.rmSync(path.join(T, 'npm-hong'));
+check('mã 1, không khởi động lại', r.ma === 1 && !doc('systemctl'), r.out + doc('systemctl'));
+check('mã trả về đúng bản trên ổ đĩa lúc đầu, khớp với thư viện đang có', head() === v6 && thuVien() === 'khoa-5', `${head()} ${thuVien()}`);
+check('không để lại thư mục tạm', !fs.readdirSync(MA).some(f => f.startsWith('.cai-thu-vien.')));
+
+console.log('\n[8] Mã đã lấy bằng tay (có đổi thư viện), app vẫn chạy bản cũ → cập nhật như thường');
+datApp({ batDau });
+r = chay();
+check('thoát 0, mã ở bản đã lấy', r.ma === 0 && head() === v6, r.out);
+check('nói rõ app vẫn chạy bản cũ và đưa mã về bản app đang chạy', r.out.includes('VẪN CHẠY BẢN CŨ') && r.out.includes(`(${g(MA, 'log', '--oneline', '-1', v3)})`), r.out);
+check('thư viện đổi → cài vào thư mục tạm rồi đổi chỗ', doc('npm').includes('/.cai-thu-vien.') && thuVien() === 'khoa-5', doc('npm') + thuVien());
 check('khởi động lại đúng hai lần', soLan('systemctl', 'restart casa-mamnon') === 2, doc('systemctl'));
 check('sao lưu trước khi khởi động lại', soLan('backup', '1') === 1);
-check('báo app đã chạy đúng bản', r.out.includes('✔ App đã chạy đúng bản'), r.out);
+check('báo đã cập nhật', r.out.includes('✔ Đã cập nhật'), r.out);
 
 console.log('\n[9] App khởi động sau khi mã đổi → không đụng gì');
 datApp({ etimes: '0' });
@@ -196,14 +225,14 @@ datApp({ etimes: 'khong-ro' });
 r = chay();
 check('thoát 0, không khởi động lại, in lệnh khởi động lại để tự làm', r.ma === 0 && !doc('systemctl') && r.out.includes('sudo systemctl restart casa-mamnon'), r.out);
 
-console.log('\n[12] Mã lấy tay không lên được → báo động, không giả vờ quay lui');
-const v7 = dayMoi({ HONG: 'x' }, 'v7 hỏng');
-g(MA, 'pull', '-q', '--ff-only', 'origin', 'main');
-datApp({ etimes: '172800' });
+console.log('\n[12] Mã lấy tay không lên được → quay lui về bản app đang chạy');
+dayMoi({ HONG: 'x' }, 'v7 hỏng');
+batDau = appKhoiDongRoiLayTay(() => g(MA, 'pull', '-q', '--ff-only', 'origin', 'main'));
+datApp({ batDau });
 r = chay();
-check('mã 1, mã không bị đổi', r.ma === 1 && head() === v7, r.out);
-check('báo người trực: KHÔNG LÊN, cần người vào máy', doc('bao').includes('--gui') && doc('bao').includes('KHÔNG LÊN'), doc('bao'));
-check('nói rõ không tự quay lui được', r.out.includes('Không tự quay lui'), r.out);
+check('mã 1, mã về bản app đang chạy, thư viện còn nguyên', r.ma === 1 && head() === v6 && thuVien() === 'khoa-5', r.out);
+check('báo người trực: HỎNG, đã quay lui', doc('bao').includes('--gui') && doc('bao').includes('HỎNG'), doc('bao'));
+check('lời in ra nói bản cũ đã chạy lại', r.out.includes('bản cũ đã chạy lại'), r.out);
 
 console.log('\n[13] Bản chép ~/cap-nhat.sh cũ hơn bản trong kho → nhắc chép lại');
 dayMoi({ HONG: null, 'scripts/cap-nhat-may-chu.sh': fs.readFileSync(SCRIPT, 'utf8') }, 'v8 kèm script');
@@ -213,9 +242,39 @@ const BAN_CHEP = path.join(T, 'cap-nhat.sh');
 fs.copyFileSync(SCRIPT, BAN_CHEP);
 r = chay(BAN_CHEP);
 check('bản chép giống bản trong kho → không nhắc', r.ma === 0 && !r.out.includes('Chép lại'), r.out);
+r = chay('cap-nhat.sh', T);
+check('gọi bằng đường dẫn tương đối (cd ~ && bash cap-nhat.sh) → vẫn không nhắc nhầm', r.ma === 0 && !r.out.includes('Chép lại'), r.out);
 fs.appendFileSync(BAN_CHEP, '\n# ban cu\n');
 r = chay(BAN_CHEP);
 check('bản chép khác → nhắc kèm lệnh cp đúng đường dẫn', r.ma === 0 && r.out.includes('Chép lại') && r.out.includes(`cp ${path.join(MA, 'scripts', 'cap-nhat-may-chu.sh')} ${BAN_CHEP}`), r.out);
+
+console.log('\n[14] Không tìm được app đang chạy bản nào → KHÔNG khởi động lại mò');
+const truoc14 = head();
+datApp({ batDau: 1000000000 });
+r = chay();
+check('mã 1, không khởi động lại, mã không đổi', r.ma === 1 && !doc('systemctl') && head() === truoc14, r.out + doc('systemctl'));
+check('nói rõ không tự khởi động lại và chỉ cách xem reflog', r.out.includes('KHÔNG tự khởi động lại') && r.out.includes('reflog'), r.out);
+
+console.log('\n[15] App đang chạy một bản không nằm trên nhánh chính → DỪNG, không đổi gì');
+g(MA, 'checkout', '-q', '-b', 'nhanh-phu');
+viet(path.join(MA, 'phu.txt'), 'x');
+g(MA, 'add', 'phu.txt'); g(MA, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'phu');
+batDau = appKhoiDongRoiLayTay(() => g(MA, 'checkout', '-q', 'main'));
+datApp({ batDau });
+r = chay();
+check('mã 1, không khởi động lại, vẫn ở nhánh chính', r.ma === 1 && !doc('systemctl') && head() === truoc14, r.out + doc('systemctl'));
+
+console.log('\n[16] Lấy tay (đổi thư viện), app chưa khởi động lại, rồi nhánh chính có thêm bản mới');
+dayMoi({ 'package-lock.json': 'khoa-9' }, 'v9 đổi thư viện');
+batDau = appKhoiDongRoiLayTay(() => g(MA, 'pull', '-q', '--ff-only', 'origin', 'main'));
+const v10 = dayMoi({ 'a.txt': 'v10' }, 'v10');
+datApp({ batDau });
+const thuVienTruoc16 = thuVien();
+r = chay();
+check('thoát 0, mã lên bản mới nhất', r.ma === 0 && head() === v10, r.out);
+check('thư viện đổi trong lần lấy tay vẫn được cài (tính từ bản app đang chạy)',
+  doc('npm').includes('/.cai-thu-vien.') && thuVien() === 'khoa-9' && thuVienTruoc16 !== 'khoa-9', doc('npm') + thuVien());
+check('khởi động lại đúng hai lần', soLan('systemctl', 'restart casa-mamnon') === 2, doc('systemctl'));
 
 donThuMucTam(T);
 tongKet();
