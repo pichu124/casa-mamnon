@@ -79,7 +79,14 @@ Không ra `HTTP/2 200` thì xem lỗi: `sudo journalctl -u casa-mamnon -n 50 --n
 
 Đó là cách làm tay, để hiểu từng bước. Dùng hằng ngày thì chạy `~/cap-nhat.sh` ngay
 dưới: dòng `npm ci` làm tay mà mất mạng giữa chừng là app mất thư viện, và làm tay
-thì không có bước tự quay lui.
+thì không có bước tự quay lui. **Đã `git pull` tay thì PHẢI khởi động lại**: mã chỉ
+được nạp lúc app khởi động; tệp giao diện (`sw.js`, phông chữ) thì đọc thẳng từ ổ
+đĩa, nên thấy số `VERSION` mới **không** chứng tỏ app đã chạy bản mới. Kiểm bằng:
+`systemctl show casa-mamnon -p ActiveEnterTimestamp` phải muộn hơn dòng đầu của
+`git -C /opt/casa-mamnon reflog -1 --date=iso` (lúc mã **về máy này**, không phải
+giờ commit — `git log --format=%ci` là giờ commit, có thể sớm hơn lúc pull nhiều
+ngày nên so với nó dễ tưởng nhầm là đúng bản). Quên thì cứ chạy `~/cap-nhat.sh`:
+nó tự nhận ra và xử lý.
 
 **Cập nhật bằng một lệnh — `~/cap-nhat.sh`** (Đ261g). Script nằm trong kho:
 `scripts/cap-nhat-may-chu.sh`. Chép một bản ra ngoài kho mã (để `git pull` không
@@ -99,7 +106,17 @@ Script làm, theo thứ tự (bước nào hỏng thì dừng ở đó, app vẫ
 
 1. Kho mã có sửa tay chưa commit → dừng.
 2. Sao lưu (`npm run backup`); in tên bản sao trước cập nhật — **ghi lại tên này**.
-3. `git fetch`; không có gì mới thì thoát.
+3. `git fetch`, rồi **kiểm app có đang chạy đúng mã trên ổ đĩa không** (Đ285): so
+   giờ tiến trình app khởi động với lúc mã trên máy đổi lần cuối.
+   Mã đã được lấy về bằng cách khác (`git pull` tay, làm theo khối lệnh ở trên mà
+   quên khởi động lại) thì app vẫn chạy bản cũ → script tìm trong `git reflog` bản
+   mã lúc app khởi động, đưa mã về bản đó, rồi đi tiếp bước 4–7 như cập nhật
+   thường: lần pull tay có đổi thư viện thì vẫn được cài vào thư mục tạm, bản mới
+   không lên thì vẫn quay lui về bản app đang chạy; dừng giữa chừng thì mã trả về
+   đúng chỗ cũ. Không có gì mới mà không tìm ra bản app đang chạy
+   thì **dừng, không khởi động lại mò** (in cách xem reflog). App đang chạy đúng
+   bản thì thoát; app đang ngừng thì khởi động. (Sự cố thật 11/12/2026: app chạy bản 09/12 gần
+   hai ngày trong khi `~/cap-nhat.sh` cứ báo "Đã là bản mới nhất".)
 4. Chỉ khi `package.json` / `package-lock.json` đổi: `npm ci` vào **thư mục tạm**.
    Mất mạng giữa chừng thì `node_modules` đang chạy còn nguyên. (Bản cũ chạy
    `npm ci` thẳng trong `/opt/casa-mamnon`: `npm ci` xoá `node_modules` trước khi
