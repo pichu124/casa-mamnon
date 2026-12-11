@@ -22,6 +22,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Phản hồi trường 10/12 (Đ283): Letter đủ 7 tuần / block, thư hiện như lá thư, Weekly Plan theo mẫu, phông tiêu đề** → khung “Đ283” ngay dưới đây
 - **Lệnh xoá Letter / Weekly Plan để làm lại (Đ284): `npm run xoa-cambridge-mau`** → khung “Đ284” ngay dưới đây
 - **`~/cap-nhat.sh` khởi động lại cả khi mã đã lấy tay mà app còn chạy bản cũ (Đ285)** → khung “Đ285” ngay dưới đây
+- **Lệnh dọn Kho bài học mọi môn trừ Cambridge (Đ286): `npm run xoa-kho-bai-hoc`** → khung “Đ286” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -48,6 +49,45 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > `dontra_*` và ảnh trong `uploads/` của máy đã chạy bản cũ không bị đụng tới, vẫn
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
+
+### Đ286 — lệnh dọn Kho bài học (mọi môn trừ Cambridge) để văn phòng nạp lại (11/12/2026)
+
+**Yêu cầu chủ dự án 11/12:** *"xoá hết ở kho bài học mẫu các môn, trừ Cambridge, để
+tôi thử up bài học mới lên"*.
+
+**Lệnh** `scripts/xoa-kho-bai-hoc.js` (`npm run xoa-kho-bai-hoc`, mặc định chỉ xem,
+`-- --xoa` làm thật). Theo khuôn của Đ284: sao lưu trước, hỏng là dừng; chọn lại và
+làm trong một giao dịch IMMEDIATE; ghi nhật ký `kehoachbe-xoa-kho-lam-lai`.
+
+Với từng bài của các môn **không phải Cambridge**:
+- **Chưa dùng ở đâu → xoá hẳn**, kèm dòng lứa tuổi và mục con của bài.
+- **Đã dùng → chỉ ẩn.** "Đã dùng" là có mặt trong: kế hoạch tháng của bé
+  (`kehoachbe_muc_bai`), bản đề xuất sửa (JSON trong `kehoachbe_de_xuat_ban`), lộ
+  trình, kế hoạch / nhìn lại block, báo cáo học tập (`baocaohoctap_cam_muc`). Xoá
+  những bài này là kế hoạch cũ mất tên bài — cùng lý do kho chỉ có "ẩn".
+- Cambridge (bài, mục tiêu, lộ trình tuần) và mọi kế hoạch / báo cáo: không đổi dòng nào.
+
+**Vì sao không chỉ ẩn hết:** màn Kho bài học của văn phòng liệt kê cả bài đã ẩn
+("· đang ẩn") — ẩn hết thì kho vẫn đầy bài cũ, lẫn với bài nạp thử. **Vì sao không
+xoá hết:** máy chủ nạp lại bộ bài mẫu ban đầu khi bảng `kehoachbe_baihoc` trống
+(`napDanhMuc`); xoá mà làm bảng trống (máy chưa có bài Cambridge nào) thì lệnh ẩn
+hết thay vì xoá.
+
+**Một điều đã có từ trước, không đổi:** môn có mục con (Ngôn ngữ: Tiếng Việt /
+Tiếng Anh) mà trống thì không hiện khối riêng, nên không có nút "Nạp Excel vào Ngôn
+ngữ". Nạp bằng nút chung **"Tải danh sách bài lên"** ở đầu kho (cột Lĩnh vực =
+Ngôn ngữ, cột Môn = Tiếng Việt / Tiếng Anh); nạp xong khối hiện lại kèm nút riêng.
+
+**Kiểm thử.**
+- `test/xoa-kho-bai-hoc.test.mjs` 25/0: xem trước không đổi gì; sao lưu hỏng thì
+  dừng; xoá / ẩn đúng từng loại bài; bảng phụ đi theo bài; kế hoạch, đề xuất, block,
+  báo cáo, lộ trình không mất dòng nào; bản sao lưu chụp trước khi xoá; chạy lần hai
+  không còn gì; kho không bao giờ bị làm trống. Kiểm ngược: bỏ phần quét đề xuất sửa
+  thì 5 bài đỏ, bỏ phần chặn kho trống thì 2 bài đỏ.
+- Chạy app thật (dữ liệu mẫu đầy đủ, máy chủ chạy suốt), 10/10 đạt: xoá hẳn 92 bài,
+  ẩn 3 bài đã tích trong kế hoạch, Cambridge giữ 12; không dòng kế hoạch nào mất bài;
+  nạp Excel mới vào Toán được cả bài trùng tên một bài cũ đã ẩn; nút chung nạp được
+  Ngôn ngữ; khởi động lại máy chủ không làm bài mẫu cũ hiện lại; không lỗi JavaScript.
 
 ### Đ285 — `~/cap-nhat.sh` không còn để app chạy bản cũ (11/12/2026)
 
