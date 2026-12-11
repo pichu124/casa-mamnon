@@ -22,7 +22,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Phản hồi trường 10/12 (Đ283): Letter đủ 7 tuần / block, thư hiện như lá thư, Weekly Plan theo mẫu, phông tiêu đề** → khung “Đ283” ngay dưới đây
 - **Lệnh xoá Letter / Weekly Plan để làm lại (Đ284): `npm run xoa-cambridge-mau`** → khung “Đ284” ngay dưới đây
 - **`~/cap-nhat.sh` khởi động lại cả khi mã đã lấy tay mà app còn chạy bản cũ (Đ285)** → khung “Đ285” ngay dưới đây
-- **Lệnh dọn Kho bài học mọi môn trừ Cambridge (Đ286): `npm run xoa-kho-bai-hoc`** → khung “Đ286” ngay dưới đây
+- **Lệnh xoá Kho bài học mọi môn trừ Cambridge, kèm dữ liệu liên quan (Đ286): `npm run xoa-kho-bai-hoc`** → khung “Đ286” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -50,44 +50,50 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
 
-### Đ286 — lệnh dọn Kho bài học (mọi môn trừ Cambridge) để văn phòng nạp lại (11/12/2026)
+### Đ286 — lệnh xoá Kho bài học (mọi môn trừ Cambridge) để các cô làm lại từ đầu (11/12/2026)
 
-**Yêu cầu chủ dự án 11/12:** *"xoá hết ở kho bài học mẫu các môn, trừ Cambridge, để
-tôi thử up bài học mới lên"*.
+**Yêu cầu chủ dự án 11/12:** *"xoá hết ở kho bài học mẫu các môn, trừ Cambridge"*, rồi
+chốt rõ: *"xoá hết mọi bài trừ Cambridge để các cô test lại từ đầu. Có thể xoá dữ liệu
+liên quan nếu cần"*. (Bản đầu của lệnh chỉ **ẩn** bài đã dùng trong kế hoạch — đã thay.)
 
 **Lệnh** `scripts/xoa-kho-bai-hoc.js` (`npm run xoa-kho-bai-hoc`, mặc định chỉ xem,
 `-- --xoa` làm thật). Theo khuôn của Đ284: sao lưu trước, hỏng là dừng; chọn lại và
 làm trong một giao dịch IMMEDIATE; ghi nhật ký `kehoachbe-xoa-kho-lam-lai`.
 
-Với từng bài của các môn **không phải Cambridge**:
-- **Chưa dùng ở đâu → xoá hẳn**, kèm dòng lứa tuổi và mục con của bài.
-- **Đã dùng → chỉ ẩn.** "Đã dùng" là có mặt trong: kế hoạch tháng của bé
-  (`kehoachbe_muc_bai`), bản đề xuất sửa (JSON trong `kehoachbe_de_xuat_ban`), lộ
-  trình, kế hoạch / nhìn lại block, báo cáo học tập (`baocaohoctap_cam_muc`). Xoá
-  những bài này là kế hoạch cũ mất tên bài — cùng lý do kho chỉ có "ẩn".
-- Cambridge (bài, mục tiêu, lộ trình tuần) và mọi kế hoạch / báo cáo: không đổi dòng nào.
+Xoá **mọi bài của các môn không phải Cambridge** — cả bài đang ẩn — cùng mọi dòng trỏ
+tới chúng, để không còn dòng nào trỏ vào bài không có:
+- bài đã tích trong kế hoạch tháng (`kehoachbe_muc_bai`) và mức độ nhìn lại của dòng
+  ấy (`kehoachbe_bai_muc_do`);
+- dòng ở lộ trình, kế hoạch / nhìn lại block, báo cáo học tập (`baocaohoctap_cam_muc`);
+- bài trong bản đề xuất sửa kế hoạch (`banJSON` — bỏ khỏi danh sách, lúc duyệt không
+  chèn lại); ảnh chụp bản cũ (`banCuJSON`) tự mang tên bài nên giữ;
+- dòng lứa tuổi, mục con của bài.
 
-**Vì sao không chỉ ẩn hết:** màn Kho bài học của văn phòng liệt kê cả bài đã ẩn
-("· đang ẩn") — ẩn hết thì kho vẫn đầy bài cũ, lẫn với bài nạp thử. **Vì sao không
-xoá hết:** máy chủ nạp lại bộ bài mẫu ban đầu khi bảng `kehoachbe_baihoc` trống
-(`napDanhMuc`); xoá mà làm bảng trống (máy chưa có bài Cambridge nào) thì lệnh ẩn
-hết thay vì xoá.
+**Giữ nguyên:** từng dòng của Cambridge; bản thân kế hoạch tháng (trạng thái duyệt,
+bài Cambridge đã tích, ô "Việc khác"); đề xuất (lý do, các mục khác).
+
+**Máy chưa có bài Cambridge nào → DỪNG** (mã 3): xoá hết là bảng trống, và máy chủ nạp
+lại bộ bài mẫu ban đầu khi `kehoachbe_baihoc` trống (`napDanhMuc`). Chặn cả ở xem
+trước và trong giao dịch.
 
 **Một điều đã có từ trước, không đổi:** môn có mục con (Ngôn ngữ: Tiếng Việt /
 Tiếng Anh) mà trống thì không hiện khối riêng, nên không có nút "Nạp Excel vào Ngôn
 ngữ". Nạp bằng nút chung **"Tải danh sách bài lên"** ở đầu kho (cột Lĩnh vực =
 Ngôn ngữ, cột Môn = Tiếng Việt / Tiếng Anh); nạp xong khối hiện lại kèm nút riêng.
+Các môn khác trống vẫn hiện khối "· 0 bài" kèm nút nạp riêng.
 
 **Kiểm thử.**
-- `test/xoa-kho-bai-hoc.test.mjs` 25/0: xem trước không đổi gì; sao lưu hỏng thì
-  dừng; xoá / ẩn đúng từng loại bài; bảng phụ đi theo bài; kế hoạch, đề xuất, block,
-  báo cáo, lộ trình không mất dòng nào; bản sao lưu chụp trước khi xoá; chạy lần hai
-  không còn gì; kho không bao giờ bị làm trống. Kiểm ngược: bỏ phần quét đề xuất sửa
-  thì 5 bài đỏ, bỏ phần chặn kho trống thì 2 bài đỏ.
-- Chạy app thật (dữ liệu mẫu đầy đủ, máy chủ chạy suốt), 10/10 đạt: xoá hẳn 92 bài,
-  ẩn 3 bài đã tích trong kế hoạch, Cambridge giữ 12; không dòng kế hoạch nào mất bài;
-  nạp Excel mới vào Toán được cả bài trùng tên một bài cũ đã ẩn; nút chung nạp được
-  Ngôn ngữ; khởi động lại máy chủ không làm bài mẫu cũ hiện lại; không lỗi JavaScript.
+- `test/xoa-kho-bai-hoc.test.mjs` 27/0: xem trước đếm đúng (từng môn, kể cả bài ẩn,
+  số dòng kế hoạch, số bé) và không đổi gì; sao lưu hỏng thì dừng; xoá đúng mọi dòng
+  liên quan, không dòng kế hoạch nào mồ côi; kế hoạch, "Việc khác", Cambridge, ảnh
+  chụp đề xuất còn nguyên; bản sao lưu chụp trước khi xoá; chạy lần hai không còn gì;
+  máy chưa có Cambridge thì dừng. Kiểm ngược — bỏ từng chốt: xoá mức độ nhìn lại, sửa
+  đề xuất, xoá dòng block / báo cáo, chặn kho trống — mỗi chốt làm ít nhất 1 bài đỏ.
+- Chạy app thật (dữ liệu mẫu đầy đủ, máy chủ chạy suốt), 11/11 đạt: xoá 95 bài và 3
+  dòng bài trong kế hoạch của 1 bé, Cambridge giữ 12; 3 kế hoạch tháng còn đủ, không
+  dòng mồ côi, danh sách kế hoạch của nhóm đó mở bình thường; kho hiện "Toán · 0 bài"
+  kèm nút nạp; nạp Excel mới vào Toán được cả bài trùng tên bài cũ đã xoá; nút chung
+  nạp được Ngôn ngữ; khởi động lại máy chủ không nạp lại bài mẫu cũ; không lỗi JavaScript.
 
 ### Đ285 — `~/cap-nhat.sh` không còn để app chạy bản cũ (11/12/2026)
 
@@ -99,23 +105,36 @@ mới nhất"* rồi thoát, **không khởi động lại**. Tệp giao diện 
 nên `sw.js` vẫn ra `v160` — nhìn từ ngoài tưởng đã lên bản mới. Đã khởi động lại tay
 15:27 ngày 11/12.
 
-**Sửa** (`scripts/cap-nhat-may-chu.sh`, bước 3): khi không có mã mới, so giờ tiến
-trình app khởi động (`systemctl show -p MainPID` + `ps -o etimes=`) với lúc mã trên
-máy đổi lần cuối (`git reflog`, có cả khi `git pull` tay; không có reflog thì giờ
-commit).
-- App cũ hơn mã → khởi động lại hai lần, mỗi lần chờ `/healthz`, như bước 6.
-- App không chạy (`MainPID=0`) → khởi động.
-- Không đọc được giờ → **không đoán**, chỉ in lệnh khởi động lại để tự làm.
-- Khởi động lại mà không lên → báo người trực, nói rõ **không tự quay lui được**
-  (không biết bản cũ đang chạy là bản nào), chỉ sang mục "Quay lui".
+**Sửa** (`scripts/cap-nhat-may-chu.sh`, bước 3): mỗi lần chạy, so giờ tiến
+trình app khởi động (`systemctl show -p MainPID` + `ps -o etimes=`) với `git reflog`
+(có cả khi `git pull` tay).
+- App cũ hơn mã → tìm trong reflog **bản mã lúc app khởi động** (bản app đang chạy),
+  đưa mã về bản đó rồi đi tiếp bước 4–7 như cập nhật thường: lần pull tay có đổi
+  `package.json` thì vẫn được cài vào thư mục tạm; không lên thì vẫn quay lui về bản
+  app đang chạy và báo người trực; dừng giữa chừng (cài thư viện hỏng, nhánh chính bị
+  viết lại) thì trả mã về đúng chỗ cũ để mã và `node_modules` trên ổ đĩa còn khớp.
+  Áp cả khi nhánh chính đã có thêm bản mới sau lần pull tay. (Bản đầu chỉ khởi động
+  lại — reviewer bắt: pull tay có thêm thư viện mà chưa `npm ci` là khởi động lại sập
+  app đang chạy, không có đường lui. Vòng review thứ hai bắt thêm hai lỗ trên.)
+- Không tìm ra bản app đang chạy (reflog không đủ cũ, hay app chạy một bản ngoài nhánh
+  chính) → **dừng, không khởi động lại mò**, in cách xem reflog.
+- App không chạy (`MainPID=0`) → khởi động. Không đọc được giờ → không đoán, chỉ in
+  lệnh khởi động lại để tự làm.
 - `~/cap-nhat.sh` là bản **chép** ra ngoài kho, sửa script trong kho không tự đổi
-  theo → cuối mỗi lần chạy, nếu hai bản khác nhau thì in lệnh `cp` để chép lại.
+  theo → cuối mỗi lần chạy, nếu hai bản khác nhau thì in lệnh `cp` để chép lại (đường
+  dẫn tự lấy trước khi `cd`, gọi `./cap-nhat.sh` cũng không nhắc nhầm).
   **Bản trên máy chủ hiện là bản cũ: phải chép lại một lần bằng tay** (bản cũ không
   có lời nhắc này).
+- Tài liệu: cách kiểm tay so `ActiveEnterTimestamp` với `git reflog` (lúc mã về máy),
+  không với giờ commit.
 
-**Kiểm thử.** `test/cap-nhat-may-chu.test.mjs` 34/0 (thêm 6 tình huống [8]–[13],
-dùng `systemctl show` và `ps` giả). Chạy bài mới với script cũ: 10 bài đỏ. Bộ đầy
-đủ `CHECK_FULL=1 ./scripts/check.sh` xanh trước khi commit.
+**Kiểm thử.** `test/cap-nhat-may-chu.test.mjs` 45/0 (thêm 10 tình huống [8]–[16]: pull
+tay có đổi thư viện, pull tay + `npm ci` tay rồi cài hỏng → trả mã về chỗ cũ, pull tay
+rồi nhánh chính có thêm bản mới, pull tay mã hỏng → quay lui, app đúng bản, app ngừng, không đọc
+được giờ, nhắc chép lại kể cả đường dẫn tương đối, reflog không đủ cũ, app chạy bản
+ngoài nhánh chính). Chạy bài mới với script trước sửa: 10 bài đỏ; với bản trước vòng
+review thứ hai: 3 bài đỏ. Bộ đầy đủ
+`CHECK_FULL=1 ./scripts/check.sh` xanh trước khi commit.
 
 ### Đ284 — lệnh xoá Letter / Weekly Plan để văn phòng làm lại (10/12/2026)
 
