@@ -9,7 +9,10 @@
 # Thứ tự, và bước nào hỏng thì sao:
 #   1. Kho mã có sửa tay chưa commit → DỪNG, không đụng gì.
 #   2. Sao lưu (npm run backup). Hỏng → DỪNG, không đụng gì.
-#   3. Lấy mã mới (git fetch). Không có gì mới → thoát.
+#   3. Lấy mã mới (git fetch). Không có gì mới → kiểm app có đang chạy đúng mã
+#      trên ổ đĩa không (Đ285). Mã đã được lấy về bằng cách khác (`git pull` tay)
+#      mà app chưa khởi động lại thì vẫn đang chạy bản cũ — khởi động lại hai lần
+#      như bước 6. App đang chạy đúng bản → thoát.
 #   4. package.json / package-lock.json đổi → `npm ci` vào THƯ MỤC TẠM. Hỏng
 #      (mất mạng giữa chừng) → DỪNG: mã và node_modules đang chạy còn nguyên.
 #      Bản cũ `npm ci` xoá node_modules TRƯỚC khi cài: mất mạng giữa chừng là
@@ -68,6 +71,42 @@ khoi_dong_va_kiem() {
   sudo systemctl restart "$DICH_VU" && cho_healthz
 }
 
+# Đ285. Giờ (giây Unix) tiến trình của dịch vụ khởi động. Trống nếu không đọc được.
+# In 0 nếu dịch vụ không chạy (MainPID=0).
+gio_app_khoi_dong() {
+  local pid giay
+  pid="$(systemctl show "$DICH_VU" -p MainPID --value 2>/dev/null || true)"
+  [ -n "$pid" ] || return 0
+  if [ "$pid" = 0 ]; then echo 0; return 0; fi
+  giay="$(ps -o etimes= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+  case "$giay" in ''|*[!0-9]*) return 0 ;; esac
+  echo $(( $(date +%s) - giay ))
+}
+
+# Đ285. Giờ (giây Unix) mã trên ổ đĩa đổi lần cuối: lúc HEAD dời chỗ trên máy này
+# (reflog — có cả khi `git pull` tay), không có reflog thì lấy giờ của commit.
+gio_ma_doi() {
+  local t
+  t="$(git reflog -1 --date=unix --format=%gd 2>/dev/null | sed -n 's/.*@{\([0-9][0-9]*\)}.*/\1/p' || true)"
+  [ -n "$t" ] || t="$(git log -1 --format=%ct)"
+  echo "$t"
+}
+
+# Đ285. ~/cap-nhat.sh là bản CHÉP ra ngoài kho: script trong kho có sửa thì bản
+# chép không tự đổi theo. Nhắc chép lại khi hai bản khác nhau.
+nhac_chep_lai() {
+  local ban_kho="$MA_NGUON/scripts/cap-nhat-may-chu.sh" ban_nay="${BASH_SOURCE[0]}"
+  [ -f "$ban_kho" ] || return 0
+  [ "$(readlink -f "$ban_nay")" = "$(readlink -f "$ban_kho")" ] && return 0
+  if ! cmp -s "$ban_nay" "$ban_kho"; then
+    echo
+    echo "⚠ Script cập nhật trong kho đã có bản mới hơn tệp bạn vừa chạy. Chép lại một lần:"
+    echo "    cp $ban_kho $ban_nay && chmod +x $ban_nay"
+  fi
+}
+
+dang_gio() { date -d "@$1" '+%H:%M %d/%m/%Y' 2>/dev/null || echo "$1"; }
+
 cd "$MA_NGUON"
 
 buoc "1/6 Soát kho mã"
@@ -91,7 +130,34 @@ buoc "3/6 Lấy mã mới ($NHANH)"
 git fetch -q origin "$NHANH"
 MOI="$(git rev-parse "origin/$NHANH")"
 if [ "$MOI" = "$CU" ]; then
-  echo "Đã là bản mới nhất, không có gì để cập nhật."
+  APP_LEN="$(gio_app_khoi_dong)"
+  MA_DOI="$(gio_ma_doi)"
+  if [ -z "$APP_LEN" ]; then
+    echo "Đã là bản mới nhất, không có gì để cập nhật."
+    echo "  (Không đọc được giờ app khởi động. Nếu vừa lấy mã bằng tay thì khởi động lại: sudo systemctl restart $DICH_VU)"
+    nhac_chep_lai
+    exit 0
+  fi
+  if [ "$APP_LEN" -ge "$MA_DOI" ]; then
+    echo "Đã là bản mới nhất, không có gì để cập nhật."
+    echo "  App đang chạy đúng bản này (khởi động lúc $(dang_gio "$APP_LEN"))."
+    nhac_chep_lai
+    exit 0
+  fi
+  if [ "$APP_LEN" = 0 ]; then
+    buoc "Mã đã là bản mới nhất nhưng app ĐANG KHÔNG CHẠY — khởi động lại hai lần, mỗi lần chờ /healthz"
+  else
+    buoc "Mã đã là bản mới nhất nhưng app VẪN CHẠY BẢN CŨ (app khởi động lúc $(dang_gio "$APP_LEN"), mã đổi lúc $(dang_gio "$MA_DOI")) — khởi động lại hai lần, mỗi lần chờ /healthz"
+  fi
+  if ! khoi_dong_va_kiem || ! khoi_dong_va_kiem; then
+    sudo journalctl -u "$DICH_VU" -n 30 --no-pager >&2 || true
+    bao_nguoi_truc "Khởi động lại $(git rev-parse --short HEAD) (mã đã lấy về từ trước) KHÔNG LÊN — app đang ngừng, cần người vào máy ngay. Bản sao trước đó: ${BAN_SAO##*/}. Xem: sudo journalctl -u $DICH_VU -n 100"
+    loi "App không lên với mã đang có trên máy. Không tự quay lui được vì không biết bản cũ đang chạy là bản nào — xem mục \"Quay lui\" trong docs/MAY-CHU-THU-INTERDATA.md."
+    exit 1
+  fi
+  echo
+  echo "✔ App đã chạy đúng bản: $(git log --oneline -1)"
+  nhac_chep_lai
   exit 0
 fi
 git log --oneline -20 "$CU..$MOI"
@@ -163,3 +229,4 @@ if [ -n "$TEN_MIEN" ]; then
   curl -s "https://$TEN_MIEN/sw.js" | grep "const VERSION" || true
 fi
 echo "Điện thoại đã cài app: mở, đóng hẳn, mở lại — lần mở thứ hai mới là bản mới."
+nhac_chep_lai

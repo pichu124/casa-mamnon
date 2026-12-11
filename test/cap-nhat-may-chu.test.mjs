@@ -42,7 +42,15 @@ const viet = (p, s, mode) => { fs.mkdirSync(path.dirname(p), { recursive: true }
 
 // ---- lệnh giả ----
 viet(path.join(STUB, 'sudo'), '#!/bin/sh\nexec "$@"\n', 0o755);
-viet(path.join(STUB, 'systemctl'), `#!/bin/sh\necho "$*" >> ${LOG}/systemctl\n`, 0o755);
+// systemctl show (Đ285): MainPID đọc từ tệp main-pid (mặc định 4242, chạy). Lệnh
+// khác (restart) ghi vào nhật ký như cũ.
+viet(path.join(STUB, 'systemctl'), `#!/bin/sh
+case "$1" in show) cat ${T}/main-pid 2>/dev/null || echo 4242; exit 0 ;; esac
+echo "$*" >> ${LOG}/systemctl
+`, 0o755);
+// ps giả (Đ285): số giây tiến trình đã chạy, đọc từ tệp etimes (mặc định 0 —
+// vừa khởi động, tức đang chạy đúng mã trên ổ đĩa).
+viet(path.join(STUB, 'ps'), `#!/bin/sh\ncat ${T}/etimes 2>/dev/null || echo 0\n`, 0o755);
 viet(path.join(STUB, 'journalctl'), '#!/bin/sh\necho "(nhật ký giả)"\n', 0o755);
 viet(path.join(STUB, 'curl'), `#!/bin/sh
 case "$*" in *healthz*) ;; *) exit 0 ;; esac
@@ -84,9 +92,9 @@ function dayMoi(thayDoi, tin) {
   g(DEV, 'add', '-A'); g(DEV, 'commit', '-q', '-m', tin); g(DEV, 'push', '-q', 'origin', 'main');
   return g(DEV, 'rev-parse', 'HEAD');
 }
-function chay() {
+function chay(script = SCRIPT) {
   for (const f of ['systemctl', 'npm', 'backup', 'bao']) fs.rmSync(path.join(LOG, f), { force: true });
-  const r = spawnSync('bash', [SCRIPT], {
+  const r = spawnSync('bash', [script], {
     encoding: 'utf8',
     env: {
       PATH: `${STUB}:${process.env.PATH}`, HOME: T, MA_NGUON: MA, DATA_DIR: DATA,
@@ -153,6 +161,61 @@ check('mã 1, mã về bản trước, node_modules về bản trước', r.ma =
 check('đã khởi động lại bản cũ (lần thử bản mới + lần quay lui)', soLan('systemctl', 'restart casa-mamnon') === 2, doc('systemctl'));
 check('báo người trực qua canh-may.js --gui, ghi HỎNG và bản sao', doc('bao').includes('--gui') && doc('bao').includes('HỎNG') && doc('bao').includes('school-20261126-0300.db.gz'), doc('bao'));
 check('lời in ra nói bản cũ đã chạy lại', r.out.includes('bản cũ đã chạy lại'));
+
+// Đ285. Sự cố thật 11/12: mã đã được `git pull` tay, `~/cap-nhat.sh` báo "Đã là bản
+// mới nhất" rồi thoát — app chạy bản cũ gần hai ngày mà không ai biết.
+const datApp = ({ pid = '4242', etimes = '0' } = {}) => {
+  viet(path.join(T, 'main-pid'), `${pid}\n`);
+  viet(path.join(T, 'etimes'), `${etimes}\n`);
+};
+const v6 = dayMoi({ HONG: null }, 'v6 sửa');
+g(MA, 'pull', '-q', '--ff-only', 'origin', 'main');
+
+console.log('\n[8] Mã đã lấy bằng tay, app vẫn chạy bản cũ → khởi động lại');
+datApp({ etimes: '172800' });
+r = chay();
+check('thoát 0, mã giữ nguyên bản đã lấy', r.ma === 0 && head() === v6, r.out);
+check('nói rõ app vẫn chạy bản cũ', r.out.includes('VẪN CHẠY BẢN CŨ'), r.out);
+check('khởi động lại đúng hai lần', soLan('systemctl', 'restart casa-mamnon') === 2, doc('systemctl'));
+check('sao lưu trước khi khởi động lại', soLan('backup', '1') === 1);
+check('báo app đã chạy đúng bản', r.out.includes('✔ App đã chạy đúng bản'), r.out);
+
+console.log('\n[9] App khởi động sau khi mã đổi → không đụng gì');
+datApp({ etimes: '0' });
+r = chay();
+check('thoát 0, báo đã là bản mới nhất và app chạy đúng bản', r.ma === 0 && r.out.includes('Đã là bản mới nhất') && r.out.includes('App đang chạy đúng bản này'), r.out);
+check('không khởi động lại', !doc('systemctl'), doc('systemctl'));
+
+console.log('\n[10] App đang không chạy → khởi động');
+datApp({ pid: '0' });
+r = chay();
+check('thoát 0, nói rõ app đang không chạy, khởi động hai lần', r.ma === 0 && r.out.includes('ĐANG KHÔNG CHẠY') && soLan('systemctl', 'restart casa-mamnon') === 2, r.out + doc('systemctl'));
+
+console.log('\n[11] Không đọc được giờ app khởi động → không đoán, chỉ nhắc');
+datApp({ etimes: 'khong-ro' });
+r = chay();
+check('thoát 0, không khởi động lại, in lệnh khởi động lại để tự làm', r.ma === 0 && !doc('systemctl') && r.out.includes('sudo systemctl restart casa-mamnon'), r.out);
+
+console.log('\n[12] Mã lấy tay không lên được → báo động, không giả vờ quay lui');
+const v7 = dayMoi({ HONG: 'x' }, 'v7 hỏng');
+g(MA, 'pull', '-q', '--ff-only', 'origin', 'main');
+datApp({ etimes: '172800' });
+r = chay();
+check('mã 1, mã không bị đổi', r.ma === 1 && head() === v7, r.out);
+check('báo người trực: KHÔNG LÊN, cần người vào máy', doc('bao').includes('--gui') && doc('bao').includes('KHÔNG LÊN'), doc('bao'));
+check('nói rõ không tự quay lui được', r.out.includes('Không tự quay lui'), r.out);
+
+console.log('\n[13] Bản chép ~/cap-nhat.sh cũ hơn bản trong kho → nhắc chép lại');
+dayMoi({ HONG: null, 'scripts/cap-nhat-may-chu.sh': fs.readFileSync(SCRIPT, 'utf8') }, 'v8 kèm script');
+g(MA, 'pull', '-q', '--ff-only', 'origin', 'main');
+datApp({ etimes: '0' });
+const BAN_CHEP = path.join(T, 'cap-nhat.sh');
+fs.copyFileSync(SCRIPT, BAN_CHEP);
+r = chay(BAN_CHEP);
+check('bản chép giống bản trong kho → không nhắc', r.ma === 0 && !r.out.includes('Chép lại'), r.out);
+fs.appendFileSync(BAN_CHEP, '\n# ban cu\n');
+r = chay(BAN_CHEP);
+check('bản chép khác → nhắc kèm lệnh cp đúng đường dẫn', r.ma === 0 && r.out.includes('Chép lại') && r.out.includes(`cp ${path.join(MA, 'scripts', 'cap-nhat-may-chu.sh')} ${BAN_CHEP}`), r.out);
 
 donThuMucTam(T);
 tongKet();

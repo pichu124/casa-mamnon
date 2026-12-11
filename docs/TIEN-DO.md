@@ -21,6 +21,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Độ ổn định sau Đ281 (Đ282): lịch block chỉ một nguồn, bảng góc → chương trình về một chỗ** → khung “Đ282” ngay dưới đây
 - **Phản hồi trường 10/12 (Đ283): Letter đủ 7 tuần / block, thư hiện như lá thư, Weekly Plan theo mẫu, phông tiêu đề** → khung “Đ283” ngay dưới đây
 - **Lệnh xoá Letter / Weekly Plan để làm lại (Đ284): `npm run xoa-cambridge-mau`** → khung “Đ284” ngay dưới đây
+- **`~/cap-nhat.sh` khởi động lại cả khi mã đã lấy tay mà app còn chạy bản cũ (Đ285)** → khung “Đ285” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -47,6 +48,34 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > `dontra_*` và ảnh trong `uploads/` của máy đã chạy bản cũ không bị đụng tới, vẫn
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
+
+### Đ285 — `~/cap-nhat.sh` không còn để app chạy bản cũ (11/12/2026)
+
+**Sự cố thật.** Sau khi gộp Đ283 (PR #49), văn phòng nạp lại Letter mà Block 1 ·
+Tuần 5 vẫn ra 8 môn, không có tuần 6, 7 — đúng kết quả của **bộ đọc cũ**. Tra trên
+máy chủ: app khởi động lúc 20:45 ngày 09/12, mã `635a56a` ngày 10/12. Mã trên ổ đĩa
+đã là bản mới (đã được lấy về bằng cách khác), nên `~/cap-nhat.sh` báo *"Đã là bản
+mới nhất"* rồi thoát, **không khởi động lại**. Tệp giao diện đọc thẳng từ ổ đĩa
+nên `sw.js` vẫn ra `v160` — nhìn từ ngoài tưởng đã lên bản mới. Đã khởi động lại tay
+15:27 ngày 11/12.
+
+**Sửa** (`scripts/cap-nhat-may-chu.sh`, bước 3): khi không có mã mới, so giờ tiến
+trình app khởi động (`systemctl show -p MainPID` + `ps -o etimes=`) với lúc mã trên
+máy đổi lần cuối (`git reflog`, có cả khi `git pull` tay; không có reflog thì giờ
+commit).
+- App cũ hơn mã → khởi động lại hai lần, mỗi lần chờ `/healthz`, như bước 6.
+- App không chạy (`MainPID=0`) → khởi động.
+- Không đọc được giờ → **không đoán**, chỉ in lệnh khởi động lại để tự làm.
+- Khởi động lại mà không lên → báo người trực, nói rõ **không tự quay lui được**
+  (không biết bản cũ đang chạy là bản nào), chỉ sang mục "Quay lui".
+- `~/cap-nhat.sh` là bản **chép** ra ngoài kho, sửa script trong kho không tự đổi
+  theo → cuối mỗi lần chạy, nếu hai bản khác nhau thì in lệnh `cp` để chép lại.
+  **Bản trên máy chủ hiện là bản cũ: phải chép lại một lần bằng tay** (bản cũ không
+  có lời nhắc này).
+
+**Kiểm thử.** `test/cap-nhat-may-chu.test.mjs` 34/0 (thêm 6 tình huống [8]–[13],
+dùng `systemctl show` và `ps` giả). Chạy bài mới với script cũ: 10 bài đỏ. Bộ đầy
+đủ `CHECK_FULL=1 ./scripts/check.sh` xanh trước khi commit.
 
 ### Đ284 — lệnh xoá Letter / Weekly Plan để văn phòng làm lại (10/12/2026)
 
