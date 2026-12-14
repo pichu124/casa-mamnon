@@ -280,7 +280,9 @@ try {
 
   const tepKho = (hang) => du(xlsx.ghi([{ ten: 'Bài học', dongTieuDe: true,
     hang: [['Lĩnh vực', 'Môn / lĩnh vực con', 'Lứa tuổi', 'Tên bài', 'Mô tả / mục tiêu'], ...hang] }]));
-  const napKho = (body) => req('POST', '/api/kehoachbe/bai-hoc/nap-excel', { cookie: QL, body });
+  // Nút nạp chung không nhận hàng Cambridge (Đ288): bài Cambridge nạp ở khối
+  // Cambridge (`goc: 'cambridge'`), do hiệu trưởng — QL ở đây là ban giám hiệu.
+  const napKho = (body) => req('POST', '/api/kehoachbe/bai-hoc/nap-excel', { cookie: QL, body: { goc: 'cambridge', ...body } });
   const tepMathsKho = tepKho([['Cambridge', 'Maths', '4–5 tuổi', 'Counting Đ275', '']]);
   const xemKho = await napKho({ tep: tepMathsKho });
   const idMuc = new Set(mtM.map(b => b.id));

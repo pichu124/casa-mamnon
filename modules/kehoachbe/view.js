@@ -2682,10 +2682,10 @@ App.views.kehoachbe = {
               <button class="btn sm outline" data-sua-bai="${UI.esc(b.id)}" style="min-height:36px;padding:6px 10px">Sửa</button>
             </div>`;
           }).join('') : '<div class="muted small" style="padding-top:8px">Chưa có bài nào ở khối này cho lứa đang xem.</div>'}
-          <div class="grid-2 mt-8 kb-khoi-excel">
+          ${g.ma === 'cambridge' && !d.duocNapCambridge ? '<div class="muted small mt-8">Bài Cambridge do hiệu trưởng nạp.</div>' : `<div class="grid-2 mt-8 kb-khoi-excel">
             <a class="btn sm outline" data-mau-goc="${UI.esc(g.ma)}" href="/api/kehoachbe/bai-hoc/mau-excel?goc=${encodeURIComponent(g.ma)}${conNap ? `&con=${encodeURIComponent(conNap)}` : ''}">📥 Tải tệp mẫu ${UI.esc(tenNap)}</a>
             <button class="btn sm outline" data-nap-goc="${UI.esc(g.ma)}" data-nap-con="${UI.esc(conNap)}" data-ten-goc="${UI.esc(tenNap)}">📤 Nạp Excel vào ${UI.esc(tenNap)}</button>
-          </div>
+          </div>`}
         </details>`;
     };
     than.innerHTML = `
@@ -2979,8 +2979,9 @@ App.views.kehoachbe = {
           2 tuần củng cố. Nạp xong vẫn chèn thêm được tuần ôn tập, kiểm tra, đổi tên, đổi thứ tự, ẩn tuần, thêm hoặc bỏ
           mục tiêu của từng tuần. Kế hoạch Cambridge của từng bé lấy đủ mục tiêu của các tuần thuộc block.
         </div>
-        <button class="btn outline block mt-8" id="kb-lt-nap">📤 Nạp lộ trình Cambridge (chọn được nhiều tệp)</button>
-        <input type="file" id="kb-lt-tep" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        ${lt.duocNap ? `<button class="btn outline block mt-8" id="kb-lt-nap">📤 Nạp lộ trình Cambridge (chọn được nhiều tệp)</button>
+        <input type="file" id="kb-lt-tep" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>`
+    : '<div class="muted small mt-8" id="kb-lt-chi-ht">Lộ trình Cambridge do hiệu trưởng nạp.</div>'}
       </div>
       ${soChuaXep ? `
         <div class="card" id="kb-lt-chua-xep">
@@ -3111,9 +3112,13 @@ App.views.kehoachbe = {
       this.ganNho(t);
     };
     for (const mon of vung.querySelectorAll('details.kb-lt-mon')) mon.addEventListener('toggle', () => dung(mon));
+    // Nút nạp chỉ có ở máy của hiệu trưởng (Đ288).
     const oTep = vung.querySelector('#kb-lt-tep');
-    vung.querySelector('#kb-lt-nap').onclick = () => oTep.click();
-    oTep.onchange = () => this.napTepLoTrinh(oTep, than);
+    const nutNap = vung.querySelector('#kb-lt-nap');
+    if (nutNap && oTep) {
+      nutNap.onclick = () => oTep.click();
+      oTep.onchange = () => this.napTepLoTrinh(oTep, than);
+    }
     vung.onclick = (e) => {
       const nut = e.target.closest('[data-lt]');
       if (nut && vung.contains(nut) && !nut.disabled) this.thaoTacLoTrinh(nut);

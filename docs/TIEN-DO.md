@@ -24,6 +24,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **`~/cap-nhat.sh` khởi động lại cả khi mã đã lấy tay mà app còn chạy bản cũ (Đ285)** → khung “Đ285” ngay dưới đây
 - **Lệnh xoá Kho bài học mọi môn trừ Cambridge, kèm dữ liệu liên quan (Đ286): `npm run xoa-kho-bai-hoc`** → khung “Đ286” ngay dưới đây
 - **Phản hồi 14/12 (Đ287): bỏ phần Cambridge ngoài lộ trình khỏi kho, khối Tiếng Việt / Tiếng Anh luôn hiện (Tiếng Anh chỉ nhà trẻ), lập kế hoạch cho vài bé cùng lúc** → khung “Đ287” ngay dưới đây
+- **Cambridge chỉ hiệu trưởng tải lên; nút nạp chung chặn hàng Cambridge (Đ288)** → khung “Đ288” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -51,6 +52,67 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
 
+### Đ288 — Cambridge chỉ hiệu trưởng tải lên; nút nạp chung chặn hàng Cambridge (14/12/2026)
+
+**Chủ dự án chốt 14/12** (trả lời mục "còn mở" của Đ287): *"Nếu ở tải riêng ở phần
+Cambridge thì ẩn hết chỉ cho hiệu trưởng tải lên. Nếu ở phần chung thì khi VP hay quản
+lý up lên nhầm vào phần Cambridge cảnh báo k thể nạp."*
+
+**1 — Phần Cambridge của kho: chỉ hiệu trưởng tải lên.** "Hiệu trưởng" = `laBanGiamHieu`
+(quản trị chưa gán chức vụ, hoặc chức vụ Ban giám hiệu / `hieu-truong`), cùng hàm đã
+dùng cho các việc riêng của ban giám hiệu.
+- Thẻ "Lộ trình Cambridge theo tuần": nút "Nạp lộ trình Cambridge" chỉ hiện với hiệu
+  trưởng; người khác thấy dòng *"Lộ trình Cambridge do hiệu trưởng nạp."* Máy chủ:
+  `POST /lo-trinh/nap-excel` (cả xem trước lẫn lưu) → 403 *"Lộ trình Cambridge chỉ hiệu
+  trưởng mới nạp được"*. `GET /lo-trinh` trả thêm `duocNap`.
+- Khối Cambridge cũ (chỉ còn ở máy chưa nạp lộ trình): "Tải tệp mẫu" / "Nạp Excel vào
+  Cambridge" chỉ hiện với hiệu trưởng, người khác thấy *"Bài Cambridge do hiệu trưởng
+  nạp."* Máy chủ: `bai-hoc/nap-excel {goc:'cambridge'}` → 403. `GET /bai-hoc` trả thêm
+  `duocNapCambridge`.
+- **Không đổi:** quản lý cơ sở vẫn sửa lộ trình đã nạp (đổi tên / chèn / ẩn tuần, thêm
+  bớt mục tiêu) — chủ dự án chỉ khoá việc *tải lên*.
+- **"VP" trong lời chốt:** tài khoản Văn phòng cơ sở **vốn không mở được** Kế hoạch của
+  bé (403 trên mọi đường `/api/kehoachbe`, từ trước Đ288), nên với phần này "VP hay quản
+  lý" thực tế là quản lý cơ sở.
+
+**2 — Nút nạp chung ("Tải danh sách bài lên") chặn hàng Cambridge**, với mọi người kể
+cả hiệu trưởng: hàng ghi Cambridge (hay "Tiếng Anh (Cambridge)") → *"Cần sửa: Hàng N:
+bài Cambridge không nạp ở đây — Cambridge do hiệu trưởng nạp ở phần Cambridge của kho
+bài. Xoá hàng này khỏi tệp rồi nạp lại nhé."*; còn hàng cần sửa thì không có nút Lưu,
+máy chủ trả 400, không ghi gì. Tệp mẫu chung bỏ ví dụ Cambridge, thêm dòng *"Bài
+Cambridge KHÔNG nạp ở tệp này…"*; danh sách gợi ý khi gõ lĩnh vực lạ không còn Cambridge.
+
+**Kiểm thử.**
+- `test/ke-hoach-cambridge-hieu-truong-1412.test.mjs` (mới, trong `npm test`) 19/0: ban
+  giám hiệu / hiệu trưởng nạp được, quản lý cơ sở 403 không ghi gì, văn phòng cơ sở 403
+  như cũ, cờ `duocNap*` đúng vai, quản lý vẫn đổi tên tuần; nạp chung chặn hàng
+  Cambridge với cả ba vai, lưu → 400, kho không đổi.
+- `test/ke-hoach-cambridge-hieu-truong-giao-dien.test.mjs` (mới, trong `test:giao-dien`)
+  12/0 trên Chromium, 1280px và 390px.
+- Sửa hai bài cũ đã nạp Cambridge qua nút chung (đúng hành vi cũ, nay bị chặn theo lời
+  chốt): `ke-hoach-kho-lua-0312` (tách tệp Cambridge sang `goc:'cambridge'`, giữ đủ các ca
+  chặn / trùng / lứa) 86/0; `ke-hoach-lo-trinh-cambridge` (nạp kho kèm `goc:'cambridge'`)
+  161/0.
+
+**Chạy app thật (Playwright, dữ liệu mẫu ở /tmp, đã `xoa-kho-bai-hoc --xoa` giống máy
+trường; ba tài khoản Ban giám hiệu / Quản lý cơ sở / Văn phòng cơ sở) — 16/16 Đạt:** quản
+lý cơ sở không thấy nút nạp lộ trình và nút Excel khối Cambridge, thấy hai dòng "do hiệu
+trưởng nạp", khối Toán còn nút; gọi thẳng máy chủ → 403; hiệu trưởng nạp lộ trình Maths
+qua màn hình (xem trước → Lưu); quản lý thấy lộ trình đó, vẫn không có nút nạp, vẫn đổi
+tên tuần được; tệp mẫu chung không còn ví dụ Cambridge; quản lý nạp tệp chung có 2 hàng
+Cambridge → "Cần sửa" hàng 3, 4, không có nút Lưu, kho không đổi; xoá hai hàng nạp lại →
+bài Toán vào kho; hiệu trưởng nạp hàng Cambridge ở nút chung cũng bị chặn; văn phòng cơ
+sở 403 như cũ; 390px không tràn; không lỗi JavaScript.
+
+**Chủ dự án chốt 14/12:** *giữ như hiện tại, không cần mốc 15 tháng* — Tiếng Anh dùng
+đúng lứa nhà trẻ (Đ287), không thêm luật tuổi riêng.
+
+**Vòng rà (reviewer, không chặn):** hai lời báo cũ chỉ quản lý cơ sở sang nút họ không
+còn thấy (tệp lộ trình nạp nhầm ở nút chung; hàng Cambridge trong tệp của khối khác) →
+thêm "(lộ trình do hiệu trưởng nạp)" / "(khối Cambridge do hiệu trưởng nạp)". Ngoài
+phạm vi "tải lên", không đổi: "Thêm bài học" tay với lĩnh vực Cambridge (chỉ hiện ở máy
+chưa có lộ trình) và Kho mẫu Cambridge (Word) ở phân hệ Cambridge.
+
 ### Đ287 — phản hồi 14/12: kho bài gọn lại, Tiếng Việt / Tiếng Anh, chọn vài bé (14/12/2026)
 
 **Yêu cầu chủ dự án 14/12 (kèm ảnh màn hình):**
@@ -69,8 +131,7 @@ thường là cách duy nhất để có Cambridge, nên giữ khối như trư�
 **Dữ liệu giữ nguyên** (Nguyên tắc số 1): bài cũ vẫn trong CSDL, kế hoạch đã lập vẫn
 hiện đúng tên bài.
 Thẻ "Môn Cambridge theo cơ sở" và phần lộ trình giữ nguyên. **Không đổi** đường nạp
-Excel chung: tệp có hàng Cambridge vẫn nhận như trước (đổi chỗ này đụng các luồng nạp
-lộ trình đang chạy) — xem mục "còn mở" dưới đây.
+Excel chung: tệp có hàng Cambridge vẫn nhận như trước — **Đ288 đã đổi: nay chặn**.
 
 **2 — Tiếng Việt / Tiếng Anh.** Hai môn đã có từ 03/12 (góc Ngôn ngữ chia hai mục
 `ngon-ngu-viet` / `ngon-ngu-anh`) nhưng kho **ẩn khối môn khi môn trống** — sau khi xoá
@@ -90,8 +151,7 @@ kho (Đ286) cả hai biến mất, nên trường thấy như chưa có. Nay:
 - nạp Excel hiểu **"Tiếng Việt" / "Tiếng Anh" ghi ở cột Lĩnh vực** (cột Môn để trống)
   là Ngôn ngữ › môn đó.
 - "15 tháng – 3 tuổi": app dùng đúng lứa **nhà trẻ** đang có (dưới 3 tuổi, hoặc nhóm
-  khai là nhà trẻ). Không thêm mốc 15 tháng riêng — trường nhận từ 12 tháng; cần mốc
-  15 tháng thì nói, đó là một luật mới.
+  khai là nhà trẻ). Không thêm mốc 15 tháng riêng — **chủ dự án chốt 14/12: giữ như vậy**.
 
 **3 — Chọn vài bé khi lập kế hoạch.** Ô "Bé" thêm **"Chọn vài bé…"**: hộp tích bé (có
 "Tích cả nhóm" / "Bỏ tích hết"), xong thì ô ghi "N bé đã chọn: tên, tên", màn chỉ còn
@@ -138,10 +198,8 @@ tràn ngang; không lỗi JavaScript. Kịch bản và ảnh ở scratchpad phi�
 Ghi chú (hành vi cũ, không đổi): "Đặt chung" không đè ô lĩnh vực cô đã gõ riêng cho bé,
 nhưng lời báo vẫn đếm bé đó vào "Đã đặt cho N bé".
 
-**Còn mở (chờ chủ dự án):** nút chung "Tải danh sách bài lên" vẫn nhận hàng Cambridge
-(tệp mẫu chung còn ví dụ Cambridge). Khi đã có lộ trình, bài đó không hiện ở kho để
-sửa / ẩn, nhưng vẫn có ở "Đặt một kế hoạch chung" và lối tháng Cambridge cũ. Muốn chặn
-hẳn thì nói — đổi nhỏ, nhưng phải sửa vài bài test nạp Excel cũ.
+**Còn mở → đã chốt ở Đ288:** nút chung "Tải danh sách bài lên" nay chặn hàng Cambridge;
+phần Cambridge của kho chỉ hiệu trưởng tải lên.
 
 **Đ286 đã chạy trên máy chủ thật 11/12:** xoá 95 bài, 89 dòng bài trong kế hoạch của 5
 bé, 21 dòng nhìn lại; Cambridge giữ 398; sao lưu `school-20261211-2349.db.gz`.

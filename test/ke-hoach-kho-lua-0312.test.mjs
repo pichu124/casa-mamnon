@@ -242,25 +242,55 @@ const soNgay = (thang, ngay) => (Date.UTC(2026, thang - 1, ngay) - Date.UTC(1899
       ['', '', '', '', 'chỉ có mô tả'],
       ['cambridge', 'maths', '4-5', 'counting to 20', ''],
     ]);
+    // Nút nạp chung (Đ288, chủ dự án 14/12): mọi hàng Cambridge bị chặn —
+    // bài Cambridge chỉ nạp ở khối Cambridge, do hiệu trưởng. Hàng khác đọc
+    // như cũ.
     const xem = await nap(QL, { tep: tepLoi });
     const viec = (ten) => ((xem.data?.dong || []).find(d => d.ten === ten) || {}).viec;
     check('xem trước → 200, KHÔNG ghi gì', xem.status === 200 && !bai(await kho(), 'cambridge', 'Counting to 20'), xem.data);
-    check('ba hàng thêm mới, một hàng trùng bài đang có (Shapes)',
-      xem.data.soThem === 3 && xem.data.soTrung === 1 && viec('Counting to 20') === 'them' && viec('Shapes') === 'trung'
-        && viec('Peekaboo song') === 'them' && viec('Nhảy dây') === 'them', xem.data.dong);
+    const camChan = (xem.data.canhBao || []).filter(c => c.chan && /bài Cambridge không nạp ở đây/.test(c.loi)).map(c => c.hang);
+    check('nút chung: mọi hàng Cambridge bị chặn, kể cả hàng viết thường (Đ288)', camChan.join(',') === '2,3,6,8,11', xem.data.canhBao);
+    check('hàng không phải Cambridge vẫn đọc như cũ: hai hàng thêm mới',
+      xem.data.soThem === 2 && xem.data.soTrung === 0 && viec('Peekaboo song') === 'them' && viec('Nhảy dây') === 'them', xem.data.dong);
     const loi = (xem.data.canhBao || []).filter(c => c.chan).map(c => c.hang);
-    check('bốn hàng cần sửa, đúng số hàng trong tệp', loi.join(',') === '6,7,8,9', xem.data.canhBao);
+    check('chặn đúng các hàng: Cambridge + lĩnh vực lạ + lứa lạ', loi.join(',') === '2,3,6,7,8,9,11', xem.data.canhBao);
     const chu = (xem.data.canhBao || []).map(c => c.loi).join(' | ');
-    check('lời báo tiếng Việt nói rõ lý do (Cambridge 3–6, lĩnh vực lạ, thiếu môn, lứa lạ)',
-      /Cambridge chỉ dành cho lứa 3–6/.test(chu) && /lĩnh vực "Vũ trụ"/.test(chu) && /cần ghi môn/.test(chu) && /lứa tuổi "7-8"/.test(chu), chu);
-    check('hàng chỉ có mô tả và hàng lặp trong tệp: chỉ nhắc, không chặn',
-      (xem.data.canhBao || []).filter(c => !c.chan).map(c => c.hang).join(',') === '10,11', xem.data.canhBao);
-    check('lứa đọc được cả "4–5, 5–6"', (xem.data.dong.find(d => d.ten === 'Counting to 20') || {}).lua?.join(',') === '4-5,5-6');
-    const seAn = (xem.data.seAn || []).map(b => b.ten);
-    check('danh sách sẽ ẩn: bài Maths khác và bài cũ của Ngôn ngữ › Tiếng Anh, KHÔNG có Shapes',
-      seAn.includes('Numbers 1–10') && seAn.includes('Hello song') && !seAn.includes('Shapes') && !seAn.includes('Colours'), seAn);
+    check('lời báo tiếng Việt nói rõ lý do (Cambridge do hiệu trưởng nạp, lĩnh vực lạ, lứa lạ)',
+      /Cambridge do hiệu trưởng nạp/.test(chu) && /lĩnh vực "Vũ trụ"/.test(chu) && /lứa tuổi "7-8"/.test(chu), chu);
+    check('lĩnh vực lạ: danh sách gợi ý không còn Cambridge', !/ghi một trong:[^|]*Cambridge/.test(chu), chu);
+    check('hàng chỉ có mô tả: chỉ nhắc, không chặn',
+      (xem.data.canhBao || []).filter(c => !c.chan).map(c => c.hang).join(',') === '10', xem.data.canhBao);
     const luuLoi = await nap(QL, { tep: tepLoi, luu: true, anCu: true });
-    check('lưu tệp còn hàng lỗi → 400, kể số hàng', luuLoi.status === 400 && /hàng 6, 7, 8, 9/.test(luuLoi.data.error), luuLoi.data);
+    check('lưu tệp còn hàng lỗi → 400, kể số hàng', luuLoi.status === 400 && /hàng 2, 3, 6, 7, 8, 9, 11/.test(luuLoi.data.error), luuLoi.data);
+
+    // Khối Cambridge (`goc: 'cambridge'`, ban giám hiệu): luật đọc bài Cambridge
+    // như trước.
+    const tepCam = tepExcel([COT,
+      ['Cambridge', 'Maths', '4–5, 5–6', 'Counting to 20', 'Đếm và nhận biết số đến 20'],
+      ['Cambridge', 'Maths', '3-4', 'Shapes', ''],
+      ['Cambridge', 'Maths', 'Nhà trẻ', 'Bài sai lứa', ''],
+      ['Cambridge', '', '', 'Thiếu môn', ''],
+      ['', '', '', '', 'chỉ có mô tả'],
+      ['cambridge', 'maths', '4-5', 'counting to 20', ''],
+    ]);
+    const xemCam = await nap(QL, { tep: tepCam, goc: 'cambridge' });
+    const viecCam = (ten) => ((xemCam.data?.dong || []).find(d => d.ten === ten) || {}).viec;
+    check('khối Cambridge: một hàng thêm mới, một hàng trùng bài đang có (Shapes)',
+      xemCam.status === 200 && xemCam.data.soThem === 1 && xemCam.data.soTrung === 1
+        && viecCam('Counting to 20') === 'them' && viecCam('Shapes') === 'trung', xemCam.data);
+    check('khối Cambridge: hai hàng cần sửa (nhà trẻ, thiếu môn)',
+      (xemCam.data.canhBao || []).filter(c => c.chan).map(c => c.hang).join(',') === '4,5', xemCam.data.canhBao);
+    const chuCam = (xemCam.data.canhBao || []).map(c => c.loi).join(' | ');
+    check('khối Cambridge: lời báo nói rõ lý do (Cambridge 3–6, thiếu môn)',
+      /Cambridge chỉ dành cho lứa 3–6/.test(chuCam) && /cần ghi môn/.test(chuCam), chuCam);
+    check('khối Cambridge: hàng chỉ có mô tả và hàng lặp trong tệp: chỉ nhắc, không chặn',
+      (xemCam.data.canhBao || []).filter(c => !c.chan).map(c => c.hang).join(',') === '6,7', xemCam.data.canhBao);
+    check('lứa đọc được cả "4–5, 5–6"', (xemCam.data.dong.find(d => d.ten === 'Counting to 20') || {}).lua?.join(',') === '4-5,5-6');
+    const seAn = (xemCam.data.seAn || []).map(b => b.ten);
+    check('danh sách sẽ ẩn: bài Maths khác, KHÔNG có Shapes, KHÔNG đụng môn khác',
+      seAn.includes('Numbers 1–10') && !seAn.includes('Shapes') && !seAn.includes('Colours') && !seAn.includes('Hello song'), seAn);
+    const luuLoiCam = await nap(QL, { tep: tepCam, goc: 'cambridge', luu: true, anCu: true });
+    check('khối Cambridge: lưu tệp còn hàng lỗi → 400, kể số hàng', luuLoiCam.status === 400 && /hàng 4, 5/.test(luuLoiCam.data.error), luuLoiCam.data);
     check('sau 400: kho không đổi', !bai(await kho(), 'cambridge', 'Counting to 20') && bai(await kho(), 'cambridge', 'Numbers 1–10').active);
 
     const coXem = await nap(GV, { tep: tepLoi });
@@ -274,22 +304,28 @@ const soNgay = (thang, ngay) => (Date.UTC(2026, thang - 1, ngay) - Date.UTC(1899
     check('văn phòng tải tệp mẫu: đúng năm cột, có trang hướng dẫn',
       mau.status === 200 && (bangMau[0].hang[0] || []).join('|') === COT.join('|') && bangMau.some(b => b.ten === 'Hướng dẫn'),
       bangMau.map(b => b.ten));
+    const hdMau = (bangMau.find(b => b.ten === 'Hướng dẫn')?.hang || []).map(h => h.join(' ')).join('\n');
+    check('tệp mẫu chung (Đ288): không còn ví dụ / danh mục Cambridge, nói rõ Cambridge do hiệu trưởng nạp',
+      !/Cambridge \|/.test(hdMau) && !/• Cambridge/.test(hdMau) && /Cambridge KHÔNG nạp ở tệp này/.test(hdMau), hdMau);
 
     // Một kế hoạch đã tích bài sắp bị ẩn — tên bài phải còn nguyên.
     const numbers = bai(await kho(), 'cambridge', 'Numbers 1–10');
     await req('PUT', '/api/kehoachbe', { cookie: QL, body: { classId: 'c1', thang: THANG, chuongTrinh: 'nuoc-ngoai',
       danhSach: [{ studentId: 's3', muc: [], baiHoc: [{ baiHocId: numbers.id, nhan: 'hoc-moi' }] }] } });
     const truocSo = csdl(DIR, c => c.prepare('SELECT COUNT(*) AS n FROM kehoachbe_baihoc').get().n);
-    const tepSach = tepExcel([COT,
+    const tepSachCam = tepExcel([COT,
       ['Cambridge', 'Maths', '4–5, 5–6', 'Counting to 20', 'Đếm và nhận biết số đến 20'],
       ['Cambridge', 'Maths', '3-4', 'Shapes', ''],
-      ['Ngôn ngữ', 'Tiếng Anh', 'Nhà trẻ', 'Peekaboo song', ''],
     ]);
-    const xem2 = await nap(QL, { tep: tepSach });
-    const soAnDuKien = (xem2.data.seAn || []).length;
-    const luu = await nap(QL, { tep: tepSach, luu: true, anCu: true });
-    check('lưu tệp sạch kèm "ẩn bài cũ" → 200, thêm 2, ẩn đúng số bài đã kể',
-      luu.status === 200 && luu.data.soThem === 2 && luu.data.soTrung === 1 && luu.data.soAn === soAnDuKien && soAnDuKien >= 8, luu.data);
+    const tepSachTa = tepExcel([COT, ['Ngôn ngữ', 'Tiếng Anh', 'Nhà trẻ', 'Peekaboo song', '']]);
+    const xem2 = await nap(QL, { tep: tepSachCam, goc: 'cambridge' });
+    const xem2Ta = await nap(QL, { tep: tepSachTa });
+    const soAnDuKien = (xem2.data.seAn || []).length + (xem2Ta.data.seAn || []).length;
+    const luu = await nap(QL, { tep: tepSachCam, goc: 'cambridge', luu: true, anCu: true });
+    const luuTa = await nap(QL, { tep: tepSachTa, luu: true, anCu: true });
+    check('lưu tệp sạch kèm "ẩn bài cũ" (khối Cambridge + nút chung) → 200, thêm 2, ẩn đúng số bài đã kể',
+      luu.status === 200 && luuTa.status === 200 && luu.data.soThem + luuTa.data.soThem === 2 && luu.data.soTrung === 1
+        && luu.data.soAn + luuTa.data.soAn === soAnDuKien && soAnDuKien >= 8, [luu.data, luuTa.data]);
     const khoSau = await kho();
     const ct20 = bai(khoSau, 'cambridge', 'Counting to 20');
     check('bài mới đúng môn, lứa, mô tả',
@@ -302,8 +338,8 @@ const soNgay = (thang, ngay) => (Date.UTC(2026, thang - 1, ngay) - Date.UTC(1899
     check('kế hoạch đã tích Numbers 1–10 vẫn hiện đúng tên',
       (be(await nhom('c1', GV), 's3').ke?.baiHoc || []).some(b => b.baiHocId === numbers.id && b.ten === 'Numbers 1–10'));
     const nk = csdl(DIR, c => c.prepare("SELECT userId, detail FROM audit_log WHERE action = 'kehoachbe-nap-bai'").all());
-    check('nhật ký thao tác ghi một lần nạp', nk.length === 1 && /"soThem":2/.test(nk[0].detail), nk);
-    const lai = await nap(QL, { tep: tepSach, luu: true });
+    check('nhật ký thao tác ghi mỗi lần nạp một dòng', nk.length === 2 && nk.every(x => /"soThem":1/.test(x.detail)), nk);
+    const lai = await nap(QL, { tep: tepSachCam, goc: 'cambridge', luu: true });
     check('nạp lại đúng tệp đó (không ẩn cũ) → 400 "không có bài mới"', lai.status === 400 && /không có bài mới/.test(lai.data.error), lai.data);
 
     const hong = await nap(QL, { tep: 'data:application/octet-stream;base64,' + Buffer.from('không phải excel').toString('base64') });
@@ -317,10 +353,10 @@ const soNgay = (thang, ngay) => (Date.UTC(2026, thang - 1, ngay) - Date.UTC(1899
 
     console.log('\n[D2] Ô lứa thành ngày (ô số) vẫn đọc đúng; ẩn bài cũ theo lứa');
     const xemSo = await nap(QL, { tep: tepExcelCoSo([COT,
-      ['Cambridge', 'Maths', soNgay(3, 4), 'Đếm hạt Đ273 a', ''],   // "3-4" kiểu Mỹ → 4 tháng 3
-      ['Cambridge', 'Maths', soNgay(4, 3), 'Đếm hạt Đ273 b', ''],   // "3-4" kiểu Việt → 3 tháng 4
-      ['Cambridge', 'Maths', soNgay(5, 4), 'Đếm hạt Đ273 c', ''],   // "4-5" kiểu Việt → 4 tháng 5
-      ['Cambridge', 'Maths', soNgay(5, 6), 'Đếm hạt Đ273 d', ''],   // "5-6" kiểu Mỹ → 6 tháng 5
+      ['Toán', '', soNgay(3, 4), 'Đếm hạt Đ273 a', ''],   // "3-4" kiểu Mỹ → 4 tháng 3
+      ['Toán', '', soNgay(4, 3), 'Đếm hạt Đ273 b', ''],   // "3-4" kiểu Việt → 3 tháng 4
+      ['Toán', '', soNgay(5, 4), 'Đếm hạt Đ273 c', ''],   // "4-5" kiểu Việt → 4 tháng 5
+      ['Toán', '', soNgay(5, 6), 'Đếm hạt Đ273 d', ''],   // "5-6" kiểu Mỹ → 6 tháng 5
       ['Toán', '', soNgay(7, 8), 'Sai ngày Đ273', ''],
     ]) });
     const luaCua = (ten) => ((xemSo.data?.dong || []).find(d => d.ten === ten) || {}).lua?.join(',');
@@ -334,9 +370,9 @@ const soNgay = (thang, ngay) => (Date.UTC(2026, thang - 1, ngay) - Date.UTC(1899
     const themLua = await nap(QL, { tep: tepExcel([COT,
       ['Cambridge', 'Maths', '3–4', 'Maths ba bốn Đ273', ''],
       ['Cambridge', 'Maths', '4–5', 'Maths bốn năm Đ273', ''],
-    ]), luu: true });
+    ]), goc: 'cambridge', luu: true });
     check('đối chứng — thêm hai bài Maths lứa 3–4 và 4–5', themLua.status === 200 && themLua.data.soThem === 2, themLua.data);
-    const xemAn = await nap(QL, { tep: tepExcel([COT, ['Cambridge', 'Maths', '4–5', 'Maths mới Đ273', '']]) });
+    const xemAn = await nap(QL, { tep: tepExcel([COT, ['Cambridge', 'Maths', '4–5', 'Maths mới Đ273', '']]), goc: 'cambridge' });
     const seAn2 = (xemAn.data?.seAn || []).map(b => b.ten);
     check('nạp Maths 4–5: sẽ ẩn bài Maths 4–5 và bài không gắn lứa (mẫu giáo), KHÔNG ẩn bài chỉ 3–4',
       seAn2.includes('Maths bốn năm Đ273') && seAn2.includes('Shapes') && !seAn2.includes('Maths ba bốn Đ273'), seAn2);
