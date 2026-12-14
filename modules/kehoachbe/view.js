@@ -45,6 +45,7 @@ App.views.kehoachbe = {
   _tab: 'lap',
   _ct: null,          // chương trình (tab) đang mở
   _be: '',            // '' = cả nhóm; hoặc mã một bé
+  _beVai: null,       // Đ287: mảng mã vài bé đã tích (null = không dùng)
   _goc: {},           // lĩnh vực đang chọn, theo chương trình
   _dy: { ky: 'thang', moc: '', trangThai: 'cho-duyet' },
   _nguoi: null,       // tài khoản mà mọi lựa chọn ở trên thuộc về
@@ -150,6 +151,7 @@ App.views.kehoachbe = {
       this._tab = 'lap';
       this._ct = null;
       this._be = '';
+      this._beVai = null;
       this._goc = {};
       this._dy = { ky: 'thang', moc: '', trangThai: 'cho-duyet' };
       this._moNhom = new Map();
@@ -183,6 +185,11 @@ App.views.kehoachbe = {
         : ((d.ctDuocSua || [])[0] || dsCt[0] || null);
     }
     if (this._be && !(d.danhSach || []).some(x => x.studentId === this._be)) this._be = '';
+    // Vài bé đã chọn (Đ287): bé đã chuyển nhóm / thôi học thì bỏ khỏi danh sách.
+    if (this._beVai) {
+      this._beVai = this._beVai.filter(id => (d.danhSach || []).some(x => x.studentId === id));
+      if (!this._beVai.length) this._beVai = null;
+    }
 
     root.innerHTML = `
       ${UI.pageHeader('Kế hoạch của bé')}
@@ -210,10 +217,7 @@ App.views.kehoachbe = {
         </div>
         <div class="field mt-8" style="margin-bottom:0">
           <label>Bé</label>
-          <select id="kb-be">
-            <option value="">Cả nhóm (${UI.esc(String(d.tong.soBe))} bé)</option>
-            ${(d.danhSach || []).map(x => `<option value="${UI.esc(x.studentId)}" ${x.studentId === this._be ? 'selected' : ''}>${UI.esc(x.hoTen)}</option>`).join('')}
-          </select>
+          <select id="kb-be">${this.htmlChonBe(d)}</select>
         </div>
         <div class="muted small mt-8" id="kb-tong" style="line-height:1.6">${this.htmlTong(d.tong)}</div>
         ${d.classId ? `<a class="btn outline block mt-8" id="kb-xuat-excel" href="#" download>📤 Xuất Excel để in</a>` : ''}
@@ -226,21 +230,28 @@ App.views.kehoachbe = {
     const sel = document.getElementById('kb-nhom');
     // Đổi nhóm thì về màn block như mở mới (Đ280): lối tháng Cambridge cũ đang
     // mở là của nhóm trước.
-    if (sel) sel.onchange = (e) => { this._classId = e.target.value; this._be = ''; this._camThang = false; App.route(); };
+    if (sel) sel.onchange = (e) => { this._classId = e.target.value; this._be = ''; this._beVai = null; this._camThang = false; App.route(); };
     const selBe = document.getElementById('kb-be');
     // Đổi bé vẽ lại từ bản đã lưu — hỏi như nút đổi tab, không thì mọi chip
     // cô vừa bấm mà chưa Lưu nháp mất im lặng (vòng rà Đ232).
     if (selBe) {
       selBe.onchange = (e) => {
-        if (this.dangSuaDo() && !confirm('Cô đang sửa dở mà chưa bấm Lưu nháp.\n\nĐổi bé sẽ mất phần vừa sửa. Cô vẫn đổi chứ?')) {
-          e.target.value = this._be || '';
-          return;
-        }
+        const chon = e.target.value;
+        e.target.value = this.giaTriChonBe();
+        if (chon === '__da-chon') return;
+        // "Chọn vài bé…" (Đ287, phản hồi 14/12): mở danh sách tích bé; hỏi
+        // "đang sửa dở" lúc bấm Xong, đóng danh sách thì không mất gì.
+        if (chon === '__chon-vai') { this.moChonVaiBe(); return; }
+        if (this.dangSuaDo() && !confirm('Cô đang sửa dở mà chưa bấm Lưu nháp.\n\nĐổi bé sẽ mất phần vừa sửa. Cô vẫn đổi chứ?')) return;
         // Lối kế hoạch tháng Cambridge cũ đang mở cho MỘT bé: đổi sang bé khác
         // thì về màn block như chọn thẳng bé đó (thử thay trường K10). Từ danh
         // sách cả nhóm của lối tháng chọn một bé thì vẫn ở lối tháng.
         if (this._be) this._camThang = false;
-        this._be = e.target.value;
+        this._be = chon;
+        this._beVai = null;
+        // Dựng lại danh sách: bỏ dòng "N bé đã chọn" cũ (vòng rà Đ287).
+        e.target.innerHTML = this.htmlChonBe(this._data);
+        e.target.value = this.giaTriChonBe();
         this.veLap(document.getElementById('kb-than'));
       };
     }
@@ -249,7 +260,8 @@ App.views.kehoachbe = {
     if (xuat) {
       xuat.onclick = () => {
         xuat.href = `/api/kehoachbe/xuat-excel?classId=${encodeURIComponent(d.classId)}&thang=${encodeURIComponent(this._thang)}`
-          + (this._be ? `&studentId=${encodeURIComponent(this._be)}` : '');
+          + (this._be ? `&studentId=${encodeURIComponent(this._be)}` : '')
+          + (this._beVai ? `&studentIds=${encodeURIComponent(this._beVai.join(','))}` : '');
       };
     }
     const tabs = document.getElementById('kb-tabs');
@@ -280,6 +292,7 @@ App.views.kehoachbe = {
         if (err.status !== 403) throw err;
         this._classId = null;
         this._be = '';
+        this._beVai = null;
       }
     }
     return API.get(`/api/kehoachbe?${qThang}`);
@@ -369,12 +382,86 @@ App.views.kehoachbe = {
     const p = x.ke && x.ke.chuongTrinh ? x.ke.chuongTrinh['nuoc-ngoai'] : null;
     return !!p && (!!p.coNoiDung || p.trangThai !== 'nhap');
   },
+  // ================= Chọn bé: cả nhóm · vài bé · một bé (Đ287) =================
+  //
+  // Phản hồi 14/12: "bổ sung thêm lựa chọn 2 hoặc nhiều bé cùng lúc. Hiện tại
+  // đang chỉ có chọn cả lớp, hoặc 1 người". `_be` là một bé; `_beVai` là mảng
+  // mã bé đã tích (null = không dùng). Hai thứ không cùng lúc có giá trị.
+  beDuocChon(x) {
+    if (this._be) return x.studentId === this._be;
+    return !this._beVai || this._beVai.includes(x.studentId);
+  },
+  giaTriChonBe() {
+    return this._be || (this._beVai ? '__da-chon' : '');
+  },
+  // Chữ cho nút và tiêu đề: "cả nhóm" hoặc "3 bé đã chọn".
+  chuNhomChon() {
+    return this._beVai ? `${this._beVai.length} bé đã chọn` : 'cả nhóm';
+  },
+  // Gửi kèm đường tắt / gửi duyệt khi đang chọn vài bé.
+  thamSoBeVai() {
+    return this._beVai ? { studentIds: this._beVai.slice() } : {};
+  },
+  htmlChonBe(d) {
+    const ten = (this._beVai || []).map(id => ((d.danhSach || []).find(x => x.studentId === id) || {}).hoTen).filter(Boolean);
+    return `
+      <option value="" ${!this._be && !this._beVai ? 'selected' : ''}>Cả nhóm (${UI.esc(String(d.tong.soBe))} bé)</option>
+      ${this._beVai ? `<option value="__da-chon" selected>${UI.esc(`${ten.length} bé đã chọn: ${ten.join(', ')}`)}</option>` : ''}
+      ${(d.danhSach || []).length > 1 ? `<option value="__chon-vai">${this._beVai ? 'Chọn lại các bé…' : 'Chọn vài bé…'}</option>` : ''}
+      ${(d.danhSach || []).map(x => `<option value="${UI.esc(x.studentId)}" ${x.studentId === this._be ? 'selected' : ''}>${UI.esc(x.hoTen)}</option>`).join('')}`;
+  },
+  moChonVaiBe() {
+    const d = this._data || {};
+    const dangChon = this._beVai || (this._be ? [this._be] : []);
+    UI.modal(`
+      <div class="muted small" style="line-height:1.6;margin-bottom:8px">
+        Tích các bé cô muốn lập kế hoạch cùng lúc. Đường tắt (chép tháng trước, đặt một kế hoạch chung),
+        Lưu nháp và Gửi duyệt chỉ áp dụng cho các bé đã tích.
+      </div>
+      <div class="flex" style="gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <button type="button" class="btn sm outline" id="kb-vai-het">Tích cả nhóm</button>
+        <button type="button" class="btn sm outline" id="kb-vai-bo">Bỏ tích hết</button>
+      </div>
+      <div id="kb-vai-ds">
+        ${(d.danhSach || []).map(x => `
+          <label class="list-row" style="gap:10px;cursor:pointer">
+            <input type="checkbox" class="kb-vai-be" value="${UI.esc(x.studentId)}" ${dangChon.includes(x.studentId) ? 'checked' : ''}
+              style="width:28px;height:28px;margin:0;flex:none">
+            <span class="row-main" style="min-width:0">${UI.esc(x.hoTen)}</span>
+          </label>`).join('')}
+      </div>
+      <button class="btn primary block mt-14" id="kb-vai-xong">${UI.icon('check', 18)} Xong</button>
+    `, 'Chọn vài bé');
+    const o = () => [...document.querySelectorAll('.kb-vai-be')];
+    document.getElementById('kb-vai-het').onclick = () => o().forEach(c => { c.checked = true; });
+    document.getElementById('kb-vai-bo').onclick = () => o().forEach(c => { c.checked = false; });
+    document.getElementById('kb-vai-xong').onclick = () => {
+      const ids = o().filter(c => c.checked).map(c => c.value);
+      if (!ids.length) return UI.toast('Cô tích ít nhất một bé nhé', 'error');
+      if (this.dangSuaDo() && !confirm('Cô đang sửa dở mà chưa bấm Lưu nháp.\n\nĐổi bé sẽ mất phần vừa sửa. Cô vẫn đổi chứ?')) return;
+      UI.closeModal();
+      // Một bé thì như chọn thẳng bé đó; tích đủ cả nhóm thì là "Cả nhóm".
+      const soBe = (d.danhSach || []).length;
+      this._camThang = false;
+      if (ids.length === 1) { this._be = ids[0]; this._beVai = null; }
+      else if (ids.length === soBe) { this._be = ''; this._beVai = null; }
+      else { this._be = ''; this._beVai = ids; }
+      const sel = document.getElementById('kb-be');
+      if (sel) { sel.innerHTML = this.htmlChonBe(d); sel.value = this.giaTriChonBe(); }
+      this.veLap(document.getElementById('kb-than'));
+    };
+  },
+
   // Tab của màn: máy chủ đã bỏ phần cả nhóm không học; đang xem một bé thì chỉ
   // phần bé đó có.
   tabHien() {
     const d = this._data || {};
     const x = this._be && (d.danhSach || []).find(y => y.studentId === this._be);
-    return (d.chuongTrinhTab || []).filter(t => !x || this.beCoCt(x, t.ma));
+    // Đang chọn vài bé (Đ287): chỉ phần mà ít nhất một bé đã chọn có học —
+    // mấy bé nhà trẻ thì không hiện tab Cambridge trống.
+    const vai = !x && this._beVai ? (d.danhSach || []).filter(y => this.beDuocChon(y)) : null;
+    return (d.chuongTrinhTab || []).filter(t => (x ? this.beCoCt(x, t.ma)
+      : (!vai || !vai.length || vai.some(y => this.beCoCt(y, t.ma)))));
   },
 
   // Phần `ct` của bé chỉ đọc trên màn lập: bé không học phần này nữa (nhà trẻ
@@ -432,9 +519,10 @@ App.views.kehoachbe = {
     }
     // Kế hoạch tháng Cambridge đã lập trước Đ276: chỉ những bé có bản đó.
     const thangCu = ct === 'nuoc-ngoai' && this._camThang && this.coLoTrinhCam();
-    const ds = (d.danhSach || []).filter(x => (!this._be || x.studentId === this._be) && this.beCoCt(x, ct)
+    const ds = (d.danhSach || []).filter(x => this.beDuocChon(x) && this.beCoCt(x, ct)
       && (!thangCu || this.coCamThang(x)));
     const motBe = !!this._be;
+    const nhomChon = this.chuNhomChon();
     // Mọi bé trên màn chỉ đọc (đã duyệt / chờ duyệt) thì Lưu nháp và Gửi duyệt
     // không có gì để làm — sửa bản đã duyệt đi qua nút "Đề xuất sửa" của thẻ bé.
     const coBeSua = ds.some(x => !this.khoaCt(x, ct));
@@ -473,17 +561,17 @@ App.views.kehoachbe = {
         </div>` : ''}
 
       ${sua && !motBe && !thangCu ? `
-        <div class="card">
-          <div class="card-title">Đường tắt cho cả nhóm</div>
+        <div class="card" id="kb-duong-tat">
+          <div class="card-title">Đường tắt cho ${UI.esc(nhomChon)}</div>
           <button class="btn outline block" id="kb-chep">${UI.icon('plus', 16)} Chép phần này của tháng ${UI.esc(this.thangSo(d.thangTruoc))}</button>
-          <button class="btn outline block mt-8" id="kb-ca-nhom">${UI.icon('edit', 16)} Đặt một kế hoạch cho cả nhóm</button>
+          <button class="btn outline block mt-8" id="kb-ca-nhom">${UI.icon('edit', 16)} Đặt một kế hoạch cho ${UI.esc(nhomChon)}</button>
         </div>` : ''}
 
       ${ds.map(x => this.theBe(x)).join('')}
 
       ${coBeSua ? `
-        <button class="btn primary block mt-14" id="kb-luu">${UI.icon('check', 18)} Lưu nháp${motBe ? '' : ' cả nhóm'}</button>
-        <button class="btn outline block mt-8" id="kb-gui">${UI.icon('send', 16)} Gửi quản lý duyệt${motBe ? '' : ' cả nhóm'}</button>` : ''}`;
+        <button class="btn primary block mt-14" id="kb-luu">${UI.icon('check', 18)} Lưu nháp${motBe ? '' : ` ${UI.esc(nhomChon)}`}</button>
+        <button class="btn outline block mt-8" id="kb-gui">${UI.icon('send', 16)} Gửi quản lý duyệt${motBe ? '' : ` ${UI.esc(nhomChon)}`}</button>` : ''}`;
 
     ganTab();
     const veBlock = document.getElementById('kb-cam-block');
@@ -575,7 +663,7 @@ App.views.kehoachbe = {
   luaLoTrinh(be) {
     const ds = (this._data || {}).danhSach || [];
     if (be !== '*') return (ds.find(x => x.studentId === be) || {}).lua || '';
-    const lua = [...new Set(ds.map(x => x.lua || ''))];
+    const lua = [...new Set(ds.filter(x => this.beDuocChon(x)).map(x => x.lua || ''))];
     return lua.length === 1 && lua[0] && lua[0] !== '0-3' ? lua[0] : '';
   },
 
@@ -1155,11 +1243,12 @@ App.views.kehoachbe = {
   moDatCaNhom() {
     const d = this._data;
     // Chỉ bài thuộc lứa của các bé đang có trong nhóm (bé chưa rõ lứa thì mọi bài).
-    const luaNhom = [...new Set((d.danhSach || []).map(x => x.lua || ''))];
+    const luaNhom = [...new Set((d.danhSach || []).filter(x => this.beDuocChon(x)).map(x => x.lua || ''))];
+    const nhomChon = this.chuNhomChon();
     const baiNhom = ma => this.baiCuaGoc(ma).filter(b => luaNhom.some(l => !l || b.luaApDung.includes(l)));
     UI.modal(`
       <div class="muted small" style="line-height:1.6;margin-bottom:12px">
-        Gõ ở đây một lần, cả nhóm có kế hoạch. Bé nào cô đã nhập riêng ở góc đó thì
+        Gõ ở đây một lần, ${this._beVai ? `${UI.esc(nhomChon)} cùng` : 'cả nhóm'} có kế hoạch. Bé nào cô đã nhập riêng ở góc đó thì
         <b>giữ nguyên</b> — nút này không đè lên phần cô vừa gõ tay.
       </div>
       ${this.gocCuaCt(this._ct).map(g => `
@@ -1168,8 +1257,8 @@ App.views.kehoachbe = {
           ${baiNhom(g.ma).length ? `<div style="margin-bottom:6px">${this.veKhoiChon('*', g.ma, baiNhom(g.ma), '*', () => '')}</div>` : ''}
           <input id="kb-cn-${UI.esc(g.ma)}" placeholder="Việc khác — gia đình sẽ đọc dòng này khi đã duyệt">
         </div>`).join('')}
-      <button class="btn primary block" id="kb-cn-luu">${UI.icon('check', 18)} Đặt cho cả nhóm</button>
-    `, `Đặt cho cả nhóm · ${this.TEN_CT[this._ct] || ''}`);
+      <button class="btn primary block" id="kb-cn-luu">${UI.icon('check', 18)} Đặt cho ${UI.esc(nhomChon)}</button>
+    `, `Đặt cho ${nhomChon} · ${this.TEN_CT[this._ct] || ''}`);
     const ov = document.getElementById('modal-overlay');
     if (ov) { this.gangChip(ov); this.ganNho(ov); }
     document.getElementById('kb-cn-luu').onclick = async () => {
@@ -1182,7 +1271,7 @@ App.views.kehoachbe = {
       if (!muc.length && !baiHoc.length) return UI.toast('Cô tích ít nhất một bài hoặc gõ một góc nhé', 'error');
       try {
         const r = await API.post('/api/kehoachbe/dat-ca-nhom', {
-          classId: this._classId, thang: this._thang, chuongTrinh: this._ct, muc, baiHoc,
+          classId: this._classId, thang: this._thang, chuongTrinh: this._ct, muc, baiHoc, ...this.thamSoBeVai(),
         });
         const nhaTre = (r.boQuaNhaTre || []).length;
         UI.toast(`Đã đặt cho ${r.daDat} bé${r.boQua ? `, bỏ qua ${r.boQua} bé đang khoá` : ''}`
@@ -1197,7 +1286,7 @@ App.views.kehoachbe = {
   async chepThangTruoc() {
     try {
       const r = await API.post('/api/kehoachbe/chep-thang-truoc', {
-        classId: this._classId, thang: this._thang, chuongTrinh: this._ct,
+        classId: this._classId, thang: this._thang, chuongTrinh: this._ct, ...this.thamSoBeVai(),
       });
       const boQuaChep = this.nhacBoQua(r);
       UI.toast(r.daChep
@@ -1221,6 +1310,7 @@ App.views.kehoachbe = {
       const r = await API.post('/api/kehoachbe/gui-duyet', {
         classId: this._classId, thang: this._thang, chuongTrinh: this._ct,
         ...(this._be ? { studentId: this._be } : {}),
+        ...this.thamSoBeVai(),
       });
       // Bé nhà trẻ còn phần Cambridge nháp cũ: không gửi, kể tên (03/12).
       const khongHoc = (r.boQuaKhongHoc || []).length
@@ -1518,7 +1608,7 @@ App.views.kehoachbe = {
 
   async veCamBlock(vung) {
     const d = this._data;
-    const coThangCu = (d.danhSach || []).some(x => (!this._be || x.studentId === this._be) && this.coCamThang(x));
+    const coThangCu = (d.danhSach || []).some(x => this.beDuocChon(x) && this.coCamThang(x));
     vung.innerHTML = `
       <div class="card">
         <div class="muted small" style="line-height:1.6">
@@ -1612,16 +1702,17 @@ App.views.kehoachbe = {
         <div class="muted small" style="line-height:1.6">
           Mỗi bé một kế hoạch cho block đang học. Bé vào giữa năm hoặc học theo nhịp riêng thì đặt "Lịch riêng" cho bé đó.
         </div>
-        ${(l.be || []).map(dong).join('') || '<div class="muted small mt-8">Nhóm chưa có bé nào.</div>'}
-        ${sua && l.lich ? `<button class="btn outline block mt-14" id="kb-blk-gui-nhom">${UI.icon('send', 16)} Gửi quản lý duyệt cả nhóm (block đang học của từng bé)</button>` : ''}
+        ${(l.be || []).filter(b => !this._beVai || this._beVai.includes(b.studentId)).map(dong).join('') || '<div class="muted small mt-8">Nhóm chưa có bé nào.</div>'}
+        ${sua && l.lich && !this._beVai ? `<button class="btn outline block mt-14" id="kb-blk-gui-nhom">${UI.icon('send', 16)} Gửi quản lý duyệt cả nhóm (block đang học của từng bé)</button>` : ''}
       </div>`;
     const datLich = than.querySelector('#kb-blk-dat-lich');
     if (datLich) datLich.onclick = () => this.moDatLich(l);
     for (const b of than.querySelectorAll('[data-blk-mo]')) {
       b.onclick = () => {
         this._be = b.dataset.blkMo;
+        this._beVai = null;
         const sel = document.getElementById('kb-be');
-        if (sel) sel.value = this._be;
+        if (sel) { sel.innerHTML = this.htmlChonBe(this._data); sel.value = this._be; }
         this.veLap(document.getElementById('kb-than'));
       };
     }
@@ -2532,6 +2623,9 @@ App.views.kehoachbe = {
     const goc = d.gocLinhVuc || [];
     const lvc = d.linhVucCon || [];
     this._luaKho = d.luaKho || [];
+    // Kho đã có mục tiêu lộ trình Cambridge (Đ275) chưa.
+    const coLoTrinh = (d.baiHoc || []).some(b => b.laMucTieu);
+    this._khoCoLoTrinh = coLoTrinh;
     const loc = this._locLua || '';
     const tenLua = (ma) => (this._luaKho.find(x => x.ma === ma) || {}).ten || ma;
     const macDinh = this._luaKho.filter(x => x.macDinh).map(x => x.ma);
@@ -2561,10 +2655,17 @@ App.views.kehoachbe = {
       const hien = khoiDu.get(khoa).hien;
       const mo = this.moKhoi(khoa, dau);
       dau = false;
+      // Khối môn của Ngôn ngữ (Tiếng Việt / Tiếng Anh, 14/12) có tệp mẫu và nút
+      // nạp riêng: hàng để trống cột Môn vào đúng môn đó.
+      // Khối Cambridge (máy chưa có lộ trình) nạp theo cả góc như trước.
+      const conNap = k.ma && g.ma !== 'cambridge' ? k.ma : '';
+      const tenNap = conNap ? k.ten : g.ten;
+      const chiLua = ((lvc.find(c => c.ma === k.ma) || {}).chiLua || []);
       return `
-        <details class="card kb-khoi" data-nho="${UI.esc(khoa)}" ${mo ? 'open' : ''}>
+        <details class="card kb-khoi" data-nho="${UI.esc(khoa)}" data-con="${UI.esc(k.ma)}" ${mo ? 'open' : ''}>
           <summary style="cursor:pointer;font-size:.98rem;font-weight:750">${UI.esc(k.ten || g.ten)}
-            <span class="muted small" style="font-weight:400">· ${UI.esc(String(k.ds.filter(b => !b.laMucTieu).length))} bài</span></summary>
+            <span class="muted small" style="font-weight:400">· ${UI.esc(String(k.ds.filter(b => !b.laMucTieu).length))} bài${
+  chiLua.length ? ` · chỉ ${UI.esc(chiLua.join() === '0-3' ? 'nhà trẻ' : chiLua.map(tenLua).join(', '))}` : ''}</span></summary>
           ${hien.length ? hien.map((id, i) => {
             const b = k.ds.find(x => x.id === id);
             return `
@@ -2582,8 +2683,8 @@ App.views.kehoachbe = {
             </div>`;
           }).join('') : '<div class="muted small" style="padding-top:8px">Chưa có bài nào ở khối này cho lứa đang xem.</div>'}
           <div class="grid-2 mt-8 kb-khoi-excel">
-            <a class="btn sm outline" data-mau-goc="${UI.esc(g.ma)}" href="/api/kehoachbe/bai-hoc/mau-excel?goc=${encodeURIComponent(g.ma)}">📥 Tải tệp mẫu ${UI.esc(g.ten)}</a>
-            <button class="btn sm outline" data-nap-goc="${UI.esc(g.ma)}" data-ten-goc="${UI.esc(g.ten)}">📤 Nạp Excel vào ${UI.esc(g.ten)}</button>
+            <a class="btn sm outline" data-mau-goc="${UI.esc(g.ma)}" href="/api/kehoachbe/bai-hoc/mau-excel?goc=${encodeURIComponent(g.ma)}${conNap ? `&con=${encodeURIComponent(conNap)}` : ''}">📥 Tải tệp mẫu ${UI.esc(tenNap)}</a>
+            <button class="btn sm outline" data-nap-goc="${UI.esc(g.ma)}" data-nap-con="${UI.esc(conNap)}" data-ten-goc="${UI.esc(tenNap)}">📤 Nạp Excel vào ${UI.esc(tenNap)}</button>
           </div>
         </details>`;
     };
@@ -2613,11 +2714,26 @@ App.views.kehoachbe = {
       ${monCs && (monCs.coSo || []).length ? this.theMonCoSo(monCs) : ''}
       ${theoCt.map(t => `
         <div class="section-label">${UI.esc(this.TEN_CT[t.ma] || t.chuongTrinh)}</div>
-        ${t.ma === 'nuoc-ngoai' && lt ? `<div id="kb-lt">${this.htmlLoTrinh(lt)}</div>
-          ${(d.baiHoc || []).some(b => b.laMucTieu) ? '<div class="section-label kb-lt-ngoai">Bài Cambridge ngoài lộ trình tuần</div>' : ''}` : ''}
-        ${t.goc.map(g => {
+        ${t.ma === 'nuoc-ngoai' && lt ? `<div id="kb-lt">${this.htmlLoTrinh(lt)}</div>` : ''}
+        ${t.ma === 'nuoc-ngoai' && coLoTrinh ? '' : t.goc.map(g => {
+          // Đã có lộ trình tuần thì Cambridge chỉ còn lộ trình (chủ dự án
+          // 14/12: bỏ phần "Bài Cambridge ngoài lộ trình tuần"). Bài cũ vẫn
+          // nằm nguyên trong CSDL và vẫn hiện đúng tên trong kế hoạch đã lập —
+          // chỉ thôi liệt kê ở kho. Máy CHƯA nạp lộ trình nào thì bài Cambridge
+          // thường là cách duy nhất để có Cambridge: giữ khối như trước.
+          //
+          // Góc chia môn (Ngôn ngữ › Tiếng Việt / Tiếng Anh) LUÔN có đủ khối
+          // từng môn, kể cả khi chưa có bài — không thì kho trống trông như
+          // không có môn đó để nạp. Môn chỉ cho một lứa (Tiếng Anh: nhà trẻ)
+          // ẩn khi đang lọc lứa khác. "Chưa xếp mục" chỉ hiện khi có bài.
           const khoi = this.khoiBai(g.ma, (d.baiHoc || []).filter(b => b.gocLinhVuc === g.ma), lvc, { theoLoTrinh: false })
-            .filter(k => k.ds.some(b => !b.laMucTieu) || (!k.ma && !this.coMucCon(g.ma, lvc)));
+            .filter((k) => {
+              if (g.ma === 'cambridge') return k.ds.some(b => !b.laMucTieu);
+              if (!this.coMucCon(g.ma, lvc)) return true;
+              if (!k.ma) return k.ds.some(b => !b.laMucTieu);
+              const chi = (lvc.find(c => c.ma === k.ma) || {}).chiLua;
+              return !loc || !chi || chi.includes(loc);
+            });
           return khoi.map(k => veKhoi(g, k)).join('');
         }).join('')}`).join('')}`;
     document.getElementById('kb-bh-loc').onchange = (e) => { this._locLua = e.target.value; this.veBaiHoc(than); };
@@ -2636,7 +2752,7 @@ App.views.kehoachbe = {
     let gocNap = null;
     document.getElementById('kb-bh-nap').onclick = () => { gocNap = null; oTep.click(); };
     for (const b of than.querySelectorAll('[data-nap-goc]')) {
-      b.onclick = () => { gocNap = { ma: b.dataset.napGoc, ten: b.dataset.tenGoc }; oTep.click(); };
+      b.onclick = () => { gocNap = { ma: b.dataset.napGoc, con: b.dataset.napCon || '', ten: b.dataset.tenGoc }; oTep.click(); };
     }
     oTep.onchange = () => this.napTepBai(oTep, gocNap);
     for (const b of than.querySelectorAll('[data-sua-bai]')) {
@@ -2688,7 +2804,10 @@ App.views.kehoachbe = {
     this.veBaiHoc(than);
   },
 
-  moSuaBai(id, goc, ds, lvc) {
+  moSuaBai(id, goc0, ds, lvc) {
+    // Đã có lộ trình tuần thì không thêm bài Cambridge ở đây nữa (14/12): bài
+    // thêm tay sẽ không hiện ở kho. Sửa bài cũ vẫn mở được.
+    const goc = id || !this._khoCoLoTrinh ? goc0 : goc0.filter(g => g.ma !== 'cambridge');
     const b = id ? (ds.find(x => x.id === id) || {}) : { gocLinhVuc: (goc[0] || {}).ma, ten: '', moTa: '', active: true };
     UI.modal(`
       <div class="field"><label>Góc lĩnh vực</label>
@@ -2708,7 +2827,7 @@ App.views.kehoachbe = {
               <span>${UI.esc(l.ten)}</span>
             </label>`).join('')}
         </div>
-        <div class="hint">Không tích lứa nào: bài dùng cho mẫu giáo 3–6 tuổi. Bài cho bé nhà trẻ thì tích ô nhà trẻ — Cambridge chỉ dành cho lứa 3–6.</div></div>
+        <div class="hint" id="kb-bh-lua-goi-y">Không tích lứa nào: bài dùng cho mẫu giáo 3–6 tuổi. Bài cho bé nhà trẻ thì tích ô nhà trẻ — Cambridge chỉ dành cho lứa 3–6.</div></div>
       ${id ? `<label class="row-between" style="padding:8px 0">
         <span>Đang dùng (bỏ tích để ẩn)</span>
         <input type="checkbox" id="kb-bh-active" ${b.active ? 'checked' : ''}></label>` : ''}
@@ -2723,8 +2842,21 @@ App.views.kehoachbe = {
         `<option value="${UI.esc(c.ma)}" ${c.ma === chon ? 'selected' : ''}>${UI.esc(c.ten)}</option>`).join('')}`;
       document.getElementById('kb-bh-con-o').style.display = con.length ? '' : 'none';
     };
+    // Môn chỉ cho một lứa (Tiếng Anh: nhà trẻ, 14/12): khoá ô lứa theo môn.
+    const goiYLua = document.getElementById('kb-bh-lua-goi-y');
+    const chuGoiY = goiYLua.textContent;
+    const veLua = () => {
+      const chi = ((lvc || []).find(c => c.ma === selCon.value) || {}).chiLua;
+      for (const o of document.querySelectorAll('.kb-bh-lua')) {
+        o.disabled = !!chi && !chi.includes(o.value);
+        if (o.disabled) o.checked = false;
+      }
+      goiYLua.textContent = chi ? 'Môn Tiếng Anh chỉ dành cho nhóm nhà trẻ — bé mẫu giáo học tiếng Anh ở phần Cambridge.' : chuGoiY;
+    };
     veCon(b.linhVucCon || '');
-    selGoc.onchange = () => veCon(selCon.value);
+    veLua();
+    selGoc.onchange = () => { veCon(selCon.value); veLua(); };
+    selCon.onchange = veLua;
     document.getElementById('kb-bh-luu').onclick = async () => {
       const goi = {
         gocLinhVuc: selGoc.value,
@@ -2764,7 +2896,7 @@ App.views.kehoachbe = {
       });
     } catch (err) { return UI.toast(err.message, 'error'); }
     let xem;
-    const goc = gocNap ? { goc: gocNap.ma } : {};
+    const goc = gocNap ? { goc: gocNap.ma, ...(gocNap.con ? { con: gocNap.con } : {}) } : {};
     try { xem = await API.post('/api/kehoachbe/bai-hoc/nap-excel', { tep, ...goc }); } catch (err) {
       return UI.modal(`
         <div id="kb-nap-loi" class="card" style="line-height:1.6">${UI.esc(err.message)}</div>

@@ -10,8 +10,8 @@
 // Chạy trọn kịch bản ở khổ 1280px rồi khổ 390px, mỗi khổ một máy chủ mới:
 //   [1] Kho bài (quản trị): chọn 2 tệp một lần → hộp xem trước ghi
 //       "4–5 tuổi · Maths · 30 tuần", ô "Ẩn N bài Cambridge cũ" tích sẵn →
-//       Lưu. Khối Cambridge cũ giữ tiêu đề, không liệt kê mục tiêu, ↑ vẫn xếp
-//       được (máy chủ nhận đủ danh sách).
+//       Lưu. Đ287: kho không còn khối Cambridge cũ nào ("Bài Cambridge ngoài
+//       lộ trình tuần" đã bỏ) — bài cũ ẩn, không xoá.
 //   [2] 4–5 tuổi › Maths (thân môn chỉ dựng khi mở): "1. Block 1 · Tuần 1",
 //       mã, câu, nhãn loại "Focus" (Đ276: như tệp gốc); 3–4 tuổi › Let's Explore có
 //       "Chưa xếp tuần". Không chữ / nền đỏ-cam, không "%", không tràn ngang.
@@ -185,20 +185,14 @@ async function chayKho(nhan, viewport, mobile, cong) {
     const khoSau = await khoApi();
     check('bài Cambridge cũ bị ẩn, không xoá', mathsCu.every(b => khoSau.some(x => x.id === b.id && x.active === false)));
 
-    const khoiCu = page.locator('details.kb-khoi', { has: page.locator('summary', { hasText: /^Maths/ }) });
-    check('khối Cambridge cũ "Maths" vẫn giữ tiêu đề', await khoiCu.count() === 1);
-    check('có dòng "Bài Cambridge ngoài lộ trình tuần"', await page.locator('.kb-lt-ngoai').count() === 1);
-    const tdCu = (await khoiCu.locator('summary').innerText()).replace(/\s+/g, ' ');
-    check(`khối cũ đếm đúng ${mathsCu.length} bài cũ, không đếm mục tiêu`, tdCu.includes(`· ${mathsCu.length} bài`), tdCu);
-    if (!(await khoiCu.evaluate(x => x.open))) await khoiCu.locator(':scope > summary').click();
-    await page.waitForTimeout(250);
-    const chuCu = await khoiCu.innerText();
-    check('khối cũ không liệt kê mục tiêu lộ trình', !/2Mn\.0/.test(chuCu) && await khoiCu.locator('[data-sua-bai]').count() === mathsCu.length, chuCu.slice(0, 300));
-    const id2 = await khoiCu.locator('[data-sua-bai]').nth(1).getAttribute('data-sua-bai');
-    await khoiCu.locator(`[data-len="${id2}"]`).click();
-    await page.waitForTimeout(1200);
-    const thuTuCu = (await khoApi()).filter(b => b.gocLinhVuc === 'cambridge' && b.linhVucCon === 'cam-toan' && !b.laMucTieu).map(b => b.id);
-    check('↑ ở khối cũ vẫn xếp được (gửi đủ danh sách kể cả mục tiêu, không 409)', thuTuCu[0] === id2, { thuTuCu, id2 });
+    // Đ287 (chủ dự án 14/12: "bỏ toàn bộ phần Bài Cambridge ngoài lộ trình
+    // tuần"): kho chỉ còn lộ trình; bài cũ nằm nguyên trong dữ liệu (ẩn ở
+    // trên), không còn khối nào liệt kê chúng.
+    check('không còn dòng "Bài Cambridge ngoài lộ trình tuần"', await page.locator('.kb-lt-ngoai').count() === 0);
+    check('không còn khối Cambridge cũ (Maths / Communication / Let\'s Explore / Chưa xếp mục)',
+      await page.locator('details.kb-khoi', { has: page.locator('summary', { hasText: /^(Maths|Communication and Language|Let's Explore)/ }) }).count() === 0
+        && await page.locator('details.kb-khoi [data-nap-goc="cambridge"]').count() === 0);
+    check('bài Cambridge cũ vẫn còn trong dữ liệu (ẩn, không xoá)', mathsCu.every(b => khoSau.some(x => x.id === b.id)));
 
     // =======================================================================
     console.log('\n[2] Lứa › Môn › Tuần: nhãn, mã, loại; không đỏ-cam, không %, không tràn');
