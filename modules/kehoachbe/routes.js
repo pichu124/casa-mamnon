@@ -2042,6 +2042,8 @@ module.exports = (app, { db, modules }) => {
       linhVucCon: linhVucConChoManHinh(),
       // Chương trình chỉ dành cho mẫu giáo (03/12) — kho lọc lứa nhà trẻ thì ẩn.
       ctChiMauGiao: CT_CHI_MAU_GIAO,
+      // Nút nạp ở phần Cambridge chỉ hiện cho hiệu trưởng (Đ288).
+      duocNapCambridge: laBanGiamHieu(req.user),
       baiHoc: danhMucBai({ tatCa }),
     });
   });
@@ -2242,7 +2244,7 @@ module.exports = (app, { db, modules }) => {
       if (trang) break;
     }
     if (!trang && bang.some(b => boDau(b.ten).startsWith('ke hoach theo tuan'))) {
-      return { loi: 'Đây là tệp lộ trình Cambridge theo tuần — dùng nút “Nạp lộ trình Cambridge” ở phần Cambridge của kho bài.' };
+      return { loi: 'Đây là tệp lộ trình Cambridge theo tuần — dùng nút “Nạp lộ trình Cambridge” ở phần Cambridge của kho bài (lộ trình do hiệu trưởng nạp).' };
     }
     if (!trang) return { loi: 'Tệp không có cột "Tên bài". Tải tệp mẫu của app về rồi điền vào đó nhé.' };
     const cot = {};
@@ -2272,11 +2274,17 @@ module.exports = (app, { db, modules }) => {
       const chuGoc = o(h, 'goc');
       const goc = !chuGoc && gocNap ? gocNap : GOC_THEO_CHU.get(boDau(chuGoc));
       if (goc && gocNap && goc !== gocNap) {
-        chan(`ghi lĩnh vực "${chuGoc}" nhưng cô đang nạp vào khối ${tenGocCua(gocNap)} — nạp hàng này ở khối ${tenGocCua(goc)}, hoặc sửa cột Lĩnh vực.`);
+        chan(`ghi lĩnh vực "${chuGoc}" nhưng cô đang nạp vào khối ${tenGocCua(gocNap)} — nạp hàng này ở khối ${tenGocCua(goc)}${GOC_CHI_MAU_GIAO.includes(goc) ? ' (khối Cambridge do hiệu trưởng nạp)' : ''}, hoặc sửa cột Lĩnh vực.`);
         continue;
       }
       if (!goc) {
-        chan(`${chuGoc ? `lĩnh vực "${chuGoc}" app chưa biết` : 'chưa ghi lĩnh vực'} — ghi một trong: ${GOC_LINH_VUC.map(x => x[1]).join(', ')}.`);
+        chan(`${chuGoc ? `lĩnh vực "${chuGoc}" app chưa biết` : 'chưa ghi lĩnh vực'} — ghi một trong: ${GOC_LINH_VUC.filter(x => gocNap || !GOC_CHI_MAU_GIAO.includes(x[0])).map(x => x[1]).join(', ')}.`);
+        continue;
+      }
+      // Nút nạp chung không nhận bài Cambridge (chủ dự án 14/12, Đ288): bài
+      // Cambridge chỉ vào kho ở phần Cambridge, do hiệu trưởng nạp.
+      if (!gocNap && GOC_CHI_MAU_GIAO.includes(goc)) {
+        chan('bài Cambridge không nạp ở đây — Cambridge do hiệu trưởng nạp ở phần Cambridge của kho bài. Xoá hàng này khỏi tệp rồi nạp lại nhé.');
         continue;
       }
       const conCuaGoc = LINH_VUC_CON.filter(([, , g]) => g === goc);
@@ -2386,7 +2394,7 @@ module.exports = (app, { db, modules }) => {
     if (gocNap === null) return res.status(400).json({ error: 'Lĩnh vực chưa hợp lệ' });
     const conNap = conNapCua(req.query.con, gocNap);
     if (conNap === null) return res.status(400).json({ error: 'Môn chưa hợp lệ' });
-    const mon = GOC_LINH_VUC.map(([ma, ten]) => {
+    const mon = GOC_LINH_VUC.filter(([ma]) => gocNap || !GOC_CHI_MAU_GIAO.includes(ma)).map(([ma, ten]) => {
       const con = LINH_VUC_CON.filter(([, , g]) => g === ma).map(x => x[1]);
       return [`   • ${ten}${con.length ? ` — môn: ${con.join(', ')}` : ' — để trống cột Môn'}${GOC_CHI_MAU_GIAO.includes(ma) ? ' (chỉ lứa 3–6 tuổi)' : ''}`
         + `${LINH_VUC_CON.some(([m, , g]) => g === ma && LUA_BAT_BUOC[m]) ? ' (môn Tiếng Anh chỉ cho nhóm nhà trẻ)' : ''}`];
@@ -2403,7 +2411,10 @@ module.exports = (app, { db, modules }) => {
       ['6. Muốn thay hẳn danh sách của một môn: khi nạp, tích "Ẩn các bài cũ của những môn có trong tệp". Bài cũ được ẩn (không xoá) — kế hoạch đã lập vẫn hiện đúng tên bài.'],
       [`7. Mỗi lần nạp tối đa ${TOI_DA_DONG_NAP} bài. Điền xong: lưu tệp (giữ dạng .xlsx), vào app → Kế hoạch của bé → Kho bài học → "Tải danh sách bài lên". App cho xem trước rồi mới lưu.`],
       [''],
-      ['Ví dụ một hàng: Cambridge | Maths | 4–5, 5–6 | Counting to 20 | Đếm và nhận biết số đến 20'],
+      ...(gocNap ? [] : [
+        ['Ví dụ một hàng: Toán | | 4–5, 5–6 | Đếm đến 20 | Đếm và nhận biết số đến 20'],
+        ['Bài Cambridge KHÔNG nạp ở tệp này — Cambridge do hiệu trưởng nạp ở phần Cambridge của kho bài. Hàng ghi Cambridge sẽ bị chặn.'],
+      ]),
     ];
     const tenKhoi = conNap ? tenConCua(conNap) : tenGocCua(gocNap);
     if (gocNap) {
@@ -2432,6 +2443,9 @@ module.exports = (app, { db, modules }) => {
     if (gocNap === null) return res.status(400).json({ error: 'Lĩnh vực chưa hợp lệ' });
     const conNap = conNapCua(b.con, gocNap);
     if (conNap === null) return res.status(400).json({ error: 'Môn chưa hợp lệ' });
+    if (GOC_CHI_MAU_GIAO.includes(gocNap) && !laBanGiamHieu(req.user)) {
+      return res.status(403).json({ error: 'Bài Cambridge chỉ hiệu trưởng mới nạp được' });
+    }
     let kq;
     try { kq = docTepBai(buf, gocNap, conNap); } catch (err) {
       return res.status(400).json({ error: `Không đọc được tệp: ${err.message}. Mở bằng Excel rồi lưu lại dạng .xlsx thử nhé.` });
@@ -2703,6 +2717,8 @@ module.exports = (app, { db, modules }) => {
       lua: LUA_MAU_GIAO.map(ma => ({ ma, ten: tenLuaDu(ma) })),
       mon: MON_LO_TRINH.map(([ma, ten]) => ({ ma, ten })),
       daAnCu: daAnCamCu(),
+      // Chỉ hiệu trưởng nạp lộ trình Cambridge (chủ dự án 14/12, Đ288).
+      duocNap: laBanGiamHieu(req.user),
       lan: LAN_LO_TRINH.map(({ lua, linhVucCon }) => lanLoTrinh(bo, lua, linhVucCon)),
       mucTieu,
     });
@@ -2712,6 +2728,9 @@ module.exports = (app, { db, modules }) => {
   // lô trong MỘT giao dịch, tệp nào lỗi thì cả lô không lưu.
   app.post('/api/kehoachbe/lo-trinh/nap-excel', requireRole('teacher', 'admin'), (req, res) => {
     if (chiVanPhong(req, res)) return;
+    // Phần Cambridge chỉ hiệu trưởng nạp (chủ dự án 14/12, Đ288). Văn phòng,
+    // quản lý cơ sở vẫn sửa tuần / mục tiêu như trước.
+    if (!laBanGiamHieu(req.user)) return res.status(403).json({ error: 'Lộ trình Cambridge chỉ hiệu trưởng mới nạp được' });
     const b = req.body || {};
     if (!Array.isArray(b.tep) || !b.tep.length) return res.status(400).json({ error: 'Chưa nhận được tệp Excel nào' });
     if (b.tep.length > TOI_DA_TEP_LO_TRINH) {
