@@ -23,6 +23,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Lệnh xoá Letter / Weekly Plan để làm lại (Đ284): `npm run xoa-cambridge-mau`** → khung “Đ284” ngay dưới đây
 - **`~/cap-nhat.sh` khởi động lại cả khi mã đã lấy tay mà app còn chạy bản cũ (Đ285)** → khung “Đ285” ngay dưới đây
 - **Lệnh xoá Kho bài học mọi môn trừ Cambridge, kèm dữ liệu liên quan (Đ286): `npm run xoa-kho-bai-hoc`** → khung “Đ286” ngay dưới đây
+- **Phản hồi 14/12 (Đ287): bỏ phần Cambridge ngoài lộ trình khỏi kho, khối Tiếng Việt / Tiếng Anh luôn hiện (Tiếng Anh chỉ nhà trẻ), lập kế hoạch cho vài bé cùng lúc** → khung “Đ287” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -50,6 +51,101 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
 
+### Đ287 — phản hồi 14/12: kho bài gọn lại, Tiếng Việt / Tiếng Anh, chọn vài bé (14/12/2026)
+
+**Yêu cầu chủ dự án 14/12 (kèm ảnh màn hình):**
+1. *"bỏ toàn bộ cái phần Bài Cambridge ngoài lộ trình tuần"*;
+2. *"bổ sung thêm lĩnh vực tiếng Việt và tiếng Anh trong Montessori và kỹ năng sống,
+   trong đó môn tiếng Anh thì chỉ hiện với lớp Nhà trẻ từ 15 tháng – 3 tuổi"*;
+3. *"ở phần lập kế hoạch … bổ sung thêm lựa chọn 2 hoặc nhiều bé cùng lúc. Hiện tại
+   đang chỉ có chọn cả lớp, hoặc 1 người"*.
+
+**1 — Kho bài, phần Cambridge chỉ còn lộ trình tuần.** Khi kho **đã có lộ trình tuần**
+(máy của trường: có), bỏ dòng "Bài Cambridge ngoài lộ trình tuần" và mọi khối
+Cambridge cũ (Communication and Language, Maths, Let's Explore, Chưa xếp mục), và hộp
+"Thêm bài học" không còn chọn Cambridge cho bài mới (bài thêm tay sẽ không hiện ở đâu
+cả); sửa bài cũ vẫn mở được. Máy **chưa nạp lộ trình nào** (cài mới) thì bài Cambridge
+thường là cách duy nhất để có Cambridge, nên giữ khối như trước.
+**Dữ liệu giữ nguyên** (Nguyên tắc số 1): bài cũ vẫn trong CSDL, kế hoạch đã lập vẫn
+hiện đúng tên bài.
+Thẻ "Môn Cambridge theo cơ sở" và phần lộ trình giữ nguyên. **Không đổi** đường nạp
+Excel chung: tệp có hàng Cambridge vẫn nhận như trước (đổi chỗ này đụng các luồng nạp
+lộ trình đang chạy) — xem mục "còn mở" dưới đây.
+
+**2 — Tiếng Việt / Tiếng Anh.** Hai môn đã có từ 03/12 (góc Ngôn ngữ chia hai mục
+`ngon-ngu-viet` / `ngon-ngu-anh`) nhưng kho **ẩn khối môn khi môn trống** — sau khi xoá
+kho (Đ286) cả hai biến mất, nên trường thấy như chưa có. Nay:
+- phần Montessori & Kỹ năng sống **luôn có khối "Tiếng Việt" và "Tiếng Anh"**, kể cả
+  "· 0 bài", mỗi khối có **tệp mẫu và nút nạp riêng** (`mau-excel?goc=tieng-viet&con=…`,
+  `nap-excel {goc, con}`): tệp mẫu điền sẵn hai cột Lĩnh vực + Môn, hàng để trống vào
+  đúng môn đó, hàng ghi môn kia bị chặn (nạp nhầm khối). "Chưa xếp mục" chỉ hiện khi
+  có bài;
+- **Tiếng Anh chỉ cho nhà trẻ** (`LUA_BAT_BUOC['ngon-ngu-anh'] = ['0-3']`): `luaApDung`
+  luôn trả 0–3, **thắng cả lứa đã gắn trên bài** (bài cũ lỡ gắn 3–4 cũng chỉ hiện cho bé
+  nhà trẻ, dữ liệu lứa không đổi). Bé mẫu giáo không thấy bài Tiếng Anh khi lập kế hoạch
+  (bài đã tích từ trước vẫn còn chip — không giấu thứ đã lập). Thêm / sửa bài Tiếng Anh
+  gắn lứa mẫu giáo → 400; nạp Excel hàng Tiếng Anh gắn lứa mẫu giáo → chặn. Khối ghi
+  "· chỉ nhà trẻ", lọc lứa 3–4 / 4–5 / 5–6 thì khối ẩn; hộp "Thêm bài học" khoá ô lứa
+  mẫu giáo khi chọn Tiếng Anh;
+- nạp Excel hiểu **"Tiếng Việt" / "Tiếng Anh" ghi ở cột Lĩnh vực** (cột Môn để trống)
+  là Ngôn ngữ › môn đó.
+- "15 tháng – 3 tuổi": app dùng đúng lứa **nhà trẻ** đang có (dưới 3 tuổi, hoặc nhóm
+  khai là nhà trẻ). Không thêm mốc 15 tháng riêng — trường nhận từ 12 tháng; cần mốc
+  15 tháng thì nói, đó là một luật mới.
+
+**3 — Chọn vài bé khi lập kế hoạch.** Ô "Bé" thêm **"Chọn vài bé…"**: hộp tích bé (có
+"Tích cả nhóm" / "Bỏ tích hết"), xong thì ô ghi "N bé đã chọn: tên, tên", màn chỉ còn
+thẻ các bé đó; đường tắt, Lưu nháp, Gửi duyệt và Xuất Excel ghi và làm **cho N bé đã
+chọn**. Tích 1 bé = chọn thẳng bé đó; tích đủ cả nhóm = "Cả nhóm". Tab Cambridge theo
+block: danh sách bé chỉ còn các bé đã chọn, nút "Gửi duyệt cả nhóm" ẩn (gửi từng bé
+trong "Mở kế hoạch"). Máy chủ: `dat-ca-nhom`, `chep-thang-truoc`, `gui-duyet` nhận
+thêm `studentIds` **tuỳ chọn**, `xuat-excel` nhận `studentIds=a,b`; không gửi = cả nhóm
+như cũ (app đời cũ không đổi gì). Mỗi bé phải thuộc đúng nhóm đã chọn và
+`db.canAccessStudent` → không thì 400, không ghi gì.
+
+**Kiểm thử.**
+- `test/ke-hoach-chon-vai-be-1412.test.mjs` (mới, trong `npm test`) 36/0: đặt / chép /
+  gửi duyệt / xuất Excel cho vài bé; bé nhóm khác, danh sách rỗng, sai kiểu → 400 không
+  ghi gì; không gửi `studentIds` vẫn cả nhóm; Tiếng Anh chỉ nhà trẻ (kể cả bài cũ gắn
+  3–4), thêm / sửa sai lứa → 400; nạp Excel "Tiếng Anh" ở cột Lĩnh vực, nạp theo môn,
+  tệp mẫu của môn, mã môn lạ / Cambridge → 400.
+- `test/ke-hoach-chon-vai-be-giao-dien.test.mjs` (mới, trong `test:giao-dien`) 39/0
+  trên Chromium, khổ 1280px và 390px.
+- `test/ke-hoach-lo-trinh-giao-dien.test.mjs`: đoạn khẳng định khối Cambridge cũ còn
+  hiện sau khi nạp lộ trình (và nút ↑ ở khối đó) đổi thành khẳng định **không còn** —
+  đúng yêu cầu 1. `test/phan-hoi-2010-kho-bai-hoc-giao-dien.test.mjs` (máy chưa có lộ
+  trình, khối Cambridge cũ vẫn hiện) giữ nguyên, không sửa.
+
+**Vòng rà (reviewer, không chặn) — đã sửa 2 việc:** (a) đang chọn vài bé rồi chọn
+thẳng một bé / Cả nhóm trong ô, dòng "N bé đã chọn" cũ còn treo trong ô (bấm vào không
+làm gì) → dựng lại danh sách; (b) chọn vài bé mà các bé đều là bé nhà trẻ thì tab
+Cambridge vẫn hiện, màn trống ghi "Nhóm chưa có bé nào" → `tabHien()` chỉ giữ phần mà ít
+nhất một bé đã chọn có học. Hai bài thêm vào bài giao diện mới, cả hai **đỏ trên mã
+trước khi sửa, xanh sau khi sửa**.
+
+**Chạy app thật (Playwright, dữ liệu mẫu ở /tmp, dựng giống máy trường: đã chạy
+`xoa-kho-bai-hoc --xoa`, đã nạp lộ trình Maths EY2 tổng hợp) — 21/21 Đạt:** kho không
+còn dòng / khối Cambridge cũ, lộ trình vẫn hiện, bài Cambridge cũ còn trong CSDL; khối
+"Tiếng Việt · 0 bài", "Tiếng Anh · 0 bài · chỉ nhà trẻ"; nạp Excel vào Tiếng Anh có hàng
+"4–5 tuổi" → báo "Cần sửa: Hàng 4: Tiếng Anh chỉ dành cho nhóm nhà trẻ…", không lưu gì;
+sửa tệp nạp lại → 2 bài vào kho; cô Nhà trẻ 1 thấy 2 bài Tiếng Anh, cô Chồi 2 không
+thấy, thấy bài Tiếng Việt lứa 4–5; chọn 2 bé → 2 thẻ, "Đặt một kế hoạch cho 2 bé đã chọn"
+chỉ ghi 2 bé đó, "Gửi quản lý duyệt 2 bé đã chọn" chỉ 2 bé đó sang chờ duyệt (các bé
+khác giữ nguyên trạng thái), quản lý thấy ở tab Duyệt; chọn vài bé có bé đã duyệt →
+"Đã đặt cho 1 bé, bỏ qua 1 bé đang khoá", kế hoạch đã duyệt không bị đè; 390px không
+tràn ngang; không lỗi JavaScript. Kịch bản và ảnh ở scratchpad phiên (không vào kho).
+
+Ghi chú (hành vi cũ, không đổi): "Đặt chung" không đè ô lĩnh vực cô đã gõ riêng cho bé,
+nhưng lời báo vẫn đếm bé đó vào "Đã đặt cho N bé".
+
+**Còn mở (chờ chủ dự án):** nút chung "Tải danh sách bài lên" vẫn nhận hàng Cambridge
+(tệp mẫu chung còn ví dụ Cambridge). Khi đã có lộ trình, bài đó không hiện ở kho để
+sửa / ẩn, nhưng vẫn có ở "Đặt một kế hoạch chung" và lối tháng Cambridge cũ. Muốn chặn
+hẳn thì nói — đổi nhỏ, nhưng phải sửa vài bài test nạp Excel cũ.
+
+**Đ286 đã chạy trên máy chủ thật 11/12:** xoá 95 bài, 89 dòng bài trong kế hoạch của 5
+bé, 21 dòng nhìn lại; Cambridge giữ 398; sao lưu `school-20261211-2349.db.gz`.
+
 ### Đ286 — lệnh xoá Kho bài học (mọi môn trừ Cambridge) để các cô làm lại từ đầu (11/12/2026)
 
 **Yêu cầu chủ dự án 11/12:** *"xoá hết ở kho bài học mẫu các môn, trừ Cambridge"*, rồi
@@ -76,7 +172,7 @@ bài Cambridge đã tích, ô "Việc khác"); đề xuất (lý do, các mục 
 lại bộ bài mẫu ban đầu khi `kehoachbe_baihoc` trống (`napDanhMuc`). Chặn cả ở xem
 trước và trong giao dịch.
 
-**Một điều đã có từ trước, không đổi:** môn có mục con (Ngôn ngữ: Tiếng Việt /
+**Một điều đã có từ trước, không đổi (Đ287 đã sửa — khối môn nay luôn hiện):** môn có mục con (Ngôn ngữ: Tiếng Việt /
 Tiếng Anh) mà trống thì không hiện khối riêng, nên không có nút "Nạp Excel vào Ngôn
 ngữ". Nạp bằng nút chung **"Tải danh sách bài lên"** ở đầu kho (cột Lĩnh vực =
 Ngôn ngữ, cột Môn = Tiếng Việt / Tiếng Anh); nạp xong khối hiện lại kèm nút riêng.
