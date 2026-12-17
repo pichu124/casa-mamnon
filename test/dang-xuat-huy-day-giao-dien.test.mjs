@@ -15,7 +15,9 @@
 //       không tự xin quyền, bấm Bật là nhận lại được.
 //   [4] Trình duyệt từ chối thôi nhận → vẫn đăng xuất, máy chủ vẫn xoá.
 //   [5] Không hỏi được service worker (ném lỗi / treo mãi) → vẫn đăng xuất.
-//   [6] Mất mạng lúc đăng xuất → vẫn ra màn đăng nhập, trình duyệt vẫn thôi nhận.
+//   [6] Mất mạng lúc đăng xuất → trình duyệt vẫn thôi nhận, nhưng KHÔNG giả như
+//       đã đăng xuất: phiên còn sống nên màn hình phải nói thật (Đ289,
+//       lỗi nen-chung-2). Có mạng bấm lại thì đăng xuất thật.
 //   [7] Máy chưa từng cho phép thông báo → đăng xuất y như cũ, không hỏi gì.
 //   [8] Không lỗi JS nào.
 //
@@ -239,24 +241,33 @@ try {
   }
 
   // =========================================================================
-  console.log('\n[6] Mất mạng lúc đăng xuất → vẫn ra màn đăng nhập, trình duyệt vẫn thôi nhận');
+  console.log('\n[6] Mất mạng lúc đăng xuất → trình duyệt vẫn thôi nhận, nhưng không giả như đã đăng xuất');
   {
+    // Trước Đ289 mục này đòi "vẫn ra màn đăng nhập". Yêu cầu không tới máy chủ
+    // thì cookie phiên HttpOnly vẫn còn, nên màn đăng nhập lúc ấy là nói dối:
+    // người dùng trả máy mượn, người sau mở lại app là vào thẳng tài khoản cũ.
     await datGia({ cheDo: '' });
     await dangNhapTrenManHinh();
     const g0 = await gia();
     await moCaiDat();
+    await page.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
     await page.route('**/api/auth/logout', r => r.abort('internetdisconnected'));
-    await bamDangXuat();
+    await page.click('button:has-text("Đăng xuất")');
+    await page.waitForSelector('.toast', { timeout: 10000 });
     await page.waitForTimeout(300);
     await page.unroute('**/api/auth/logout');
     const g1 = await gia();
-    check('ra được màn đăng nhập dù yêu cầu đăng xuất không tới máy chủ',
-      await page.locator('#lg-user').isVisible());
+    const bao = await page.locator('.toast').allInnerTexts();
+    check('KHÔNG ra màn đăng nhập khi yêu cầu đăng xuất không tới máy chủ',
+      !(await page.locator('#lg-user').isVisible()));
+    check('báo bằng lời thường: mất mạng, chưa đăng xuất được',
+      bao.some(t => /mất mạng/.test(t) && /chưa đăng xuất được/.test(t))
+      && !bao.some(t => /fetch|internetdisconnected|Error/i.test(t)), bao);
+    check('phiên quả thật còn sống — đúng điều màn hình nói', await conPhien());
     check('trình duyệt vẫn được bảo thôi nhận — máy này im dù máy chủ chưa hay',
       (g1.soLanThoiNhan || 0) - (g0.soLanThoiNhan || 0) === 1 && !g1.endpoint, g1);
-    check('không hiện lời báo lỗi kỹ thuật nào', (await coBaoLoi()) === 0);
-    // Yêu cầu không tới nơi nên phiên còn sống trên máy chủ — dọn cho mục sau.
-    await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }));
+    const ms = await bamDangXuat();
+    check(`có mạng bấm lại: ra màn đăng nhập (${ms} ms), phiên hết thật`, !(await conPhien()));
   }
 
   // =========================================================================
