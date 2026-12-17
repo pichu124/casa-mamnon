@@ -17,6 +17,7 @@ const modules = require('../lib/modules');
 // Lịch nghỉ của trường (Đ147) — màn tổng quan một ngày phải nói được "hôm nay
 // trường nghỉ", chứ không im lặng rồi để hiệu trưởng tưởng cả trường vắng.
 const nghiHoc = require('../lib/nghi-hoc');
+const ngayHoc = require('../lib/ngay-hoc');
 // Bộ chữ đánh giá nhà trường tự sửa được (Đ185, Câu 6).
 const ndg = require('../lib/nhan-danh-gia');
 // Quản lý cơ sở đề xuất đổi bộ chữ, ban giám hiệu duyệt (chủ dự án 02/11).
@@ -780,7 +781,17 @@ module.exports = (app) => {
     // phải "chưa chấm" — không ai phải chấm ngày ấy (góp ý 20/10, cùng luật
     // với bảng rà soát ở routes/attendance.js). Cơ sở không nghỉ vẫn đếm.
     const dotCuaNhom = nghiHoc.dotNghiTheoNhom(ngayXem);
-    const chuaChamBe = (s) => !theoBe.has(s.id) && !dotCuaNhom(s.classId);
+    // Bé không có ngày học hôm ấy (thứ Bảy, Chủ nhật không học bù, không trong
+    // đợt thứ Bảy) cũng không phải "chưa chấm" — cùng luật với chốt sổ vắng
+    // (Đ263). Đọc lịch hỏng thì đếm như trước, màn vẫn hiện.
+    let lichHoc = null;
+    try {
+      lichHoc = ngayHoc.ngayHocCuaCacBe(be.map(s => ({ id: s.id, classId: s.classId })), ngayXem);
+    } catch (err) {
+      console.error(`[admin] không đọc được lịch ngày học: ${err.message}`);
+    }
+    const khongHoc = (s) => !!lichHoc && lichHoc.get(s.id)?.laNgayHoc === false;
+    const chuaChamBe = (s) => !theoBe.has(s.id) && !dotCuaNhom(s.classId) && !khongHoc(s);
 
     // ---- Cô đi làm hôm nay ----
     //

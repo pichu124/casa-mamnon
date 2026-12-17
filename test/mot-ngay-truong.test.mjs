@@ -29,7 +29,7 @@ import Database from 'better-sqlite3';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu,
   taoBoDem, taoReq, taoLogin, batPhanHe, tatPhanHe, khoaVaoCoSo, datChucVu,
-  HOM_NAY, docMaQuanTri,
+  HOM_NAY, docMaQuanTri, khaiHocBu,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
@@ -43,6 +43,10 @@ datChucVu(DIR, 'mn_cs2', 'quanly-coso');
 
 const CSDL = path.join(DIR, 'school.db');
 const HOM = HOM_NAY();
+// Bài đứng ở "hôm nay" và giả định hôm nay là ngày học. Từ Đ289 màn này không
+// đếm "chưa chấm" cho bé không có ngày học (Đ263), nên hôm nay rơi vào thứ
+// Bảy, Chủ nhật thì khai nó là ngày học bù cả trường, như các bài điểm danh.
+if ([0, 6].includes(new Date(`${HOM}T00:00:00Z`).getUTCDay())) khaiHocBu(DIR, HOM, '');
 const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 4791), dir: DIR });
 const req = taoReq(sv.BASE);
 const login = taoLogin(req);
