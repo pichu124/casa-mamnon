@@ -6,10 +6,36 @@
 Object.assign(App.views.admin, {
   // ---------- Chuyển năm học ----------
   async tabNamHoc(body) {
-    const d = await API.get('/api/schoolyear/preview');
+    // QUẢN LÝ CƠ SỞ CŨNG MỞ TAB NÀY (Đ289 — vai-quan-ly-2). Xem trước chuyển năm
+    // cố ý trả 403 cho Cấp 3, mà bản cũ gọi nó ở dòng đầu không bắt lỗi: cả tab
+    // rơi vào mặt buồn và danh sách bé đã ra trường của cơ sở mình — chỉ có ở
+    // đây — không bao giờ hiện. 403 thì bỏ phần chuyển năm, vẫn vẽ phần tra cứu.
+    let d = null;
+    try {
+      d = await API.get('/api/schoolyear/preview');
+    } catch (err) {
+      if (err.status !== 403) throw err;
+    }
     // Nhớ lại bản xem trước để câu hỏi lại nói đúng con số thật, thay vì nhắc
     // tới một "khối cuối cấp" mà nhóm mầm non không hề dùng tới.
     this._xemTruocNam = d;
+    const traCuu = `
+      <div class="card" id="ny-bao-luu" hidden></div>
+      <div class="card" id="ny-cuu">
+        <div class="card-title">Bé đã ra trường</div>
+        <p class="muted small">Đang xem…</p>
+      </div>`;
+    if (!d) {
+      body.innerHTML = `
+        <div class="card">
+          <div class="card-title">Chuyển năm học</div>
+          <p class="muted small" style="line-height:1.6">Việc chuyển năm học do ban giám hiệu làm,
+            vì nó đổi nhóm lớp của mọi cơ sở cùng một lúc. Ở đây vẫn xem được bé đang bảo lưu
+            và bé đã ra trường của cơ sở mình.</p>
+        </div>${traCuu}`;
+      this.taiBeRaTruong();
+      return;
+    }
     // Mọi nhóm đều đi theo bậc mầm non thì ô "Khối cuối cấp" không có tác dụng
     // gì — giấu hẳn đi thay vì để nó nằm đó nhận số của hiệu trưởng rồi bỏ qua.
     const theoBacHet = (d.buoc || []).length > 0 && d.buoc.every(b => b.theoBac);
@@ -19,6 +45,8 @@ Object.assign(App.views.admin, {
         <p class="muted small" style="line-height:1.6">
           Chuyển năm học sẽ đưa toàn bộ các bé lên nhóm kế tiếp, cho các bé lớn nhất
           ra trường và đóng các nhóm của năm cũ. Chỉ làm khi đã kết thúc năm học.
+          Bé đang nghỉ học bảo lưu ở lại nhóm cũ; khi bé đi học lại, chọn nhóm mới
+          ở mục "Bé đang bảo lưu" bên dưới.
           <b>Hãy nhờ người phụ trách máy chủ của trường sao lưu dữ liệu trước khi bấm.</b>
         </p>
       </div>
@@ -60,12 +88,7 @@ Object.assign(App.views.admin, {
         <button class="btn danger-soft block" onclick="App.views.admin.chuyenNamHoc('${UI.esc(d.namMoi)}')">
           Chuyển sang năm học ${UI.esc(d.namMoi)}
         </button>
-      </div>
-
-      <div class="card" id="ny-cuu">
-        <div class="card-title">Bé đã ra trường</div>
-        <p class="muted small">Đang xem…</p>
-      </div>`;
+      </div>${traCuu}`;
     // Tải RỜI, sau khi phần chuyển năm đã hiện xong: đây là phần tra cứu thêm,
     // không được phép làm hỏng màn hình chuyển năm nếu nó lỗi.
     this.taiBeRaTruong();
@@ -89,6 +112,12 @@ Object.assign(App.views.admin, {
         <p class="muted small">Chưa xem được danh sách lúc này. ${UI.esc(err.message || '')}</p>`;
       return;
     }
+    // Bé bảo lưu cũng là bé đang nghỉ nên máy chủ trả chung, kèm nhãn `baoLuu`
+    // (Đ289 — quantri-3). Bé tạm nghỉ thì chưa ra trường: tách riêng.
+    const biCat = ds.length >= 500;
+    this._beBaoLuu = ds.filter(s => s.baoLuu);
+    this.veBeBaoLuu();
+    ds = ds.filter(s => !s.baoLuu);
     if (!ds.length) {
       o.innerHTML = `<div class="card-title">Bé đã ra trường</div>
         <p class="muted small">Chưa có bé nào ra trường hoặc chuyển đi.</p>`;
@@ -109,7 +138,78 @@ Object.assign(App.views.admin, {
             </tr>`).join('')}</tbody>
         </table>
       </div>
-      ${ds.length >= 500 ? '<div class="hint mt-14">Đang hiện 500 bé rời trường gần nhất.</div>' : ''}`;
+      ${biCat ? '<div class="hint mt-14">Đang hiện 500 bé rời trường gần nhất.</div>' : ''}`;
+  },
+
+  // Bé đang bảo lưu. Chuyển năm không dời bé đang nghỉ sang nhóm mới, nên sau
+  // lượt chuyển năm nhóm cũ của bé đã đóng và danh sách nhóm ở các tab khác
+  // không còn đường tới bé. Đi học lại thì chọn nhóm đang mở ở đây.
+  veBeBaoLuu() {
+    const o = document.getElementById('ny-bao-luu');
+    if (!o) return;
+    const ds = this._beBaoLuu || [];
+    o.hidden = !ds.length;
+    if (!ds.length) { o.innerHTML = ''; return; }
+    o.innerHTML = `
+      <div class="card-title">Bé đang bảo lưu (${ds.length})</div>
+      <p class="muted small" style="line-height:1.6">Bé tạm nghỉ rồi sẽ quay lại, chưa ra trường.
+        Khi bé đi học lại, chọn nhóm bé sẽ học.</p>
+      <div class="table-wrap mt-14">
+        <table class="simple">
+          <thead><tr><th>Tên bé</th><th>Nhóm cũ</th><th>Bảo lưu</th><th></th></tr></thead>
+          <tbody>${ds.map(s => `
+            <tr>
+              <td>${UI.esc(s.name)} ${UI.badge('Bảo lưu', 'blue')}</td>
+              <td>${UI.esc(s.className || '—')}${s.nhomDaDong ? ' <span class="muted small">(đã đóng)</span>' : ''}</td>
+              <td class="small">${UI.esc(this.chuBaoLuuNamHoc(s.baoLuu))}</td>
+              <td><button class="btn sm outline" onclick="App.views.admin.diHocLaiChonNhom('${UI.esc(s.id)}')">Đi học lại</button></td>
+            </tr>`).join('')}</tbody>
+        </table>
+      </div>`;
+  },
+
+  chuBaoLuuNamHoc(bl) {
+    const thang = /^(\d{4})-(\d{2})$/.exec(bl.duKienQuayLai || '');
+    return `từ ${UI.fmtDate(bl.tuNgay, { weekday: false })}`
+      + (thang ? `, dự kiến quay lại ${thang[2]}/${thang[1]}` : '');
+  },
+
+  // Đi học lại có chọn nhóm. Máy chủ từ chối nhận lại vào nhóm đã đóng, nên
+  // ô chọn chỉ có nhóm đang mở trong phạm vi người bấm; nhóm cũ còn mở thì
+  // chọn sẵn nhóm ấy. Chỉ MÃ bé đi qua onclick, phần còn lại tra `_beBaoLuu`.
+  async diHocLaiChonNhom(studentId) {
+    const be = (this._beBaoLuu || []).find(x => x.id === studentId);
+    if (!be) return;
+    let d;
+    try { d = await API.get('/api/admin/overview'); } catch (err) { return UI.toast(err.message, 'error'); }
+    const lop = d.classes || [];
+    if (!lop.length) return UI.toast('Chưa có nhóm nào đang mở để nhận bé vào', 'error');
+    const coSo = new Map((d.campuses || []).map(c => [c.id, c.name]));
+    const tenNhom = c => c.name + (coSo.size > 1 && coSo.get(c.campusId) ? ` — ${coSo.get(c.campusId)}` : '');
+    UI.modal(`
+      <p class="muted small" style="line-height:1.6">
+        ${be.nhomDaDong ? `Nhóm cũ <b>${UI.esc(be.className)}</b> đã đóng sau khi chuyển năm học. ` : ''}
+        Chọn nhóm bé sẽ học từ hôm nay. <b>Toàn bộ dữ liệu cũ của bé vẫn giữ nguyên.</b>
+      </p>
+      <div class="field"><label>Nhóm</label><select id="ny-bl-nhom">${lop.map(c => `
+        <option value="${UI.esc(c.id)}"${c.id === be.classId ? ' selected' : ''}>${UI.esc(tenNhom(c))}</option>`).join('')}</select></div>
+      <button class="btn primary block mt-14" id="ny-bl-ok">Cho bé đi học lại</button>
+    `, `Đi học lại: ${be.name}`);
+    const nut = document.getElementById('ny-bl-ok');
+    nut.onclick = async () => {
+      if (nut.disabled) return;
+      nut.disabled = true;
+      try {
+        await API.put(`/api/admin/students/${encodeURIComponent(studentId)}`,
+          { active: true, classId: document.getElementById('ny-bl-nhom').value });
+        UI.closeModal();
+        UI.toast('Bé đã đi học lại', 'success');
+        App.route();
+      } catch (err) {
+        UI.toast(err.message, 'error');
+        nut.disabled = false;
+      }
+    };
   },
 
   async chuyenNamHoc(namMoi) {
