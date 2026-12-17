@@ -248,6 +248,41 @@ module.exports = (app, { db, modules }) => {
   // ĐỐI CHIẾU CUỐI THÁNG
   // -------------------------------------------------------------------------
 
+  // BÉ ĐÃ RỜI DANH SÁCH NHƯNG CÒN THUỘC SỔ TIỀN CỦA THÁNG (Đ289, an-hocphi-4).
+  //
+  // `beCuaNhom` chỉ có bé đang học trong nhóm đang mở — đúng cho báo ăn hôm
+  // nay, sai cho sổ tiền của một tháng. Bé ăn 12 ngày rồi được "Cho nghỉ" ngày
+  // 17 vẫn phải có dòng của tháng ấy, nếu không kế toán thu thiếu hoặc hoàn
+  // thiếu cho nhà đó, và bảng tháng cũ đổi theo trạng thái của hôm nay. Lứa ra
+  // trường còn mất cả nhóm, vì chuyển năm học đóng nhóm cũ.
+  //
+  // Nên lấy thêm bé đã nghỉ, hoặc thuộc nhóm đã đóng / chưa xếp nhóm, khi bé
+  // còn học tới ngày đầu tháng (`leftAt >= tu`) hoặc có sổ điểm danh, đơn hoàn
+  // tiền ăn chạm vào tháng. Phạm vi đi qua `beDuocXemTrong` — cùng luật với
+  // `canAccessStudent`, nên quản lý cơ sở chỉ thấy bé của cơ sở mình.
+  function beRoiDanhSachTrongThang(user, tu, den, daCo) {
+    const dieuKien = ['(s.active = 0 AND s.leftAt >= ?)'];
+    const thamSo = [tu];
+    if (dangBat('diemdanh')) {
+      dieuKien.push(`EXISTS (SELECT 1 FROM attendance a
+        WHERE a.studentId = s.id AND a.date BETWEEN ? AND ?)`);
+      thamSo.push(tu, den);
+    }
+    if (dangBat('xinphep')) {
+      dieuKien.push(`EXISTS (SELECT 1 FROM leave_requests l JOIN leave_refund r ON r.leaveId = l.id
+        WHERE l.studentId = s.id AND l.status = 'approved' AND r.hoanTienAn = 'co'
+          AND l.fromDate <= ? AND l.toDate >= ?)`);
+      thamSo.push(den, tu);
+    }
+    const ungVien = db.all('students',
+      `SELECT s.* FROM students s LEFT JOIN classes c ON c.id = s.classId
+        WHERE (s.active = 0 OR c.id IS NULL OR c.active = 0)
+          AND (${dieuKien.join(' OR ')})`, thamSo)
+      .filter(b => !daCo.has(b.id));
+    const duocXem = db.beDuocXemTrong(user, ungVien.map(b => b.id));
+    return ungVien.filter(b => duocXem.has(b.id));
+  }
+
   // Gom số liệu một tháng cho mọi bé trong phạm vi người gọi.
   // `chiBe` — DỰNG ĐÚNG MỘT DÒNG CHO MỘT BÉ (Đ204, việc 48 điểm Y3-b).
   //
@@ -272,7 +307,18 @@ module.exports = (app, { db, modules }) => {
     const tenLop = new Map(lopCuaToi.map(c => [c.id, c.name]));
     const ds = [];
     if (chiBe) ds.push({ ...chiBe, tenNhom: tenLop.get(chiBe.classId) || '' });
-    else for (const lop of lopCuaToi) ds.push(...beCuaNhom(lop.id).map(b => ({ ...b, tenNhom: tenLop.get(lop.id) })));
+    else {
+      for (const lop of lopCuaToi) ds.push(...beCuaNhom(lop.id).map(b => ({ ...b, tenNhom: tenLop.get(lop.id) })));
+      const daCo = new Set(ds.map(b => b.id));
+      for (const b of beRoiDanhSachTrongThang(user, tu, den, daCo)) {
+        if (chiNhom && b.classId !== chiNhom) continue;
+        if (b.classId && !tenLop.has(b.classId)) {
+          const lop = db.findClass(b.classId);
+          if (lop) { lopCuaToi.push(lop); tenLop.set(lop.id, lop.name); }
+        }
+        ds.push({ ...b, tenNhom: tenLop.get(b.classId) || '' });
+      }
+    }
     // Xếp theo TÊN, không bao giờ theo con số. Xếp theo số ngày vắng là biến
     // sổ tiền thành một cách sắp các bé trên dưới nhau.
     ds.sort((a, b) => String(a.name).localeCompare(String(b.name), 'vi'));
@@ -474,10 +520,12 @@ module.exports = (app, { db, modules }) => {
       const d = dem.get(b.id) || {};
       const dsHoan = hoan.get(b.id) || [];
       const nghiTruong = nghiTheoNhom.get(b.classId) || RONG;
-      const daAn = coMatNgayNghi.get(b.id) || null;
-      const ngayNghiDuocHoan = daAn
-        ? [...nghiTruong.hoanTien].filter(ng => !daAn.has(ng)).length
-        : nghiTruong.hoanTien.size;
+      const daAn = coMatNgayNghi.get(b.id) || new Set();
+      // Bé đã nghỉ học thì ngày trường nghỉ từ hôm rời trường trở đi không
+      // phải bữa nào của nhà ấy, nên không thành tiền hoàn (Đ289).
+      const roi = !b.active ? String(b.leftAt || '').slice(0, 10) : '';
+      const ngayNghiDuocHoan = [...nghiTruong.hoanTien]
+        .filter(ng => !daAn.has(ng) && !(NGAY_RE.test(roi) && ng >= roi)).length;
       return {
         studentId: b.id,
         maBe: b.code || '',
