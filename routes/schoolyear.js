@@ -312,11 +312,13 @@ module.exports = (app) => {
   // chứ không mở" đã dùng ở routes/admin.js, vì bé không nhóm thì không tra
   // được cơ sở.
   const LO_MA = 400;   // SQLite giới hạn số tham số một câu; chia lô cho chắc.
+  // Bé bảo lưu hỏi riêng ở đường alumni, không chiếm chỗ trong 500 dòng này.
+  const KHONG_BAO_LUU = 'id NOT IN (SELECT studentId FROM hoc_sinh_bao_luu)';
 
   function beRaTruongTrongPhamVi(pham) {
     if (pham === null) {
       return db.all('students',
-        'SELECT * FROM students WHERE active = 0 ORDER BY leftAt DESC, name LIMIT 500');
+        `SELECT * FROM students WHERE active = 0 AND ${KHONG_BAO_LUU} ORDER BY leftAt DESC, name LIMIT 500`);
     }
     if (!pham.length) return [];
 
@@ -324,7 +326,7 @@ module.exports = (app) => {
     for (let i = 0; i < pham.length; i += LO_MA) {
       const lo = pham.slice(i, i + LO_MA);
       gom.push(...db.all('students',
-        `SELECT * FROM students WHERE active = 0 AND classId IN (${lo.map(() => '?').join(',')})
+        `SELECT * FROM students WHERE active = 0 AND ${KHONG_BAO_LUU} AND classId IN (${lo.map(() => '?').join(',')})
           ORDER BY leftAt DESC, name LIMIT 500`, lo));
     }
     // Nhiều lô thì phải xếp lại rồi mới cắt, nếu không thứ tự là thứ tự của lô.
@@ -351,15 +353,19 @@ module.exports = (app) => {
     // trong nhóm đã đóng và đây là chỗ DUY NHẤT còn tìm ra bé. Giữ bé trong
     // danh sách nhưng gắn nhãn, để màn hình tách riêng và cho chọn nhóm đang
     // mở lúc bé đi học lại. Không trả `lyDo`: hay là chuyện sức khoẻ, chuyện nhà.
+    //
+    // Bé bảo lưu hỏi RIÊNG, không chung giới hạn 500 dòng của bé ra trường:
+    // trường tích đủ 500 bé rời trường mới hơn ngày bé bắt đầu bảo lưu là bé
+    // rơi khỏi chỗ duy nhất còn tìm ra bé.
     const baoLuu = new Map();
-    const ids = rows.map(s => s.id);
-    for (let i = 0; i < ids.length; i += LO_MA) {
-      const lo = ids.slice(i, i + LO_MA);
-      for (const r of db.all('hoc_sinh_bao_luu',
-        `SELECT studentId, tuNgay, duKienQuayLai FROM hoc_sinh_bao_luu
-          WHERE studentId IN (${lo.map(() => '?').join(',')})`, lo)) {
-        baoLuu.set(r.studentId, { tuNgay: r.tuNgay, duKienQuayLai: r.duKienQuayLai });
-      }
+    for (const r of db.all('students',
+      `SELECT s.*, bl.tuNgay AS blTuNgay, bl.duKienQuayLai AS blDuKien
+         FROM students s JOIN hoc_sinh_bao_luu bl ON bl.studentId = s.id
+        WHERE s.active = 0 ORDER BY s.leftAt DESC, s.name`)) {
+      if (pham !== null && !pham.includes(r.classId)) continue;
+      const { blTuNgay, blDuKien, ...be } = r;
+      baoLuu.set(be.id, { tuNgay: blTuNgay, duKienQuayLai: blDuKien });
+      rows.push(be);
     }
     res.json(db.withParents(rows).map(s => {
       const nhom = s.classId ? db.findClass(s.classId) : null;

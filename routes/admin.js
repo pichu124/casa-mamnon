@@ -2204,7 +2204,7 @@ module.exports = (app) => {
       const c = nhomSau ? db.findClass(nhomSau) : null;
       if (c && !c.active) {
         return res.status(400).json({
-          error: `Nhóm ${c.name} đã đóng sau khi chuyển năm học. Xin chọn một nhóm đang mở cho bé đi học lại.`,
+          error: `Nhóm ${c.name} đã đóng. Xin chọn một nhóm đang mở cho bé đi học lại.`,
         });
       }
     }
@@ -2360,6 +2360,36 @@ module.exports = (app) => {
     db.audit(req.user.id, 'student-thoi-bao-luu', s.id,
       { name: s.name, tuNgay: bl.tuNgay, leftAt: lui ? bl.tuNgay : s.leftAt });
     res.json({ ok: true });
+  });
+
+  // BÉ ĐANG BẢO LƯU CỦA CƠ SỞ MÌNH, KỂ CẢ Ở NHÓM ĐÃ ĐÓNG (Đ289 — quantri-3).
+  //
+  // Chuyển năm đóng nhóm cũ mà không dời bé bảo lưu. Văn phòng — người làm
+  // việc bảo lưu hằng ngày — chỉ chọn được bé qua nhóm đang mở và không vào
+  // được tra cứu ở tab Năm học, nên mất đường tới bé. Đây là đường riêng của
+  // bé bảo lưu, không chung giới hạn 500 dòng với bé ra trường. Không trả
+  // `lyDo`: hay là chuyện sức khoẻ, chuyện nhà.
+  app.get('/api/admin/be-bao-luu', onlyAdmin, (req, res) => {
+    const pham = phamViNhomKeCaDaDong(req.user);
+    const nhom = new Map();
+    const timNhom = (id) => {
+      if (!nhom.has(id)) nhom.set(id, (id && db.findClass(id)) || null);
+      return nhom.get(id);
+    };
+    res.json(db.all('students',
+      `SELECT s.id, s.name, s.classId, s.active, bl.tuNgay, bl.duKienQuayLai
+         FROM students s JOIN hoc_sinh_bao_luu bl ON bl.studentId = s.id
+        WHERE s.active = 0 ORDER BY s.name`)
+      .filter(s => (pham === null || pham.includes(s.classId)) && db.canAccessStudent(req.user, s.id))
+      .map(s => {
+        const c = timNhom(s.classId);
+        return {
+          id: s.id, name: s.name, classId: s.classId, active: s.active,
+          className: (c && c.name) || '',
+          nhomDaDong: !!c && !c.active,
+          baoLuu: { tuNgay: s.tuNgay, duKienQuayLai: s.duKienQuayLai },
+        };
+      }));
   });
 
   // Mỗi bé tối đa bấy nhiêu tài khoản phụ huynh: bố, mẹ và hai người nữa (ông
