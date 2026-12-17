@@ -401,8 +401,11 @@ App.views.dashboard = {
       // Ô của phân hệ này đã ẩn theo `dieuKienHien` thì nút việc cũng thôi.
       if (this._anView && this._anView.has(view)) return;
       if (anNhom && anNhom.has(view)) return;
+      // Mã nhóm đi qua `data-` chứ không vào chuỗi của onclick (bài canh A7,
+      // lo-hong-da-va): UI.esc không che được dấu nháy đơn trong tham số JS.
       viec.push(`<button class="viec-nut ${con ? 'con' : ''}"
-        onclick="App.views.dashboard.moViec('${view}', '${hash}', '${nhom}')">
+        data-view="${UI.esc(view)}" data-hash="${UI.esc(hash)}" data-nhom="${UI.esc(nhom)}"
+        onclick="App.views.dashboard.moViec(this.dataset.view, this.dataset.hash, this.dataset.nhom)">
         <b>${UI.esc(ten)}</b><span>${UI.esc(phu)}</span></button>`);
     };
     // Ngày trường nghỉ: một dòng trung tính thay cho lời nhắc điểm danh.
