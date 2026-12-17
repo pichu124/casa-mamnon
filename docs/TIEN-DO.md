@@ -25,6 +25,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Lệnh xoá Kho bài học mọi môn trừ Cambridge, kèm dữ liệu liên quan (Đ286): `npm run xoa-kho-bai-hoc`** → khung “Đ286” ngay dưới đây
 - **Phản hồi 14/12 (Đ287): bỏ phần Cambridge ngoài lộ trình khỏi kho, khối Tiếng Việt / Tiếng Anh luôn hiện (Tiếng Anh chỉ nhà trẻ), lập kế hoạch cho vài bé cùng lúc** → khung “Đ287” ngay dưới đây
 - **Cambridge chỉ hiệu trưởng tải lên; nút nạp chung chặn hàng Cambridge (Đ288)** → khung “Đ288” ngay dưới đây
+- **Rà soát toàn bộ mã + đi thử theo vai, sửa 44 lỗi dùng thật (Đ289)** → khung “Đ289” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -51,6 +52,76 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > `dontra_*` và ảnh trong `uploads/` của máy đã chạy bản cũ không bị đụng tới, vẫn
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
+
+### Đ289 — Rà soát toàn bộ mã, đi thử theo vai, sửa 44 lỗi dùng thật (17/12/2026)
+
+**Chủ dự án giao:** *"tự điều phối phân vai và review lại toàn bộ code … tìm xem có
+lỗi nào trong quá trình sử dụng không rồi sửa"*.
+
+**Cách làm.** 11 người rà: 8 người rà theo phân hệ (kế hoạch của bé, Cambridge / hành trình,
+báo cáo / xuất, một ngày của bé, ăn / học phí, liên lạc, quản trị, nền chung), 3 người đi
+thử app thật theo vai cô / phụ huynh / quản lý. Mỗi phát hiện qua một người phản biện cố
+bác bỏ: **44 lỗi xác nhận, 1 bị bác**. Sửa thành 18 đơn vị (U01–U18), mỗi đơn vị: viết
+bài test đỏ trước → sửa gốc → người review độc lập. Cuối cùng một người review cả nhánh:
+không còn chặn.
+
+**Sửa gì (theo vai người dùng).**
+- **Cô:** huy hiệu "điểm danh" trên trang chủ không đếm bé không học hôm nay (thứ Bảy, ngày
+  nghỉ, bé không đăng ký học thứ Bảy); nút việc trên trang chủ mở đúng nhóm; Ghi nhanh
+  không chọn sẵn bé, hàng chờ gắn với tài khoản đã ghi (máy dùng chung không gửi hộ
+  tên cô khác — máy chủ trả 409); gỡ ảnh tới lớp thì bỏ luôn dấu có mặt do ảnh tạo (mã
+  nhật ký `bo-co-mat-khi-go-anh`); giờ ra về không được trước giờ đến hay sau giờ hiện tại;
+  điểm danh ngày không học; nhật ký nhóm nhà trẻ / bé nghỉ trong ngày (`beNghiTrongNgay`).
+- **Sức khỏe:** sửa (PUT) cũng giữ một lần cân đo mỗi tháng; không nhập ngày tương lai.
+- **Kế hoạch của bé:** màn Duyệt thấy cả kế hoạch gửi từ kỳ trước còn chờ (kỳ chỉ là
+  mốc trên). Cambridge: Lịch dự kiến hiện phần chưa gửi; màn phụ huynh không còn nói
+  "chưa đăng bài" khi đã có bài.
+- **Album / ảnh câu chuyện:** đổi bé hay xoá quan sát thì gỡ ảnh khỏi album; album đang
+  có ảnh câu chuyện riêng không nới được sang công khai / cả trường / chọn nhà.
+- **Báo cáo:** báo cáo tháng lấy trọn tháng, không sinh bản trùng khi kỳ trượt; Excel khối
+  Cambridge có mục tiêu và mức. **Thu hồi** (chủ dự án chốt "Làm cả hai"): cô chỉ thu về
+  nháp loại báo cáo mình soạn được (nhóm chưa khai cô cho chương trình thì giữ như Đ281);
+  quản lý / hiệu trưởng thu hồi được hết; thu hồi bản đã công bố → chuông cho cô soạn và
+  người duyệt.
+- **Ăn / học phí:** ưu đãi hiện đúng người; khoá tài khoản dùng chung; chặn cho nghỉ khi
+  còn nợ; khoá biểu phí; ghi chú hoàn tiền; loại khoản; tiền ăn tính cả bé nghỉ giữa tháng.
+- **Liên lạc:** khảo sát lọc trước khi cắt 100 dòng; số thành viên khớp; tải album tiếp
+  được sau khi đứt. **Thông báo đẩy** (chủ dự án chốt "Làm cả hai"): quản lý cơ sở chỉ
+  thấy / gỡ máy của người trong cơ sở mình; chỉ hiệu trưởng / quản trị toàn trường đổi
+  khoá cả trường (L27 cập nhật).
+- **Quản trị:** bé bảo lưu — văn phòng / quản lý thấy danh sách (`GET
+  /api/admin/be-bao-luu`), "Đi học lại" chọn nhóm đang mở; quản lý cơ sở mở được thẻ Năm
+  học; tắt một tính năng phải xác nhận; phân hệ khớp theo tiền tố chính.
+- **Nền chung** (mỗi tệp một commit riêng, chỉ thêm): `lib/auth.js` `giaiMaCookie`,
+  `public/js/ui.js` `ngayDeHien`, `public/js/app.js` đăng xuất khi mất mạng + "hôm nay"
+  theo giờ VN; ghi Sổ nợ cho app 1 ở `docs/LOI-NEN-CHUNG.md`.
+
+**Kiểm thử.** 37 bài mới (21 trong `npm test`, 16 trong `test:giao-dien`), 14 bài cũ sửa
+theo hành vi mới. `CHECK_FULL=1 ./scripts/check.sh` **EXIT 0 — 270 bài, 14 450 ca, 0 lỗi**;
+`npm run test:giao-dien` **EXIT 0 — 115 bài, 4 547 ca, 0 lỗi**. Ba lần cổng đầy đủ trước đỏ
+đúng chỗ bộ canh phải bắt, đã sửa mã (không nới bài canh): onclick mang dữ liệu nhóm →
+`data-*` + `this.dataset` (lo-hong-da-va A7); thiếu tên tiếng Việt cho mã nhật ký mới
+(goi-ten); chuỗi `'diem-danh'` → `'diemDanh'` (QUY TẮC 4).
+
+**Chạy app thật** (agent kiểm chứng riêng, máy chủ cục bộ dữ liệu mẫu ngoài kho mã,
+Playwright, giả đồng hồ `CASA_GIO_THU` ba mốc) — **10/10 nhóm luồng Đạt**, 15 tài khoản
+mọi vai đăng nhập và mở trang chủ không lỗi JavaScript, 390px không tràn ngang. Không tự
+thử được: camera thật, thông báo đẩy thật, điện thoại thật.
+
+**Còn mở / chờ chủ dự án quyết.**
+- **Bài Ghi nhanh còn trong máy từ trước bản v162** không có `nguoiGhi` → bị giữ lại, không
+  tự gửi (để không gửi nhầm tên). Đề xuất: nút "Đây là bài của tôi — gửi lên".
+- L37: thu hồi câu chuyện vẫn giữ ảnh trong album (giới hạn đã ghi).
+- Cambridge: chưa tự gửi phần còn lại của lịch dự kiến (chỉ hiện ra).
+- Giới tính dữ liệu cũ chưa tự chuyển đổi.
+- Lỗ có từ trước: gắn lại ảnh câu chuyện trong album theo thẻ sang bé khác
+  (`PUT /api/albums/:id/photos/:photoId/be`) và album công khai cũ đã chứa ảnh câu chuyện.
+- Duyệt kế hoạch chế độ "chờ duyệt": lọc kỳ nay nghĩa là "gửi tới hết kỳ".
+- Thông báo đẩy: quản lý cơ sở không gỡ được máy của phụ huynh bé bảo lưu / đã nghỉ và
+  cô chưa có nhóm (chỉ ban giám hiệu); danh sách máy của tài khoản bị khoá đọc tối đa 5000
+  dòng rồi mới lọc.
+- Khi tắt phân hệ Ngày học, `routes/admin.js` (một ngày) vẫn dùng ngày học mà không hỏi
+  `dangBat` — chỉ lệch hiển thị.
 
 ### Đ288 — Cambridge chỉ hiệu trưởng tải lên; nút nạp chung chặn hàng Cambridge (14/12/2026)
 
