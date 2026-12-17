@@ -1058,16 +1058,25 @@ App.views.hocphi = {
     // `t=` là để trình duyệt thôi lấy tấm cũ trong bộ nhớ đệm: đường dẫn không
     // đổi khi trường tải tấm mới, mà máy chủ cho phép nhớ 5 phút — không có nó
     // thì tải xong vẫn nhìn thấy tấm cũ và tưởng là tải hỏng.
-    const veAnh = (co) => {
-      oHien.innerHTML = co
+    // Cơ sở chưa có ảnh riêng thì gia đình thấy ẢNH DÙNG CHUNG (máy chủ lùi
+    // về dòng chung). Màn nói đúng như vậy, và chỉ mời gỡ tấm của chính dòng
+    // mình — tấm chung không thuộc dòng này, bấm gỡ chắc chắn nhận 404.
+    const anhQr = d.anhQr || {};
+    const nutGo = document.getElementById('hp-qr-go');
+    const veAnh = (rieng) => {
+      const chung = !rieng && !!csGhi && !!anhQr.chung;
+      nutGo.style.display = rieng ? '' : 'none';
+      oHien.innerHTML = rieng || chung
         ? `<div style="background:#fff;border-radius:10px;padding:8px;max-width:190px">
              <img src="/api/hocphi/qr-anh?campusId=${encodeURIComponent(csGhi)}&t=${Date.now()}" alt="Mã QR của trường"
                   style="width:100%;height:auto;display:block;border-radius:6px">
            </div>
-           <div class="small muted mt-8">Đây là tấm gia đình đang nhìn thấy.</div>`
+           <div class="small muted mt-8">${chung
+             ? 'Cơ sở chưa có ảnh riêng — gia đình đang thấy tấm ảnh mã QR dùng chung cả trường này.'
+             : 'Đây là tấm gia đình đang nhìn thấy.'}</div>`
         : '<div class="small muted">Chưa có ảnh mã QR nào — app đang dựng mã từ số tài khoản.</div>';
     };
-    veAnh(!!(hien && hien.coAnhQr));
+    veAnh(!!anhQr.rieng);
 
     document.getElementById('hp-qr-luu').onclick = async () => {
       const f = oTep.files && oTep.files[0];
@@ -1093,9 +1102,10 @@ App.views.hocphi = {
     document.getElementById('hp-qr-go').onclick = async () => {
       // GỠ ẢNH KHÔNG PHẢI VIỆC BẤM NHẦM ĐƯỢC. Hỏi lại, và câu hỏi nói rõ gỡ
       // xong thì màn của gia đình quay về đâu.
-      if (!confirm('Gỡ ảnh mã QR của trường?\n\n'
-        + 'Gia đình sẽ quay về mã app tự dựng từ số tài khoản. Chưa khai số tài khoản '
-        + 'thì màn chuyển khoản của gia đình sẽ báo là trường chưa khai.')) return;
+      if (!confirm('Gỡ ảnh mã QR của trường?\n\n' + (csGhi && anhQr.chung
+        ? 'Gia đình của cơ sở sẽ quay về tấm ảnh mã QR dùng chung cả trường.'
+        : 'Gia đình sẽ quay về mã app tự dựng từ số tài khoản. Chưa khai số tài khoản '
+          + 'thì màn chuyển khoản của gia đình sẽ báo là trường chưa khai.'))) return;
       try {
         await API.del(`/api/hocphi/tai-khoan/qr-anh?campusId=${encodeURIComponent(csGhi)}`);
         veAnh(false);

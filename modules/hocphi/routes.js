@@ -1124,10 +1124,12 @@ module.exports = (app, { db, modules }) => {
     // TRẢ LẠI THÌ NỐI Ý KIẾN VÀO CUỐI GHI CHÚ, KHÔNG THAY CẢ Ô (Đ289,
     // an-hocphi-6). Bản trước ghi đè, nên ghi chú kế toán gõ ("đã trừ phần
     // đóng trước của 12 nhà") mất hẳn, và lần trả lại sau đè lý do lần trước.
+    // Giữ trong 500 ký tự như đường lưu, cắt phần CŨ ở đầu: để dài hơn thì
+    // kế toán bấm Lưu là đường lưu cắt mất lý do mới nhất ở cuối chuỗi.
     const traLai = `Ban giám hiệu trả lại: ${yKien}`;
     db.update('hocphi_bieuphi', bp.id, dongY
       ? { trangThai: 'da-duyet', duyetBoi: req.user.id, duyetLuc: new Date().toISOString() }
-      : { trangThai: 'nhap', ghiChu: bp.ghiChu ? `${bp.ghiChu} · ${traLai}` : traLai });
+      : { trangThai: 'nhap', ghiChu: (bp.ghiChu ? `${bp.ghiChu} · ${traLai}` : traLai).slice(-500) });
     db.audit(req.user.id, dongY ? 'hocphi-bieuphi-duyet' : 'hocphi-bieuphi-tra-lai', bp.id, { ten: bp.ten, yKien });
     res.json(goiBieuPhi(bieuPhiCua(bp.id), req.user));
   });
@@ -1298,15 +1300,15 @@ module.exports = (app, { db, modules }) => {
       // mình, người toàn trường ghi dòng dùng chung. Máy chủ nói, màn hình
       // không đoán — đoán sai là mời bấm một nút chắc chắn nhận 403.
       campusIdGhi: pham,
+      // Ảnh QR của đúng dòng ấy, và ảnh dùng chung mà gia đình của cơ sở thấy
+      // khi cơ sở chưa có ảnh riêng (`qrAnhCua` lùi về dòng chung). Màn cần cả
+      // hai để không mời gỡ một tấm không thuộc dòng của người đang dùng.
+      anhQr: { rieng: coAnhQrDung(pham), chung: coAnhQrDung('') },
       danhSach: thay.map(r => ({
         ...r,
         daDoiChieu: !!r.daDoiChieu,
         tenTheoMa: vietqr.tenNganHang(r.maNganHang),
-        coAnhQr: (() => {
-          const a = db.first('hocphi_qr_anh',
-            'SELECT file FROM hocphi_qr_anh WHERE campusId = ?', [r.campusId || '']);
-          return !!(a && a.file && uploads.exists(a.file));
-        })(),
+        coAnhQr: coAnhQrDung(r.campusId || ''),
         duDeDungQr: duDeDungQr(r),
         nguoiDoiTen: r.nguoiDoi ? ((db.findUser(r.nguoiDoi) || {}).name || '') : '',
       })),
@@ -1395,6 +1397,11 @@ module.exports = (app, { db, modules }) => {
   // Quyền ghi hỏi `db.duyetBieuPhiDuoc` y hệt đường đổi số tài khoản, và vì
   // cùng một lý do: đổi tấm QR là đổi chỗ tiền của TOÀN BỘ phụ huynh chạy về,
   // đổi một cách im lặng, và app không nối tới ngân hàng nào để kiểm hộ.
+
+  function coAnhQrDung(campusId) {
+    const a = db.first('hocphi_qr_anh', 'SELECT file FROM hocphi_qr_anh WHERE campusId = ?', [campusId]);
+    return !!(a && a.file && uploads.exists(a.file));
+  }
 
   function qrAnhCua(campusId) {
     const rieng = campusId ? db.first('hocphi_qr_anh',

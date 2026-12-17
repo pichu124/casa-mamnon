@@ -11,6 +11,9 @@
 //                   vào dòng của cơ sở mình, không đụng dòng dùng chung.
 // [4] an-hocphi-1   Văn phòng mở Học phí của bé có ưu đãi thì không thấy thẻ
 //                   ưu đãi.
+// [5] an-hocphi-2   Cơ sở 1 chưa có ảnh mã QR riêng, chỉ có ảnh dùng chung:
+//                   màn nói rõ đó là ảnh chung và không mời bấm "Gỡ" (bấm là
+//                   404). Tải ảnh riêng lên thì gỡ được, gỡ xong về ảnh chung.
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { chromium } from 'playwright';
@@ -35,6 +38,7 @@ khoaVaoCoSo(DIR, 'gd_vp1', 'cs1');
 khoaVaoCoSo(DIR, 'gd_ql1', 'cs1');   // chưa khai chức vụ: đổi được tài khoản nhận tiền
 
 const CSDL = path.join(DIR, 'school.db');
+const PNG_1x1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const docDb = (sql, args = []) => {
   const conn = new Database(CSDL, { readonly: true });
   try { return conn.prepare(sql).all(...args); } finally { conn.close(); }
@@ -192,6 +196,44 @@ try {
     const chu = await page.innerText('body');
     check('không có thẻ "Ưu đãi nhà trường dành cho con"', !/Ưu đãi nhà trường dành cho con/.test(chu));
     check('không có tên ưu đãi trên màn', !chu.includes('MOC-UUDAI'));
+    check('không lỗi JavaScript nào', loi.length === 0, loi);
+  }
+
+  // =========================================================================
+  console.log('\n[5] an-hocphi-2 — cơ sở chưa có ảnh QR riêng thì không mời gỡ ảnh dùng chung');
+  {
+    await dangNhap('gd_bgh', mk.gd_bgh);
+    const tai = await goi('post', '/api/hocphi/tai-khoan/qr-anh', {
+      campusId: '', anh: `data:image/png;base64,${PNG_1x1}`, tenGoc: 'chung.png', daQuetThu: true,
+    });
+    check('đối chứng — hiệu trưởng tải được ảnh QR dùng chung', tai.ok, tai);
+
+    await dangNhap('gd_ql1', mk.gd_ql1);
+    await moHocPhi();
+    await page.click('#hp-taikhoan');
+    await page.waitForSelector('#hp-qr-hien', { timeout: 8000 });
+    await page.waitForTimeout(500);
+    const chuHien = () => page.$eval('#hp-qr-hien', el => el.innerText);
+    const thayNutGo = () => page.isVisible('#hp-qr-go');
+    check('màn nói đang dùng ảnh mã QR dùng chung cả trường', /dùng chung cả trường/.test(await chuHien()), await chuHien());
+    check('không có nút "Gỡ ảnh mã QR" khi cơ sở chưa có ảnh riêng', !(await thayNutGo()));
+
+    await page.setInputFiles('#hp-qr-tep', { name: 'cs1.png', mimeType: 'image/png', buffer: Buffer.from(PNG_1x1, 'base64') });
+    await page.check('#hp-qr-xn');
+    await page.click('#hp-qr-luu');
+    await page.waitForTimeout(1500);
+    check('đối chứng — ảnh riêng của cơ sở 1 đã vào sổ',
+      docDb("SELECT campusId FROM hocphi_qr_anh WHERE campusId = 'cs1'").length === 1);
+    check('có ảnh riêng thì có nút "Gỡ ảnh mã QR"', await thayNutGo());
+
+    await page.click('#hp-qr-go');
+    await page.waitForTimeout(1500);
+    const toast = await page.$eval('#toast-zone', el => el.innerText).catch(() => '');
+    check('gỡ được, không báo lỗi', /Đã gỡ ảnh mã QR/.test(toast) && !/Chưa có ảnh mã QR nào để gỡ/.test(toast), toast);
+    check('ảnh dùng chung vẫn còn nguyên',
+      docDb("SELECT campusId FROM hocphi_qr_anh WHERE campusId = ''").length === 1);
+    check('gỡ xong màn quay về ảnh dùng chung, không còn nút gỡ',
+      /dùng chung cả trường/.test(await chuHien()) && !(await thayNutGo()), await chuHien());
     check('không lỗi JavaScript nào', loi.length === 0, loi);
   }
 } finally {

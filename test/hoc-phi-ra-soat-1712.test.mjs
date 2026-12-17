@@ -318,6 +318,29 @@ try {
     const g = String(tra2.data?.ghiChu || '');
     check('trả lại lần hai không đè lý do lần đầu',
       g.includes(GHI) && /Sai giá bán trú/.test(g) && /Thiếu dòng tiền xe/.test(g), g);
+
+    // Ghi chú dài + ý kiến trả lại dài: kế toán mở ra rồi bấm Lưu (màn gửi lại
+    // nguyên ô ghi chú). Lý do trả lại MỚI NHẤT nằm cuối chuỗi, không được rơi.
+    const dai = await req('POST', '/api/hocphi/bieu-phi', {
+      cookie: c.rs_kt,
+      body: { ten: 'BP dài', namHoc: '2026-2027', ghiChu: 'x'.repeat(480), dong: [{ noiDung: 'Học phí', loai: 'hoc-phi', soTien: 5000000 }] },
+    });
+    const idDai = dai.data?.id;
+    await req('POST', `/api/hocphi/bieu-phi/${idDai}/gui`, { cookie: c.rs_kt, body: {} });
+    const yKienDai = 'y'.repeat(300) + ' MOC-LYDO-MOI-NHAT';
+    const tra3 = await req('POST', `/api/hocphi/bieu-phi/${idDai}/duyet`, {
+      cookie: c.rs_bgh, body: { quyetDinh: 'tra-lai', yKien: yKienDai },
+    });
+    check('đối chứng — trả lại biểu phí ghi chú dài được', tra3.status === 200 && tra3.data?.trangThai === 'nhap', tra3.status);
+    const luu = await req('POST', '/api/hocphi/bieu-phi', {
+      cookie: c.rs_kt,
+      body: { id: idDai, ten: 'BP dài', namHoc: '2026-2027', ghiChu: tra3.data?.ghiChu, dong: [{ noiDung: 'Học phí', loai: 'hoc-phi', soTien: 5000000 }] },
+    });
+    check('đối chứng — kế toán lưu lại được', luu.status === 200, luu.status);
+    const docLai = await req('GET', '/api/hocphi/bieu-phi', { cookie: c.rs_kt });
+    const bpDai = (docLai.data?.bieuPhi || []).find((x) => x.id === idDai);
+    check('lưu lại sau khi trả lại không cắt mất lý do trả lại mới nhất',
+      String(bpDai?.ghiChu || '').endsWith(`Ban giám hiệu trả lại: ${yKienDai}`), String(bpDai?.ghiChu || '').slice(-60));
   }
 } finally {
   sv.dung();
