@@ -120,16 +120,50 @@ App.views.thuchup = {
   // đang đăng nhập. Bài của người khác nằm yên chờ chính người ấy; bài đời cũ
   // chưa có `nguoiGhi` thì không rõ của ai nên không hiện, không gửi, KHÔNG xoá.
   // Máy chủ chặn thêm một lớp: `nguoiGhi` khác người đang đăng nhập là 409.
+  //
+  // MỖI BÀI CŨNG MANG MÃ BỘ DỮ LIỆU (Đ289 U19, lib/bo-du-lieu.js).
+  //
+  // `nguoiGhi` chỉ đúng chừng nào mã tài khoản còn là của người ấy. Nhà trường
+  // làm lại dữ liệu thì mã đánh lại từ đầu: `t1` là một người khác, `s6` là
+  // một bé khác. Máy còn bài chưa gửi lúc đó thì người được cấp lại mã `t1`
+  // đăng nhập là bài tự lên dưới tên người ấy, gắn vào bé mới cùng mã.
+  //
+  // Nên bài chỉ là "của tôi" khi đúng người VÀ đúng bộ dữ liệu đang chạy. Bài
+  // có người ghi mà thiếu mã hay khác mã thì cũng như bài chưa rõ người ghi:
+  // không hiện, không gửi, KHÔNG xoá — màn hình chỉ nói con số. `khacBoDuLieu`
+  // là dấu máy chủ đã từ chối vì khác mã (app mở từ trước lúc làm lại).
   _nguoi() { return (App.state && App.state.user && App.state.user.id) || null; },
-  _cuaToi(r) { const toi = this._nguoi(); return !!toi && r.nguoiGhi === toi; },
+  _boDuLieu() { return (App.state && App.state.user && App.state.user.boDuLieu) || null; },
+  _cungBoDuLieu(r) {
+    const ma = this._boDuLieu();
+    return !!ma && r.boDuLieu === ma && !r.khacBoDuLieu;
+  },
+  _cuaToi(r) { const toi = this._nguoi(); return !!toi && r.nguoiGhi === toi && this._cungBoDuLieu(r); },
+  // Bài mới thì đóng dấu người đang đăng nhập và bộ dữ liệu đang chạy. Bài đã
+  // có dấu (sửa chữ, bỏ ảnh hỏng, đánh dấu bị từ chối) thì giữ nguyên dấu cũ —
+  // không bao giờ đóng dấu hiện tại lên bài của người khác hay bộ dữ liệu khác.
   luuVaoMay(rec) {
-    const nguoiGhi = rec.nguoiGhi || this._nguoi();
-    if (!nguoiGhi) return Promise.reject(new Error('Chưa đăng nhập'));
-    return this._viec('readwrite', kho => kho.put({ ...rec, nguoiGhi }));
+    if (rec.nguoiGhi) return this._viec('readwrite', kho => kho.put({ ...rec }));
+    const nguoiGhi = this._nguoi();
+    const boDuLieu = this._boDuLieu();
+    if (!nguoiGhi || !boDuLieu) return Promise.reject(new Error('Chưa đăng nhập'));
+    return this._viec('readwrite', kho => kho.put({ ...rec, nguoiGhi, boDuLieu }));
   },
   xoaKhoiMay(id) { return this._viec('readwrite', kho => kho.delete(id)); },
   _caMay() { return this._viec('readonly', kho => kho.getAll()); },
   dangCho() { return this._caMay().then(ds => ds.filter(r => this._cuaToi(r))); },
+
+  // Mã bộ dữ liệu máy chủ đang chạy, hỏi lại NGAY LÚC ẤY — chỉ khi một bài bị
+  // 409. 409 có hai nghĩa (khác người ghi, khác bộ dữ liệu) và `API` không
+  // trả câu chữ kèm mã lỗi; đoán qua câu chữ là cách đã hỏng một lần ở khối
+  // bắt lỗi dưới. Hỏi không được (mất mạng, hết phiên) thì `null`: coi như lỗi
+  // tạm thời, giữ bài như cũ.
+  async _boDuLieuMayChu() {
+    try {
+      const me = await API.getNen('/api/auth/me');
+      return (me && me.user && me.user.boDuLieu) || null;
+    } catch (_) { return null; }
+  },
 
   // ---- Gửi lên máy chủ --------------------------------------------------
   // Chỉ xoá khỏi máy SAU KHI máy chủ xác nhận. Gửi được nhưng mất sóng trước khi
@@ -139,6 +173,7 @@ App.views.thuchup = {
     if (this._dangGui) return { gui: 0, con: 0 };
     this._dangGui = true;
     let gui = 0;
+    let maMayChu;
     try {
       const ds = await this.dangCho();
       for (const rec of ds) {
@@ -147,6 +182,7 @@ App.views.thuchup = {
             id: rec.id,
             studentId: rec.studentId,
             nguoiGhi: rec.nguoiGhi,
+            boDuLieu: rec.boDuLieu,
             dataUrl: rec.dataUrl || null,
             note: rec.note || '',
             giay: rec.giay,
@@ -181,6 +217,20 @@ App.views.thuchup = {
               await this.xoaKhoiMay(rec.id);
             }
             continue;
+          }
+
+          // BÀI CỦA BỘ DỮ LIỆU ĐÃ BỊ LÀM LẠI: GIỮ, THÔI GỬI, KHÔNG DỪNG CẢ HÀNG.
+          //
+          // Trang mở từ trước lúc nhà trường làm lại (hay khôi phục bản sao
+          // lưu) vẫn cầm mã cũ, nên lọc ở `dangCho()` chưa chặn được. Máy chủ
+          // trả 409 và mã của nó khác mã của bài thì bài này không bao giờ gửi
+          // được nữa: đánh dấu để từ nay nó nằm yên cùng các bài cũ khác.
+          if (err && err.status === 409) {
+            if (maMayChu === undefined) maMayChu = await this._boDuLieuMayChu();
+            if (maMayChu && maMayChu !== rec.boDuLieu) {
+              await this.luuVaoMay({ ...rec, khacBoDuLieu: true });
+              continue;
+            }
           }
 
           // BÀI VÔ VỌNG THÌ BỎ QUA, KHÔNG DỪNG CẢ HÀNG.
@@ -229,7 +279,10 @@ App.views.thuchup = {
     const caMay = await this._caMay().catch(() => []);
     const con = caMay.filter(r => this._cuaToi(r));
     // Bài của người khác trên máy dùng chung: chỉ nói CON SỐ, không nói chữ.
-    const cuaNguoiKhac = caMay.filter(r => r.nguoiGhi && !this._cuaToi(r)).length;
+    // Bài của bộ dữ liệu cũ (Đ289 U19) đếm riêng: mã người ghi của nó không
+    // còn nói được là ai, nên không gộp vào "tài khoản khác".
+    const truocLamLai = caMay.filter(r => r.nguoiGhi && !this._cungBoDuLieu(r)).length;
+    const cuaNguoiKhac = caMay.filter(r => r.nguoiGhi && this._cungBoDuLieu(r) && !this._cuaToi(r)).length;
     const chuaRo = caMay.filter(r => !r.nguoiGhi).length;
     const loiCuaToi = this._loiHangDoi && this._loiHangDoi.nguoiGhi === this._nguoi()
       ? this._loiHangDoi.loi : '';
@@ -329,12 +382,14 @@ App.views.thuchup = {
           <button class="btn sm outline mt-8" id="tc-gui">Thử gửi ngay</button>
         </div>` : ''}
 
-      ${cuaNguoiKhac || chuaRo ? `
+      ${cuaNguoiKhac || chuaRo || truocLamLai ? `
         <div class="card"><div class="row-sub" style="line-height:1.6">
           ${cuaNguoiKhac ? `Máy này còn ${cuaNguoiKhac} bài ghi của tài khoản khác. Bài chỉ gửi
             lên khi chính người đã ghi đăng nhập lại trên máy này.` : ''}
           ${chuaRo ? `Máy này còn ${chuaRo} bài ghi cũ chưa rõ của cô nào. App giữ nguyên,
             không tự gửi lên và không tự xoá.` : ''}
+          ${truocLamLai ? `Máy này còn ${truocLamLai} bài ghi từ trước khi nhà trường làm lại
+            dữ liệu. App giữ nguyên, không gửi lên.` : ''}
         </div></div>` : ''}
 
       ${thu && kq.soLan ? `

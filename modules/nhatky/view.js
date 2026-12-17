@@ -189,6 +189,16 @@ App.views.nhatky = {
     return `${this.KHOA_NHAP}.${classId}.${ngay}.${buoc || this._buoc || ''}`;
   },
 
+  // NHÁP MANG MÃ BỘ DỮ LIỆU (Đ289 U19, lib/bo-du-lieu.js).
+  //
+  // Khoá nháp và từng ô bên trong đều là mã nhóm, mã bé (`c1`, `s6|…`). Nhà
+  // trường làm lại dữ liệu thì các mã ấy đánh lại từ đầu và trỏ vào nhóm khác,
+  // bé khác — một nháp còn trong hạn 24 giờ sẽ được mời "Điền lại" vào ô của
+  // một đứa trẻ khác. Nên nháp chỉ dùng được khi đúng bộ dữ liệu đang chạy.
+  // Nháp khác mã (hay đời cũ chưa có mã) thì bỏ hẳn: đây là phần gõ dở của ô
+  // nhập, vốn tự hết hạn sau 24 giờ, không phải bài ghi của cô như Ghi nhanh.
+  _boDuLieu() { return (App.state && App.state.user && App.state.user.boDuLieu) || null; },
+
   // Đọc mọi ô đang hiện thành { "<mã bé>|<tên trường>": giá trị }.
   ganhO() {
     const o = {};
@@ -214,20 +224,23 @@ App.views.nhatky = {
       const khoa = this.khoaNhap(this._classId, this._ngay);
       const goPhien = this.oDaGoCua(khoa);
       if (!goPhien.size) return;   // phiên này chưa gõ gì thì đừng đụng nháp cũ
+      const boDuLieu = this._boDuLieu();
+      if (!boDuLieu) return;
       let cuu = null;
       try { cuu = JSON.parse(localStorage.getItem(khoa) || 'null'); } catch (_) { cuu = null; }
       const o = {};
       // Phần phiên TRƯỚC còn giữ (app từng bị đóng giữa chừng): giữ nguyên giá
       // trị đã chụp — màn hình bây giờ đang hiện giá trị máy chủ, không phải
-      // thứ cô đã gõ hôm đó.
-      if (cuu && cuu.o && Array.isArray(cuu.go)) {
+      // thứ cô đã gõ hôm đó. Chỉ khi cùng bộ dữ liệu: gộp nháp của bộ cũ vào là
+      // đóng dấu mã mới lên phần gõ cho bé cũ.
+      if (cuu && cuu.o && Array.isArray(cuu.go) && cuu.boDuLieu === boDuLieu) {
         for (const k of cuu.go) if (k in cuu.o) o[k] = cuu.o[k];
       }
       // Phần phiên NÀY: lấy từ màn hình, đè lên bản cũ của chính ô đó.
       const tatCa = this.ganhO();
       for (const k of goPhien) if (k in tatCa) o[k] = tatCa[k];
       if (!Object.keys(o).length) return;
-      localStorage.setItem(khoa, JSON.stringify({ luc: Date.now(), o, go: Object.keys(o) }));
+      localStorage.setItem(khoa, JSON.stringify({ luc: Date.now(), o, go: Object.keys(o), boDuLieu }));
     } catch (_) { /* hết chỗ hay bị chặn: không phải lý do làm hỏng màn hình */ }
   },
 
@@ -241,7 +254,9 @@ App.views.nhatky = {
       if (!raw) return null;
       const n = JSON.parse(raw);
       if (!n || typeof n.o !== 'object' || !n.o) return null;
-      if (!Number.isFinite(n.luc) || Date.now() - n.luc > this.HAN_NHAP_MS) {
+      const boDuLieu = this._boDuLieu();
+      if (!boDuLieu) return null;   // chưa biết bộ dữ liệu nào thì không đoán, cũng không xoá
+      if (!Number.isFinite(n.luc) || Date.now() - n.luc > this.HAN_NHAP_MS || n.boDuLieu !== boDuLieu) {
         this.xoaNhap();
         return null;
       }
