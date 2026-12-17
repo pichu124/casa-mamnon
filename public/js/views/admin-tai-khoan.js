@@ -341,7 +341,7 @@ Object.assign(App.views.admin, {
     const dangDay = this.nhomCuaCoTk(teacherId).map(x => x.c);
     const khac = (this._lop || []).filter(c => !dangDay.some(x => x.id === c.id));
     if (!khac.length) return UI.toast('Chưa có nhóm nào khác để chuyển cô sang', 'error');
-    const oChon = (ds) => ds.map(c => `<option value="${UI.esc(c.id)}">${UI.esc(c.name)}</option>`).join('');
+    const oChon = (ds) => ds.map(c => `<option value="${UI.esc(c.id)}">${UI.esc(this.tenNhomKemCoSo(c))}</option>`).join('');
     UI.modal(`
       <div class="muted small mb-8" style="line-height:1.6">
         Cô rời nhóm đi và vào nhóm đến trong một bước, giữ nguyên vai đang có. Từ lúc
@@ -379,7 +379,7 @@ Object.assign(App.views.admin, {
     if (!lop.length) return UI.toast('Chưa có nhóm nào để phân cô vào', 'error');
     UI.modal(`
       <div class="field"><label>Nhóm</label>
-        <select id="tk-pv-nhom">${lop.map(c => `<option value="${UI.esc(c.id)}">${UI.esc(c.name)}</option>`).join('')}</select></div>
+        <select id="tk-pv-nhom">${lop.map(c => `<option value="${UI.esc(c.id)}">${UI.esc(this.tenNhomKemCoSo(c))}</option>`).join('')}</select></div>
       <div class="field"><label>Vai của cô ở nhóm này</label>
         <select id="tk-pv-vai">${this.VAI_CO.map(([ma, ten]) => `<option value="${UI.esc(ma)}">${UI.esc(ten)}</option>`).join('')}</select></div>
       <div class="muted small mb-8">Các cô đang phụ trách nhóm giữ nguyên. Cô xem được hồ sơ bé của nhóm ngay khi lưu.</div>
@@ -468,7 +468,7 @@ Object.assign(App.views.admin, {
 
   oChonNhomTk() {
     return `<div class="field"><label>Nhóm</label><select id="tk-cb-nhom">${(this._lop || [])
-      .map(c => `<option value="${UI.esc(c.id)}">${UI.esc(c.name)}</option>`).join('')}</select></div>`;
+      .map(c => `<option value="${UI.esc(c.id)}">${UI.esc(this.tenNhomKemCoSo(c))}</option>`).join('')}</select></div>`;
   },
 
   tkNhanBeMoi() {
@@ -551,7 +551,7 @@ Object.assign(App.views.admin, {
         <div class="muted small mb-8" style="line-height:1.6">Đang ở nhóm <b>${UI.esc(s.className || '—')}</b>.
           Chuyển xong, cô của nhóm đến xem được hồ sơ của bé; cô nhóm cũ thì thôi.</div>
         <div class="field"><label>Nhóm đến</label><select id="tk-cnb-den">${khac
-    .map(c => `<option value="${UI.esc(c.id)}">${UI.esc(c.name)}</option>`).join('')}</select></div>
+    .map(c => `<option value="${UI.esc(c.id)}">${UI.esc(this.tenNhomKemCoSo(c))}</option>`).join('')}</select></div>
         <button class="btn primary block" id="tk-cnb-luu">Chuyển nhóm</button>
       `, `Chuyển nhóm cho ${s.name}`);
       const nut = document.getElementById('tk-cnb-luu');
@@ -584,7 +584,7 @@ Object.assign(App.views.admin, {
       <div class="field"><label>Email</label><input id="ad-gv-email" type="email" placeholder="maianh@truong.edu.vn"></div>
       <div class="field"><label>Phụ trách nhóm</label>
         <select id="ad-gv-lop"><option value="">— Chưa phân công —</option>
-          ${d.classes.map(c => `<option value="${UI.esc(c.id)}">${UI.esc(c.name)}</option>`).join('')}
+          ${d.classes.map(c => `<option value="${UI.esc(c.id)}">${UI.esc(this.tenNhomKemCoSo(c))}</option>`).join('')}
         </select></div>
       <button class="btn primary block" id="ad-gv-luu">Tạo tài khoản</button>
     `, 'Thêm cô');

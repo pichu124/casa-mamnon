@@ -45,6 +45,18 @@ App.views.admin = {
         việc chuyển năm học đi theo <b>tên nhóm</b>, không theo ô này.</div>
     </div>`;
   },
+  // TÊN NHÓM KÈM CƠ SỞ cho các ô chọn nhóm của màn Quản trị (Đ289). Ba cơ sở
+  // trùng tên nhóm là chuyện thường ("Chồi 2" ở cả ba nơi): chỉ in tên thì ô
+  // chọn có hai dòng giống hệt, chọn nhầm là gắn cô hay chuyển bé sang cơ sở
+  // khác. Cùng khuôn với `nhomGhiSoDuoc` của Học phí: trường một cơ sở thì tên
+  // nhóm là đủ; nhiều cơ sở thì LUÔN nói thêm vế sau. `c` cần `campusId`.
+  tenNhomKemCoSo(c) {
+    const coSo = ((App.state.school || {}).coSo) || [];
+    if (coSo.length < 2) return c.name;
+    const cs = coSo.find(x => x.id === c.campusId);
+    return `${c.name} · ${cs ? cs.name : 'chưa xếp cơ sở'}`;
+  },
+
   // Dấu hiệu tệp CSV lưu sai bảng mã: ký tự thay thế U+FFFD (chữ có dấu đã hỏng)
   // hoặc byte 0 (tệp UTF-16 bị đọc như UTF-8).
   //
