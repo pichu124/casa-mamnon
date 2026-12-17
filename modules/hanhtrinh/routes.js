@@ -242,8 +242,12 @@ module.exports = (app, { db, modules }) => {
       ra.ghiNhanhId = r.ghiNhanhId || '';
       // Ảnh đã về album nào (Đ144) — chỉ người thấy lớp 1 mới cần biết. Bảng
       // `albums` là của phân hệ Album: hỏi công tắc trước, tắt thì không kể.
-      const lk = db.first('hanhtrinh_album', 'SELECT albumId FROM hanhtrinh_album WHERE quanSatId = ?', [r.id]);
-      if (lk && albumDangBat()) {
+      // Tấm ảnh cô đã xoá trong Album thì không tính: báo "đã lưu" lúc ấy là
+      // giấu mất ô chọn album, cô không lưu lại được nữa.
+      const lk = albumDangBat() && db.first('hanhtrinh_album',
+        `SELECT h.albumId FROM hanhtrinh_album h JOIN album_photos p ON p.id = h.photoId
+          WHERE h.quanSatId = ?`, [r.id]);
+      if (lk) {
         const al = db.first('albums', 'SELECT id, title FROM albums WHERE id = ?', [lk.albumId]);
         ra.daVeAlbum = al ? { id: al.id, title: al.title } : null;
       }
@@ -880,6 +884,22 @@ module.exports = (app, { db, modules }) => {
       }
     });
     for (const t of ds) { try { uploads.remove(t.file); } catch (_) { /* tệp đã không còn */ } }
+  }
+
+  // Gỡ tấm ảnh đã chép về album (Đ144) của một quan sát. Gọi ở đổi bé và xoá:
+  // tấm ảnh gắn thẻ bé cũ và lấy câu chuyện làm chú thích, để lại là nhà bé cũ
+  // vẫn mở được. Dọn cả khi phân hệ Album đang tắt — bật lại là tấm ảnh hiện
+  // lại. Thu hồi không gọi: giới hạn L37 trong docs/HUONG-DAN-KIEM-THU.md.
+  function goAnhAlbum(quanSatId) {
+    const lk = db.first('hanhtrinh_album', 'SELECT photoId FROM hanhtrinh_album WHERE quanSatId = ?', [quanSatId]);
+    if (!lk) return;
+    const photo = db.first('album_photos', 'SELECT id, file FROM album_photos WHERE id = ?', [lk.photoId]);
+    db.tx(() => {
+      // Thẻ bé (`photo_students`) đi theo khoá ngoại ON DELETE CASCADE.
+      if (photo) db.remove('album_photos', photo.id);
+      db.run('DELETE FROM hanhtrinh_album WHERE quanSatId = ?', [quanSatId]);
+    });
+    if (photo && photo.file) { try { uploads.remove(photo.file); } catch (_) { /* tệp đã không còn */ } }
   }
 
   // { quanSatId → góc Montessori } cho cả danh sách.
@@ -1752,8 +1772,9 @@ module.exports = (app, { db, modules }) => {
     if (b.cungConONha !== undefined) patch.cungConONha = chuoi(b.cungConONha, TOI_DA_NGAN);
 
     db.update('hanhtrinh_quansat', cu.id, patch);
-    // Đổi bé là thu lại công bố — bản chép ảnh gửi gia đình bé cũ cũng gỡ.
-    if (patch.studentId) goTepKe(cu.id);
+    // Đổi bé là thu lại công bố — bản chép ảnh gửi gia đình bé cũ cũng gỡ, cả
+    // tấm đã lưu về album.
+    if (patch.studentId) { goTepKe(cu.id); goAnhAlbum(cu.id); }
     db.audit(req.user.id, 'hanhtrinh-suy-ngam', cu.studentId, {
       id: cu.id, trangThai: patch.trangThai, giay: patch.giaySuyNgam,
     });
@@ -1795,6 +1816,7 @@ module.exports = (app, { db, modules }) => {
 
     db.run('DELETE FROM hanhtrinh_quansat WHERE id = ?', [cu.id]);
     goTepKe(cu.id);
+    goAnhAlbum(cu.id);
     db.audit(req.user.id, 'hanhtrinh-xoa', cu.studentId, {
       id: cu.id, ngay: cu.ngay, daCongBo: !!cu.congBoLuc,
     });
@@ -1998,8 +2020,10 @@ module.exports = (app, { db, modules }) => {
   function luuAnhVeAlbum(r, album, user, cauChuyen, beCoMat) {
     if (!albumDangBat()) return null;
     try {
+      // Tấm cũ cô đã xoá trong Album thì chép lại — bỏ qua lặng lẽ là màn hình
+      // báo "đã lưu" mà gia đình không thấy gì.
       const daCo = db.first('hanhtrinh_album', 'SELECT * FROM hanhtrinh_album WHERE quanSatId = ?', [r.id]);
-      if (daCo) return daCo;
+      if (daCo && db.first('album_photos', 'SELECT id FROM album_photos WHERE id = ?', [daCo.photoId])) return daCo;
       const file = chepAnh(r.anh);
       if (!file) return null;
       const viTri = db.count('SELECT COUNT(*) FROM album_photos WHERE albumId = ?', [album.id]);
@@ -2011,7 +2035,7 @@ module.exports = (app, { db, modules }) => {
       db.tx(() => {
         db.insert('album_photos', photo);
         db.datBeTrongAnh(photo.id, [r.studentId, ...beCoMat]);
-        db.insert('hanhtrinh_album', { quanSatId: r.id, albumId: album.id, photoId: photo.id, ghiLuc: new Date().toISOString() });
+        db.upsert('hanhtrinh_album', { quanSatId: r.id, albumId: album.id, photoId: photo.id, ghiLuc: new Date().toISOString() }, ['quanSatId']);
       });
       db.audit(user.id, 'hanhtrinh-anh-ve-album', r.studentId, { id: r.id, albumId: album.id });
       return { albumId: album.id, photoId: photo.id };
