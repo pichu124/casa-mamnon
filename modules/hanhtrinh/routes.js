@@ -1991,7 +1991,9 @@ module.exports = (app, { db, modules }) => {
       db.tx(() => {
         db.update('hanhtrinh_quansat', r.id, patch);
         if (ke.nhom) db.upsert('hanhtrinh_quansat_nhom', { quanSatId: r.id, nhom: ke.nhom }, ['quanSatId']);
-        // Kể lại: tấm ảnh đã cất khi thu hồi (L37) hiện lại ở album cũ.
+        // Kể lại: tấm ảnh đã cất khi thu hồi (L37) hiện lại ở album cũ — với
+        // chữ của câu chuyện MỚI, không với chữ cô vừa rút về để sửa (U23).
+        datChuThichAnhAlbum(r, patch.cauChuyen);
         db.run('DELETE FROM hanhtrinh_album_cat WHERE quanSatId = ?', [r.id]);
         if (ke.gocDoi && ke.goc) db.upsert('hanhtrinh_quansat_goc', { quanSatId: r.id, goc: ke.goc }, ['quanSatId']);
         else if (ke.gocDoi) db.run('DELETE FROM hanhtrinh_quansat_goc WHERE quanSatId = ?', [r.id]);
@@ -2007,6 +2009,18 @@ module.exports = (app, { db, modules }) => {
       if (ke.tepMoi) { try { uploads.remove(ke.tepMoi.file); } catch (_) { /* tệp đã không còn */ } }
       throw err;
     }
+  }
+
+  // Chú thích của tấm đã chép về album (lúc cô kể, hoặc văn phòng "thêm từ câu
+  // chuyện") theo câu chuyện đang công bố. Không ai sửa tay chú thích của tấm
+  // ấy được, nên nó luôn là chữ do app chép theo cùng một luật: ảnh có bé khác
+  // thì để trống. Thẻ bé của tấm ấy cũng bị khoá (U22), nên hỏi thẻ là đủ. Ghi
+  // cả khi phân hệ Album đang tắt — bật lại thì không lộ chữ cũ.
+  function datChuThichAnhAlbum(r, cauChuyen) {
+    const lk = db.first('hanhtrinh_album', 'SELECT photoId FROM hanhtrinh_album WHERE quanSatId = ?', [r.id]);
+    if (!lk) return;
+    const coBeKhac = db.beTrongAnh(lk.photoId).some(id => id !== r.studentId);
+    db.run('UPDATE album_photos SET caption = ? WHERE id = ?', [coBeKhac ? '' : chuoi(cauChuyen, 200), lk.photoId]);
   }
 
   // Chép ảnh của quan sát sang album, gắn thẻ bé, nhớ lại để không chép đôi.

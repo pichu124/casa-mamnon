@@ -1517,14 +1517,17 @@ module.exports = (app) => {
       const soAnh = soAnhCauChuyen(album.id);
       if (soAnh) {
         // Tấm đang cất (L37) vẫn tính: kể lại là nó hiện lại ở chính album này.
-        const soCat = soAnh - db.count(`SELECT COUNT(*) FROM hanhtrinh_album h
+        const soHien = db.count(`SELECT COUNT(*) FROM hanhtrinh_album h
           JOIN album_photos p ON p.id = h.photoId WHERE p.albumId = ?${boAnhDangCat('p')}`, [album.id]);
+        const soCat = soAnh - soHien;
+        // Tấm đang cất không gỡ được ở Album (404) — chỉ đường thoát thật (U23).
         return res.status(400).json({
           error: `Album này đang có ${soAnh} ảnh câu chuyện riêng cô kể cho gia đình một bé, `
-            + 'nên chưa mở cho nhà khác xem được. Cô gỡ các ảnh đó khỏi album trước, '
-            + 'hoặc đăng ảnh chung vào một album mới để cả nhóm cùng xem.'
-            + (soCat ? ` Trong đó có ${soCat} ảnh của câu chuyện cô đã thu hồi, đang được cất đi — `
-              + 'cô kể lại câu chuyện thì ảnh hiện lại ở album này.' : ''),
+            + 'nên chưa mở cho nhà khác xem được. '
+            + (soCat ? `Trong đó có ${soCat} ảnh của câu chuyện cô đã thu hồi, đang được cất đi nên không gỡ ở album được: `
+              + 'muốn gỡ, cô vào Hành trình học tập kể lại câu chuyện rồi gỡ ảnh ở album, hoặc xoá hẳn ghi chép ấy. ' : '')
+            + (soHien ? `Cô gỡ ${soCat ? 'các ảnh còn lại' : 'các ảnh đó'} khỏi album trước, hoặc đăng` : 'Hoặc cô đăng')
+            + ' ảnh chung vào một album mới để cả nhóm cùng xem.',
         });
       }
     }

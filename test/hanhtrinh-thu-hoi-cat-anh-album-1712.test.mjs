@@ -132,6 +132,8 @@ try {
   const mo = await req('PUT', `/api/albums/${ALB}/che-do`, { cookie: GV, body: { cheDo: 'cong-khai' } });
   check('album còn giữ tấm đã cất thì vẫn không mở cho cả nhóm (kể lại là ảnh hiện lại)',
     mo.status === 400 && /câu chuyện/.test(mo.data?.error || ''), mo);
+  check('lời báo tách tấm đang cất (kể lại / xoá ghi chép) khỏi tấm còn hiện (gỡ ở album) (U23)',
+    /kể lại/.test(mo.data?.error || '') && /gỡ các ảnh còn lại khỏi album/.test(mo.data?.error || ''), mo.data);
 
   // =========================================================================
   console.log('\n[2] Kể lại → đúng tấm ấy hiện lại, một bản duy nhất');
@@ -199,6 +201,92 @@ try {
   check('cô xoá album', xoaAl.status === 200, xoaAl);
   check('dòng và tệp của tấm đang cất cũng được dọn', !dongAnh(P1) && !tepConTrenDia(fileCat));
   check('dấu "đang cất" đi theo tấm ảnh', !docCsdl('SELECT 1 FROM hanhtrinh_album_cat WHERE photoId = ?', P1).length);
+
+  // =========================================================================
+  console.log('\n[6] Cô sửa chữ rồi kể lại → tấm ảnh hiện lại với chữ MỚI, không với chữ đã rút (U23)');
+  const bat = await req('PUT', '/api/admin/modules/hanhtrinh', { cookie: HT, body: { enabled: true } });
+  check('đối chứng — hiệu trưởng bật lại Hành trình', bat.status === 200, bat);
+  const al6 = await req('POST', '/api/albums', { cookie: GV, body: { title: 'Kể lại', cheDo: 'theo-the', photos: [{ dataUrl: ANH, caption: 'Ảnh chung' }] } });
+  check('cô tạo album theo thẻ mới', al6.status === 201, al6.data);
+  const A6 = al6.data?.id;
+  const chuThich = async (cookie, photoId) => (await anhCua(cookie, A6)).find(p => p.id === photoId)?.caption;
+
+  const CHU_CU = 'CHU-CU: con khóc cả buổi sáng';
+  const CHU_MOI = 'CHU-MOI: con chào mẹ rồi vào chơi xếp khối';
+  const QS6 = await ghiQuanSat(GV, 'Bé chia tay mẹ');
+  const k6 = await ke(QS6, CHU_CU, { albumId: A6 });
+  check('cô kể và lưu ảnh về album', k6.status === 200 && k6.data?.daVeAlbum?.id === A6, k6.data);
+  const P6 = (await anhCua(PH1, A6)).find(p => p.caption === CHU_CU)?.id;
+  check('đối chứng — nhà bé An đọc chữ câu chuyện dưới ảnh', !!P6);
+  check('cô thu hồi vì viết sai', (await thuHoi(QS6)).status === 200);
+  const k6b = await ke(QS6, CHU_MOI, { albumId: A6 });
+  check('cô sửa chữ, kể lại và chọn lại album', k6b.status === 200, k6b.data);
+  check('nhà bé An thấy lại đúng tấm cũ với chữ MỚI', await chuThich(PH1, P6) === CHU_MOI, await anhCua(PH1, A6));
+  check('nhà bé An KHÔNG còn đọc được chữ đã rút', !JSON.stringify(await anhCua(PH1, A6)).includes('CHU-CU'));
+
+  const CHU_MOI_2 = 'CHU-MOI-2: con tự cất giày lên kệ';
+  check('thu hồi lần nữa', (await thuHoi(QS6)).status === 200);
+  const k6c = await ke(QS6, CHU_MOI_2);
+  check('kể lại với chữ khác, KHÔNG chọn album', k6c.status === 200, k6c.data);
+  check('tấm ảnh hiện lại với chữ vừa kể', await chuThich(PH1, P6) === CHU_MOI_2, await anhCua(PH1, A6));
+  check('không còn chữ của các lần trước', !/CHU-CU|CHU-MOI:/.test(JSON.stringify(await anhCua(PH1, A6))));
+
+  const VP_CU = 'VP-CU: con xếp hình sai màu';
+  const VP_MOI = 'VP-MOI: con xếp tháp năm tầng';
+  const QV6 = await ghiQuanSat(GV, 'Bé xếp tháp');
+  check('cô kể kèm ảnh, không chọn album', (await ke(QV6, VP_CU, { kemTep: true })).status === 200);
+  const vp6 = await req('POST', `/api/albums/${A6}/tu-cau-chuyen`, { cookie: VP1, body: { tepId: tepKeCua(QV6)?.id } });
+  check('văn phòng thêm ảnh câu chuyện vào album', vp6.status === 201, vp6.data);
+  const PV6 = vp6.data?.photoId;
+  check('đối chứng — chú thích là chữ câu chuyện', await chuThich(PH1, PV6) === VP_CU);
+  check('cô thu hồi', (await thuHoi(QV6)).status === 200);
+  check('cô sửa chữ và kể lại kèm ảnh', (await ke(QV6, VP_MOI, { kemTep: true })).status === 200);
+  check('tấm văn phòng thêm hiện lại với chữ MỚI', await chuThich(PH1, PV6) === VP_MOI, await anhCua(PH1, A6));
+  check('không còn chữ văn phòng đã chép lúc trước', !JSON.stringify(await anhCua(PH1, A6)).includes('VP-CU'));
+
+  const CHUNG_CU = 'CHUNG-CU: con và bạn cùng tưới cây';
+  const CHUNG_MOI = 'CHUNG-MOI: con rủ bạn tưới cây';
+  const QC6 = await ghiQuanSat(GV, 'Bé tưới cây cùng bạn');
+  const kc = await ke(QC6, CHUNG_CU, { albumId: A6, beTrongAnh: ['s5'] });
+  check('cô kể ảnh có bé khác cùng nhóm, lưu về album', kc.status === 200 && kc.data?.daVeAlbum?.id === A6, kc.data);
+  const PC6 = docCsdl('SELECT photoId FROM hanhtrinh_album WHERE quanSatId = ?', QC6)[0]?.photoId;
+  check('đối chứng — ảnh có bé khác thì chú thích để trống', !!PC6 && dongAnh(PC6)?.caption === '', dongAnh(PC6));
+  check('cô thu hồi', (await thuHoi(QC6)).status === 200);
+  check('cô kể lại với chữ mới', (await ke(QC6, CHUNG_MOI, { albumId: A6 })).status === 200);
+  check('ảnh có bé khác vẫn để trống chú thích sau khi kể lại', dongAnh(PC6)?.caption === '', dongAnh(PC6));
+
+  // =========================================================================
+  console.log('\n[7] Album chỉ còn ảnh câu chuyện đang cất: lời báo chỉ đúng đường thoát, và đường ấy đi được (U23)');
+  const moCheDo = (id) => req('PUT', `/api/albums/${id}/che-do`, { cookie: GV, body: { cheDo: 'cong-khai' } });
+  const al7 = await req('POST', '/api/albums', { cookie: GV, body: { title: 'Chỉ ảnh cất', cheDo: 'theo-the', photos: [{ dataUrl: ANH, caption: 'Ảnh chung' }] } });
+  const A7 = al7.data?.id;
+  const Q7 = await ghiQuanSat(GV, 'Bé tô màu');
+  check('cô kể và lưu ảnh về album mới', (await ke(Q7, 'CHUYEN-7: con tô màu', { albumId: A7 })).status === 200);
+  const P7 = docCsdl('SELECT photoId FROM hanhtrinh_album WHERE quanSatId = ?', Q7)[0]?.photoId;
+  check('cô thu hồi', (await thuHoi(Q7)).status === 200);
+  const m7 = await moCheDo(A7);
+  const loi7 = m7.data?.error || '';
+  check('vẫn không mở cho cả nhóm', m7.status === 400 && /câu chuyện riêng/.test(loi7), m7);
+  check('lời báo KHÔNG bảo cô gỡ ảnh khỏi album (tấm đang cất không gỡ được ở đó)',
+    !/gỡ các ảnh đó khỏi album trước/.test(loi7), loi7);
+  check('lời báo chỉ đường thoát thật: kể lại, hoặc xoá ghi chép ở Hành trình',
+    /kể lại/.test(loi7) && /xoá/.test(loi7) && /Hành trình/.test(loi7), loi7);
+  check('đối chứng — gỡ trực tiếp tấm đang cất bị từ chối',
+    (await req('DELETE', `/api/albums/${A7}/photos/${P7}`, { cookie: GV })).status === 404);
+  check('đường thoát 1: kể lại', (await ke(Q7, 'CHUYEN-7: con tô màu')).status === 200);
+  check('... rồi gỡ ảnh khỏi album', (await req('DELETE', `/api/albums/${A7}/photos/${P7}`, { cookie: GV })).status === 200);
+  const m7b = await moCheDo(A7);
+  check('... thì album mở cho cả nhóm được', m7b.status === 200 && m7b.data?.doiGi === 'mo-rong', m7b);
+
+  const al8 = await req('POST', '/api/albums', { cookie: GV, body: { title: 'Chỉ ảnh cất 2', cheDo: 'theo-the', photos: [{ dataUrl: ANH, caption: 'Ảnh chung' }] } });
+  const A8 = al8.data?.id;
+  const Q8 = await ghiQuanSat(GV, 'Bé nặn đất');
+  check('cô kể và lưu ảnh về album khác', (await ke(Q8, 'CHUYEN-8: con nặn đất', { albumId: A8 })).status === 200);
+  check('cô thu hồi', (await thuHoi(Q8)).status === 200);
+  check('đối chứng — album vẫn khoá', (await moCheDo(A8)).status === 400);
+  check('đường thoát 2: xoá ghi chép ở Hành trình', (await req('DELETE', `/api/hanhtrinh/${Q8}`, { cookie: GV })).status === 200);
+  const m8 = await moCheDo(A8);
+  check('... thì album mở cho cả nhóm được', m8.status === 200 && m8.data?.doiGi === 'mo-rong', m8);
 } finally {
   await sv.dungHan();
   donThuMucTam(DIR);
