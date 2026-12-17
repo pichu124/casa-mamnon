@@ -229,13 +229,13 @@ App.views.albums = {
                   ${UI.icon('x', 15)}
                 </button>` : ''}
               ${a.ganTheDuoc ? `
-                <button title="Gắn thẻ bé có trong ảnh" onclick="event.stopPropagation();App.views.albums.moGanThe('${UI.esc(p.id)}')"
+                <button title="${p.laAnhCauChuyen ? 'Ảnh đi kèm câu chuyện của một bé' : 'Gắn thẻ bé có trong ảnh'}" onclick="event.stopPropagation();App.views.albums.moGanThe('${UI.esc(p.id)}')"
                   style="position:absolute;top:6px;left:6px;height:30px;padding:0 10px;border-radius:15px;background:rgba(15,23,42,.62);color:#fff;display:flex;align-items:center;gap:5px;font-size:.78rem;backdrop-filter:blur(6px)">
-                  ${(p.beTrongAnh || []).length ? `👧 ${(p.beTrongAnh || []).length}` : '＋ gắn bé'}
+                  ${p.laAnhCauChuyen ? '📖 câu chuyện' : (p.beTrongAnh || []).length ? `👧 ${(p.beTrongAnh || []).length}` : '＋ gắn bé'}
                 </button>` : ''}
             </div>`).join('')}
         </div>` : UI.emptyState('📷', a.themAnhDuoc ? 'Album chưa có ảnh nào. Bấm "Thêm ảnh" để đăng.' : 'Album chưa có ảnh')}
-      ${a.ganTheDuoc && a.photos.length > 1 ? `
+      ${a.ganTheDuoc && a.photos.filter(p => !p.laAnhCauChuyen).length > 1 ? `
         <button class="btn outline block mt-14" id="btn-gan-nhieu">
           ${UI.icon('check', 16)} Gắn thẻ nhiều ảnh một lượt
         </button>` : ''}
@@ -331,15 +331,21 @@ App.views.albums = {
       dsBe = await API.get(`/api/students?classId=${encodeURIComponent(a.classId || '')}`);
     } catch (_) { dsBe = []; }
     const trongNhom = dsBe.filter(b => !a.classId || b.classId === a.classId);
+    // Ảnh câu chuyện không gắn thẻ ở Album được (U22) — không đưa vào ô chọn.
+    const ganDuoc = (a.photos || []).filter(p => !p.laAnhCauChuyen);
 
     UI.modal(`
       <div class="muted small" style="line-height:1.6">
         Chọn <b>những tấm</b> có cùng các bé, rồi chọn <b>các bé</b> ấy. Thẻ được
         <b>cộng thêm</b> vào từng tấm — thẻ cô đã gắn trước đó vẫn giữ nguyên.
       </div>
+      ${ganDuoc.length < (a.photos || []).length ? `
+        <div class="muted small mt-8" style="line-height:1.6">
+          Ảnh đi kèm câu chuyện của một bé không có ở đây: muốn đổi bé, cô dùng "Ghi nhầm bé" ở Hành trình.
+        </div>` : ''}
       <div class="section-label">Chọn ảnh</div>
       <div class="photo-grid" id="gn-anh">
-        ${(a.photos || []).map((p, i) => `
+        ${ganDuoc.map((p, i) => `
           <label class="photo" style="cursor:pointer">
             <div style="position:absolute;inset:0">${this.thumb(p, a.id)}</div>
             <input type="checkbox" class="gn-anh-o" value="${UI.esc(p.id)}"
@@ -434,6 +440,18 @@ App.views.albums = {
     if (!a) return;
     const anh = (a.photos || []).find(x => x.id === photoId);
     if (!anh) return;
+    // Thẻ của ảnh câu chuyện quyết định nhà nào đọc được câu chuyện riêng (U22).
+    if (anh.laAnhCauChuyen) {
+      return UI.modal(`
+        <div style="line-height:1.6">
+          Ảnh này đi kèm câu chuyện cô kể riêng cho gia đình một bé, nên không đổi bé ở Album được.
+        </div>
+        <div class="muted small mt-8" style="line-height:1.6">
+          Muốn đổi bé, cô dùng "Ghi nhầm bé" ở Hành trình nhé — tấm ảnh này được gỡ khỏi album cùng lúc,
+          rồi cô kể lại cho đúng gia đình.
+        </div>
+      `, 'Ảnh của câu chuyện');
+    }
     let dsBe = [];
     try {
       dsBe = await API.get(`/api/students?classId=${encodeURIComponent(a.classId || '')}`);
