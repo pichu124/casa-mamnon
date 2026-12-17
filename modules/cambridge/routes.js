@@ -1439,6 +1439,12 @@ module.exports = (app, { db, modules }) => {
             trangThai, guiLuc, cach: r.cach || null, baoLuc: r.baoLuc || null,
             bai,
             thieu: kh.thieu.filter(t => !coBai.has(`${t.loai}|${t.lua}`)).map(t => t.nhan),
+            // Tuần đã gửi khi còn thiếu mẫu, rồi mẫu mới được nạp: phần ấy có
+            // mẫu mà chưa thành bài. Việc hẹn giờ không gửi lại tuần đã gửi,
+            // nên màn phải nói ra để văn phòng bấm "Gửi ngay".
+            chuaGui: r.congBoLuc
+              ? kh.co.filter(x => !coBai.has(`${x.loai}|${x.lua}`)).map(x => `${TEN_LOAI[x.loai]} · ${TEN_EY[x.lua]}`)
+              : [],
           };
         }),
       };

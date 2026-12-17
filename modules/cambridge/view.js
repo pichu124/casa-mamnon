@@ -1322,6 +1322,7 @@ App.views.cambridge = {
           <div class="muted small mt-8">${lua ? `Lứa trong nhóm: ${UI.esc(lua)}` : 'Nhóm chưa có bé nào trong chương trình Cambridge'}</div>
           ${(o.bai || []).length ? `<div class="small mt-8" style="line-height:1.7">${o.bai.map(b => UI.esc(`${b.tenLoai} · ${b.ey}${b.daThuHoi ? ' (đã thu hồi)' : ''}`)).join('<br>')}</div>` : ''}
           ${(o.thieu || []).map(t => `<div class="muted small mt-8">${UI.esc(t)}</div>`).join('')}
+          ${(o.chuaGui || []).length ? `<div class="small mt-8">Còn phần chưa gửi gia đình: ${UI.esc(o.chuaGui.join(', '))} — bấm “Gửi ngay” để gửi nốt.</div>` : ''}
           ${o.block ? `<div class="grid-2 mt-8">
             <button class="btn outline sm" data-ldk-hen="${UI.esc(n.classId)}" ${o.trangThai === 'da-gui' ? 'disabled' : ''}>${UI.icon('clock', 14)} Đặt giờ</button>
             <button class="btn success-soft sm" data-ldk-gui="${UI.esc(n.classId)}">${UI.icon('send', 14)} Gửi ngay</button>
