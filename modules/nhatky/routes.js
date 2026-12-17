@@ -31,8 +31,8 @@
 // và cho gia đình, không phải một chỗ đứng cao thấp so với bạn.
 const { requireRole } = require('../../lib/auth');
 const ngay = require('../../lib/ngay');
-// Bé nào đang nghỉ có phép hôm nay — xem `lib/nghi-hoc.js` để biết vì sao
-// màn này BẮT BUỘC phải hỏi câu đó.
+// Bé nào hôm nay không ở lớp (đơn đã duyệt, hoặc cô đã chấm nghỉ ở Điểm danh)
+// — xem `lib/nghi-hoc.js` để biết vì sao màn này BẮT BUỘC phải hỏi câu đó.
 const nghiHoc = require('../../lib/nghi-hoc');
 // Báo cho gia đình một bé ngay khi cô ghi xong (Đ137). Không bao giờ ném lỗi.
 const tbb = require('../../lib/thong-bao-be');
@@ -54,6 +54,21 @@ const CAU_MUC_AN = {
   het: 'con ăn hết', 'gan-het': 'con ăn gần hết', 'nua-suat': 'con ăn khoảng nửa suất',
   it: 'con ăn ít', 'khong-an': 'con không ăn',
 };
+
+// Câu nhắc khi cô vừa ghi cho bé đang nghỉ — nói đúng nguồn (Đ289): bé cô tự
+// chấm nghỉ ở Điểm danh không có lá đơn nào, nói "có đơn" là nói sai với cô.
+function cauNhacNghi(nhacNghi) {
+  if (!nhacNghi.length) return {};
+  const nguon = new Set(nhacNghi.map(x => x.nguon));
+  const vi = nguon.size > 1 ? 'đang nghỉ hôm nay'
+    : (nguon.has('diem-danh') ? 'đã được chấm nghỉ ở Điểm danh hôm nay'
+      : 'đã có đơn nghỉ được duyệt cho hôm nay');
+  return {
+    nhacNghiChu: `${nhacNghi.length} bé ${vi} `
+      + `(${nhacNghi.map(x => x.hoTen).join(', ')}). Cô xem lại giúp — `
+      + 'gia đình sẽ đọc đúng dòng này về ngày con ở nhà.',
+  };
+}
 
 const NGAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const GIO_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -336,7 +351,8 @@ module.exports = (app, { db, modules }) => {
       // thích dài ở `lib/nghi-hoc.js`.
       //
       // `null` = bé đi học bình thường. Màn hình phân biệt được "bé nghỉ" với
-      // "cô chưa ghi", hai chuyện khác hẳn nhau.
+      // "cô chưa ghi", hai chuyện khác hẳn nhau. `nghiPhep.nguon` = 'don' (đơn
+      // đã duyệt) hoặc 'diem-danh' (cô đã chấm nghỉ, Đ289).
       nghiPhep: nghi || null,
       ...(hang || {}),
       // `daGhi` để màn hình phân biệt "cô chưa mở tới bé này" với "cô đã ghi
@@ -484,7 +500,7 @@ module.exports = (app, { db, modules }) => {
       'SELECT * FROM students WHERE classId = ? AND active = 1 ORDER BY name', [classId]);
     if (!dsBe.length) return res.json({ ngay, danhSach: [] });
 
-    const dangNghi = nghiHoc.nghiCoPhep(dsBe.map(b => b.id), ngay);
+    const dangNghi = nghiHoc.beNghiTrongNgay(dsBe.map(b => b.id), ngay);
 
     const marks = dsBe.map(() => '?').join(',');
     const daCo = new Map();
@@ -938,7 +954,7 @@ module.exports = (app, { db, modules }) => {
     //
     // KHÔNG gửi trường đó thì ghi như cũ: bản app cũ còn trong bộ nhớ điện
     // thoại vẫn phải lưu được, đúng Nguyên tắc số 1.
-    const dangNghiKhiGhi = nghiHoc.nghiCoPhep(sach.map(x => x.be.id), ngay);
+    const dangNghiKhiGhi = nghiHoc.beNghiTrongNgay(sach.map(x => x.be.id), ngay);
     const luc = new Date().toISOString();
     const xungDot = [];
     const daDoi = [];     // bé có gì THẬT SỰ mới — chỉ các bé này được báo gia đình
@@ -989,7 +1005,7 @@ module.exports = (app, { db, modules }) => {
     const nhacNghi = [];
     for (const { be } of sach) {
       const n = dangNghiKhiGhi.get(be.id);
-      if (n) nhacNghi.push({ studentId: be.id, hoTen: be.name, lyDo: n.reason });
+      if (n) nhacNghi.push({ studentId: be.id, hoTen: be.name, lyDo: n.reason, nguon: n.nguon });
     }
 
     // KHÔNG BÁO GIA ĐÌNH Ở ĐÂY NỮA (góp ý 06/10, mục 9). Lưu là nháp của cô;
@@ -1009,11 +1025,7 @@ module.exports = (app, { db, modules }) => {
       daDoi: daDoi.length,
       xungDot,
       nhacNghi,
-      ...(nhacNghi.length ? {
-        nhacNghiChu: `${nhacNghi.length} bé đã có đơn nghỉ được duyệt cho hôm nay `
-          + `(${nhacNghi.map(x => x.hoTen).join(', ')}). Cô xem lại giúp — `
-          + 'gia đình sẽ đọc đúng dòng này về ngày con ở nhà.',
-      } : {}),
+      ...cauNhacNghi(nhacNghi),
       ...(xungDot.length ? {
         nhac: `${xungDot.length} bé chưa lưu được vì cô khác vừa ghi nhật ký cho các bé đó `
           + 'trong lúc màn hình của cô đang mở. Cô mở lại màn này để thấy phần các cô đã ghi, '
@@ -1075,7 +1087,7 @@ module.exports = (app, { db, modules }) => {
       sach.push({ be, muc, ghiChu, goc });
     }
 
-    const dangNghiKhiGhi = nghiHoc.nghiCoPhep(sach.map(x => x.be.id), ngay);
+    const dangNghiKhiGhi = nghiHoc.beNghiTrongNgay(sach.map(x => x.be.id), ngay);
     const luc = new Date().toISOString();
     const xungDot = [];
     const daDoi = [];
@@ -1099,7 +1111,7 @@ module.exports = (app, { db, modules }) => {
     const nhacNghi = [];
     for (const { be } of sach) {
       const n = dangNghiKhiGhi.get(be.id);
-      if (n) nhacNghi.push({ studentId: be.id, hoTen: be.name, lyDo: n.reason });
+      if (n) nhacNghi.push({ studentId: be.id, hoTen: be.name, lyDo: n.reason, nguon: n.nguon });
     }
 
     // KHÔNG BÁO GIA ĐÌNH Ở ĐÂY NỮA (góp ý 06/10, mục 9) — xem PUT /api/nhatky.
@@ -1116,11 +1128,7 @@ module.exports = (app, { db, modules }) => {
       daDoi: daDoi.length,
       xungDot,
       nhacNghi,
-      ...(nhacNghi.length ? {
-        nhacNghiChu: `${nhacNghi.length} bé đã có đơn nghỉ được duyệt cho hôm nay `
-          + `(${nhacNghi.map(x => x.hoTen).join(', ')}). Cô xem lại giúp — `
-          + 'gia đình sẽ đọc đúng dòng này về ngày con ở nhà.',
-      } : {}),
+      ...cauNhacNghi(nhacNghi),
       ...(xungDot.length ? {
         nhac: `${xungDot.length} bé chưa lưu được vì cô khác vừa ghi bữa này cho các bé đó `
           + 'trong lúc màn hình của cô đang mở. Cô mở lại màn này để thấy phần các cô đã ghi, '
@@ -1300,18 +1308,17 @@ module.exports = (app, { db, modules }) => {
     // nhóm"): NÓI RA, như hai đường ghi kia — không thì gia đình của bé đang ốm
     // ở nhà nhận "thay bỉm 10:00" (vòng rà Đ232). Ghi vẫn giữ: có thể bé đi học
     // lại giữa buổi, cô là người biết.
-    const nghiNay = daGhi.length ? nghiHoc.nghiCoPhep(daGhi, ngay) : new Map();
+    const nghiNay = daGhi.length ? nghiHoc.beNghiTrongNgay(daGhi, ngay) : new Map();
     const nhacNghi = dsBe.filter(be => daGhi.includes(be.id) && nghiNay.get(be.id))
-      .map(be => ({ studentId: be.id, hoTen: be.name, lyDo: nghiNay.get(be.id).reason }));
+      .map(be => {
+        const n = nghiNay.get(be.id);
+        return { studentId: be.id, hoTen: be.name, lyDo: n.reason, nguon: n.nguon };
+      });
     db.audit(req.user.id, 'nhatky-ve-sinh', null, { ngay, loai, luc: lucGio, soBe: daGhi.length, nghiPhep: nhacNghi.length });
     res.json({
       ok: true, ngay, daGhi: daGhi.length, boQua,
       nhacNghi,
-      ...(nhacNghi.length ? {
-        nhacNghiChu: `${nhacNghi.length} bé đã có đơn nghỉ được duyệt cho hôm nay `
-          + `(${nhacNghi.map(x => x.hoTen).join(', ')}). Cô xem lại giúp — `
-          + 'gia đình sẽ đọc đúng dòng này về ngày con ở nhà.',
-      } : {}),
+      ...cauNhacNghi(nhacNghi),
       ...(boQua.length ? { nhac: `Chưa ghi cho ${boQua.map(x => `${x.hoTen} (${x.lyDo})`).join(', ')}.` } : {}),
     });
   });

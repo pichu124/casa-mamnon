@@ -729,13 +729,14 @@ App.views.nhatky = {
       const g = (b.gui || {})[phan] || {};
       const tom = g.canGo ? 'Cô đã bỏ hết phần này — gửi để gỡ bản gia đình đang đọc' : this.tomTatBe(b, phan);
       const coGi = g.coNoiDung !== undefined ? (g.coNoiDung || !!g.canGo) : !!tom;
-      // Bé có đơn nghỉ hôm nay thì KHÔNG chọn sẵn — cô tự tích nếu bé đi học
-      // lại giữa buổi (vòng rà Đ232).
+      // Bé đang nghỉ hôm nay (có đơn, hoặc cô đã chấm nghỉ — Đ289) thì KHÔNG
+      // chọn sẵn — cô tự tích nếu bé đi học lại giữa buổi (vòng rà Đ232).
       const bat = coGi && g.chuaGui && !b.nghiPhep && (!chon.size || chon.has(b.studentId));
       const trangThai = (!coGi ? 'chưa ghi'
         : (g.canGo ? 'đã bỏ, gia đình còn thấy bản cũ'
           : (g.chuaGui ? (g.guiLuc ? 'đã sửa sau lần gửi trước' : 'chưa gửi') : `đã gửi ${UI.fmtTime(g.guiLuc)}`)))
-        + (b.nghiPhep ? ' · có đơn nghỉ hôm nay' : '');
+        + (!b.nghiPhep ? ''
+          : (b.nghiPhep.nguon === 'diem-danh' ? ' · đã chấm nghỉ hôm nay' : ' · có đơn nghỉ hôm nay'));
       return `
         <label class="list-row" style="gap:10px;align-items:flex-start;${coGi ? '' : 'opacity:.55'}">
           <input type="checkbox" class="nk-gui-be" value="${UI.esc(b.studentId)}" ${bat ? 'checked' : ''}
@@ -854,16 +855,18 @@ App.views.nhatky = {
           value="${UI.esc(gt || '')}">
       </div>`;
 
-    // BÉ ĐANG NGHỈ CÓ PHÉP: NÓI RA NGAY TRÊN THẺ.
+    // BÉ ĐANG NGHỈ (CÓ ĐƠN, HOẶC CÔ ĐÃ CHẤM NGHỈ — Đ289): NÓI RA NGAY TRÊN THẺ.
     //
     // Không giấu thẻ đi — bé có thể vẫn tới lớp dù nhà đã xin nghỉ, và cô vẫn
     // phải ghi được. Nhưng để bé nằm lẫn giữa các bạn mà không một dấu hiệu nào
     // thì cú "áp cả nhóm" điền luôn cho bé, và chiều tối mẹ đọc được "ăn hết
     // bát cơm, ngủ 11h30–14h" về đúng ngày con nằm nhà sốt.
     const nghi = b.nghiPhep;
+    const viNghi = nghi && nghi.nguon === 'diem-danh'
+      ? 'Bé đã được chấm nghỉ ở Điểm danh hôm nay' : 'Gia đình đã xin nghỉ hôm nay';
     const daiNghi = nghi ? `
       <div class="muted small" style="padding:0 2px 10px;line-height:1.6">
-        Gia đình đã xin nghỉ hôm nay${nghi.reason ? ` — ${UI.esc(nghi.reason)}` : ''}.
+        ${viNghi}${nghi.reason ? ` — ${UI.esc(nghi.reason)}` : ''}.
         Cô vẫn ghi được nếu bé có tới lớp.
       </div>` : '';
 
@@ -1018,7 +1021,7 @@ App.views.nhatky = {
       for (const x of dich) goPhien.add(`${x.dataset.be}|${x.dataset.truong}`);
       this.luuNhap();
       UI.toast(`Đã điền ${dich.length} ô.`
-        + (soNghi ? ` Bỏ qua ${soNghi} bé có đơn nghỉ hôm nay.` : '')
+        + (soNghi ? ` Bỏ qua ${soNghi} bé có đơn nghỉ hôm nay hoặc đã được chấm nghỉ.` : '')
         + ' Cô sửa lại riêng bé nào khác rồi bấm Lưu.', 'success');
     };
 

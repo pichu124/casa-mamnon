@@ -31,6 +31,7 @@
 // không bị bỏ quên: cả ba chỉ tiêu phải có mặt trong phiếu thử máy thật.
 import fs from 'fs';
 import path from 'path';
+import Database from 'better-sqlite3';
 import { chromium } from 'playwright';
 import {
   GOC, thuMucTam, sinhDuLieu, taoQuanTri, dungMayChu,
@@ -53,6 +54,13 @@ const NGAN_SACH_MAY_MS = 60_000;
 const DIR = thuMucTam('chi-tieu-thoi-gian');
 sinhDuLieu(DIR);
 batPhanHe(DIR, ['nhatky']);
+// Dữ liệu mẫu chấm bé s9 "Nghỉ có phép" ở ngày học gần nhất. Từ Đ289 "Áp cho
+// cả nhóm" bỏ qua bé cô đã chấm nghỉ; bài này đo cả nhóm ĐI HỌC, nên bé có mặt.
+{
+  const c = new Database(path.join(DIR, 'school.db'));
+  c.prepare("UPDATE attendance SET status = 'present', checkIn = '07:30', note = '' WHERE studentId = 's9' AND date = ?").run(HOM_NAY());
+  c.close();
+}
 const mkQT = taoQuanTri(DIR, 'Hiệu Trưởng', 'hieutruong');
 const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 3311), dir: DIR });
 
