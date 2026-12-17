@@ -108,14 +108,72 @@ Playwright, giả đồng hồ `CASA_GIO_THU` ba mốc) — **10/10 nhóm luồn
 mọi vai đăng nhập và mở trang chủ không lỗi JavaScript, 390px không tràn ngang. Không tự
 thử được: camera thật, thông báo đẩy thật, điện thoại thật.
 
+**Đợt bổ sung U19–U24 (chủ dự án duyệt 17/12: "Oke sửa lỗi trên đi", "Oke làm đi").**
+- **U19 — làm lại dữ liệu không gửi nhầm bài cũ.** Chủ dự án định xoá dữ liệu làm lại từ
+  đầu. Bài Ghi nhanh còn trong máy (ghi lúc mất mạng) mang mã người ghi và mã bé; dữ liệu
+  mẫu và tệp nhập có mã cố định (t1, s1…) thì bộ dữ liệu mới có thể cấp lại đúng mã đó cho
+  người / bé KHÁC. (Mã do app tự sinh là thời gian + ngẫu nhiên nên hiếm trùng — bản sửa vẫn
+  cần cho hai trường hợp trên.) Nay mỗi bộ dữ liệu có **mã bộ dữ liệu** (`lib/bo-du-lieu.js`,
+  bảng settings, sinh lần đầu; `seed --force` xoá settings nên đổi mã; khôi phục sao lưu thì
+  mã đi theo bản sao lưu). `/api/auth/me` trả thêm `boDuLieu`. Bài Ghi nhanh và nháp Nhật ký
+  lưu kèm mã; khác mã thì không hiện, không gửi, không xoá bài Ghi nhanh (có dòng nhắc nhẹ),
+  nháp Nhật ký không điền lại. Máy chủ `POST /api/thuchup` trả 409 khi mã lệch; thiếu mã
+  (app đời cũ) thì nhận như trước. Không đụng tệp dùng chung.
+- **U20 — thu hồi câu chuyện thì CẤT ảnh khỏi album** (L37 đã sửa). Ảnh không bị xoá: bảng
+  mới `hanhtrinh_album_cat` đánh dấu, `routes/albums.js` lọc ở mọi đường đọc (danh sách,
+  bìa, byte, số ảnh, tin báo, gắn thẻ, xoá); kể lại thì đúng tấm cũ hiện lại, không bản trùng.
+  Album còn tấm đang cất vẫn khoá ở chế độ theo thẻ.
+- **U21 — Cambridge tự gửi nốt** phần nạp sau của tuần đã gửi một phần (tuần chưa qua, tôn
+  trọng "bỏ qua", không gửi lại phần đã gửi / đã thu hồi).
+- **U22 — chặn gắn lại bé cho ảnh câu chuyện** trong album (`PUT …/photos/:photoId/be` và
+  gắn nhiều ảnh → 409, lời tiếng Việt); màn Album không mời đổi bé ở ảnh đó.
+- **U23 / U24 — chú thích ảnh album theo chữ mới** khi kể lại sau thu hồi (U23) và khi cô
+  sửa chữ ngay trên câu chuyện đang công bố (U24); lời báo khoá chế độ album chỉ đúng đường
+  thoát (kể lại rồi gỡ ảnh, hoặc xoá ghi chép ở Hành trình).
+
+Mỗi đơn vị: test đỏ trước → sửa → review đối kháng (U19–U23 qua workflow, U24 do điều phối
+viết và được một reviewer mới đọc lại cùng toàn bộ U19–U24: không chặn). Bài mới:
+`bo-du-lieu-lam-lai-1712`, `hanhtrinh-thu-hoi-cat-anh-album-1712` (95 ca),
+`cambridge-tu-gui-not-1712`, `album-anh-cau-chuyen-gan-lai-be-1712` (+ hai bài giao diện).
+**Cổng sau đợt bổ sung:** `CHECK_FULL=1 ./scripts/check.sh` EXIT 0 — 274 bài;
+`npm run test:giao-dien` EXIT 0 — 117 bài.
+**Verifier mới chạy app thật (cổng 8492, dữ liệu ngoài kho, Chromium 390px): PASS 6/6.**
+Kiểm trên màn hình và trong DB:
+- U19: làm lại dữ liệu (`seed --force`), bài cũ không lên máy chủ mới, có dòng nhắc, bài mới
+  vẫn gửi được.
+- U20/U23: thu hồi thì ảnh album ẩn (byte 404); kể lại thì ảnh hiện lại đúng một bản, chú
+  thích mới.
+- U24: sửa tại chỗ thì chú thích ảnh đổi theo.
+- U22: ảnh câu chuyện không đổi bé được (409, có nút giải thích); ảnh thường đổi bé được.
+- U21: thứ Bảy nạp nốt Letter thì tự gửi một tin, Weekly Plan không nhân đôi, tuần đã qua và
+  tuần bỏ qua không gửi.
+- Sáu vai đăng nhập, Ghi nhanh có mạng, album thường vẫn như cũ.
+
+Không có lỗi JS.
+
 **Còn mở / chờ chủ dự án quyết.**
+- **Ảnh đã tải về máy phụ huynh trước khi cô thu hồi** vẫn mở được từ bộ nhớ đệm của trình
+  duyệt máy đó. Lý do: byte ảnh trả về với `Cache-Control: private, max-age=31536000,
+  immutable`. Máy khác, hoặc khi bộ nhớ đệm trống, thì nhận 404. Màn hình và danh sách không
+  còn nhắc tới ảnh đó. Có từ trước U20, chưa đổi.
 - **Bài Ghi nhanh còn trong máy từ trước bản v162** không có `nguoiGhi` → bị giữ lại, không
-  tự gửi (để không gửi nhầm tên). Đề xuất: nút "Đây là bài của tôi — gửi lên".
-- L37: thu hồi câu chuyện vẫn giữ ảnh trong album (giới hạn đã ghi).
-- Cambridge: chưa tự gửi phần còn lại của lịch dự kiến (chỉ hiện ra).
-- Giới tính dữ liệu cũ chưa tự chuyển đổi.
-- Lỗ có từ trước: gắn lại ảnh câu chuyện trong album theo thẻ sang bé khác
-  (`PUT /api/albums/:id/photos/:photoId/be`) và album công khai cũ đã chứa ảnh câu chuyện.
+  tự gửi (để không gửi nhầm tên). Chủ dự án sẽ làm lại dữ liệu nên **không làm** nút "Đây là
+  bài của tôi — gửi lên" (gửi bài cũ vào bộ dữ liệu mới là gắn nhầm bé). Muốn hết dòng nhắc
+  trên máy nào thì xoá dữ liệu trang web của app trên máy đó.
+- Dòng nhắc của U19 gọi bài cũ là "từ trước khi nhà trường làm lại dữ liệu" — cũng hiện với
+  bài ghi trên máy thử bản v162 của nhánh (có `nguoiGhi`, chưa có mã bộ dữ liệu) dù chưa làm
+  lại gì. Máy trường chưa chạy v162 nên không gặp.
+- Mã bộ dữ liệu không đọc được (CSDL hỏng / bận đúng lúc sinh) thì Ghi nhanh không lưu được
+  bài mới tới khi tải lại trang; đăng nhập vẫn chạy.
+- Ảnh câu chuyện gắn nhầm thêm một bé khác lúc kể: nay không gỡ thẻ ở Album được (409), lời
+  báo chỉ sang "Ghi nhầm bé" (công cụ đó đổi bé chính). Không lộ chữ (ảnh có bé khác thì
+  chú thích trống); cô vẫn xoá được tấm ấy.
+- Cambridge (U21): văn phòng không chặn được phần còn lại của một tuần đã gửi một phần
+  (trừ ẩn mẫu).
+- Câu chuyện thu hồi TRƯỚC bản vá U20 thì ảnh vẫn ở album (không chạy bù) — hết khi làm lại
+  dữ liệu.
+- Giới tính dữ liệu cũ chưa tự chuyển đổi — đường nhập đã chuẩn hoá, hết khi làm lại dữ liệu.
+- Album công khai cũ đã chứa ảnh câu chuyện (trước Đ289) — hết khi làm lại dữ liệu.
 - Duyệt kế hoạch chế độ "chờ duyệt": lọc kỳ nay nghĩa là "gửi tới hết kỳ".
 - Thông báo đẩy: quản lý cơ sở không gỡ được máy của phụ huynh bé bảo lưu / đã nghỉ và
   cô chưa có nhóm (chỉ ban giám hiệu); danh sách máy của tài khoản bị khoá đọc tối đa 5000
