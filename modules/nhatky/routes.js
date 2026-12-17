@@ -632,7 +632,20 @@ module.exports = (app, { db, modules }) => {
   //   • văn phòng: luôn hiện — văn phòng nhìn cả trường, có nhóm nhà trẻ.
   // Chỉ ẨN Ô, không chặn API: đường /api/nhatky vẫn trả lời cho mọi người có
   // quyền, để dữ liệu đã ghi không bao giờ thành "không đọc được".
+  //
+  // KÈM MÃ NHÓM (Đ289): hỏi cho ĐÚNG MỘT NHÓM — màn "Nhóm …" và tab nhóm trên
+  // trang chủ của cô hỏi theo nhóm đang xem, để nhóm Chồi / Lá không mang nút
+  // việc "Nhật ký ngày · còn N" mà mở ra là "nhóm này không dùng Nhật ký ngày".
+  // Văn phòng hỏi cho một nhóm cũng nhận câu trả lời thật của nhóm đó.
   app.get('/api/nhatky/pham-vi', (req, res) => {
+    const classId = String(req.query.classId || '').trim();
+    if (classId && req.user.role !== 'parent') {
+      if (!db.canAccessClass(req.user, classId)) {
+        return res.status(403).json({ error: 'Không có quyền xem nhóm này' });
+      }
+      const dsNhom = db.all('students', 'SELECT * FROM students WHERE classId = ? AND active = 1', [classId]);
+      return res.json({ hien: dsNhom.some(b => coSoNhaTre(b)) });
+    }
     if (req.user.role === 'admin') return res.json({ hien: true });
     const ds = db.studentsOf(req.user) || [];
     res.json({ hien: ds.some(b => coSoNhaTre(b)) });

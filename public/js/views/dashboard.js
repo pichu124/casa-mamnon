@@ -229,8 +229,12 @@ App.views.dashboard = {
     // làm việc của một ô đã biến mất. Hỏi lỗi thì coi như không ẩn gì.
     try { if (this._dieuKienDangHoi) await this._dieuKienDangHoi; } catch (_) { /* vẫn vẽ */ }
     let d;
+    let anNhom;
     try {
-      d = await API.get(`/api/dashboard/hom-nay?classId=${encodeURIComponent(this._nhomId)}`);
+      [d, anNhom] = await Promise.all([
+        API.get(`/api/dashboard/hom-nay?classId=${encodeURIComponent(this._nhomId)}`),
+        this.anTheoNhom(this._nhomId),
+      ]);
     } catch (_) {
       // Máy chủ đời cũ, mất mạng, hay tài khoản không có phần này: trang chủ như trước.
       const cu = document.getElementById('hom-nay');
@@ -239,7 +243,7 @@ App.views.dashboard = {
     }
     const oMoi = document.getElementById('hom-nay');
     if (!oMoi) return;   // cô đã bấm sang màn khác trong lúc chờ
-    oMoi.innerHTML = this.theHomNay(d, dsNhom);
+    oMoi.innerHTML = this.theHomNay(d, dsNhom, anNhom);
   },
 
   doiNhomHomNay(id) {
@@ -247,7 +251,7 @@ App.views.dashboard = {
     this.napHomNayCo();
   },
 
-  theHomNay(d, dsNhom) {
+  theHomNay(d, dsNhom, anNhom) {
     const chonNhom = dsNhom.length > 1
       ? `<div class="seg" role="tablist" aria-label="Nhóm">${dsNhom.map(n => `
           <button class="${n.id === d.nhom.id ? 'active' : ''}"
@@ -270,7 +274,7 @@ App.views.dashboard = {
         ${d.be.length
           ? `<div class="be-luoi">${d.be.map(b => this.chipBe(b, d.truongNghi)).join('')}</div>${this.chuThich(d.truongNghi, d.be.some(b => this.khongHoc(b)))}`
           : '<div class="muted small" style="padding:6px 0">Nhóm chưa có bé nào.</div>'}
-        <div class="hn-viec">${this.nutViec(d)}</div>
+        <div class="hn-viec">${this.nutViec(d, anNhom)}</div>
         <a class="hn-link" href="#/dashboard/nhom/${UI.maAnToan(d.nhom.id)}">
           Xem cả nhóm theo danh sách ${UI.icon('chevron', 14)}</a>
       </section>`;
@@ -384,14 +388,21 @@ App.views.dashboard = {
   },
 
   // Nút việc hằng ngày kèm số còn lại — chỉ những phần đang bật với người này.
-  nutViec(d) {
+  //
+  // `anNhom`: tập `view` mà `dieuKienHien` nói là không dùng với ĐÚNG NHÓM
+  // đang xem (`anTheoNhom`). Thiếu nó thì nhóm Chồi / Lá mang nút "Nhật ký
+  // ngày · còn N" mà mở ra là "nhóm này không dùng Nhật ký ngày" (Đ289).
+  nutViec(d, anNhom) {
     const dem = d.dem || {};
     const viec = [];
+    const nhom = UI.maAnToan((d.nhom && d.nhom.id) || '');
     const nut = (view, hash, ten, phu, con) => {
       if (!App.moduleEnabled(view)) return;
       // Ô của phân hệ này đã ẩn theo `dieuKienHien` thì nút việc cũng thôi.
       if (this._anView && this._anView.has(view)) return;
-      viec.push(`<button class="viec-nut ${con ? 'con' : ''}" onclick="location.hash='${hash}'">
+      if (anNhom && anNhom.has(view)) return;
+      viec.push(`<button class="viec-nut ${con ? 'con' : ''}"
+        onclick="App.views.dashboard.moViec('${view}', '${hash}', '${nhom}')">
         <b>${UI.esc(ten)}</b><span>${UI.esc(phu)}</span></button>`);
     };
     // Ngày trường nghỉ: một dòng trung tính thay cho lời nhắc điểm danh.
@@ -410,6 +421,42 @@ App.views.dashboard = {
     if (dem.donCho) nut('leave', '#/leave', 'Xin phép', `${dem.donCho} đơn chờ duyệt`, true);
     if (dem.thuocCho) nut('medicine', '#/medicine', 'Dặn thuốc', `${dem.thuocCho} chờ cô nhận`, true);
     return viec.join('');
+  },
+
+  // NÚT VIỆC MỞ ĐÚNG NHÓM ĐANG XEM (Đ289).
+  //
+  // Cô hai nhóm bấm "Điểm danh · còn 3 bé" ở tab Lá 1 thì sổ phải mở Lá 1.
+  // Trước đây nút chỉ đổi địa chỉ, màn đích tự chọn nhóm đầu tiên (Chồi 2, đã
+  // chấm đủ, "Chưa điểm danh 0") và cô tưởng việc đã xong. Màn đích vẫn tự
+  // soát nhóm có thuộc tài khoản không, nên gán ở đây không mở rộng quyền ai.
+  moViec(view, hash, classId) {
+    const v = App.views[view];
+    if (v && classId) {
+      // Sổ điểm danh của văn phòng là màn rà soát riêng, không dùng `nhomId`.
+      if (view === 'attendance' && (App.state.user || {}).role === 'teacher') v.nhomId = classId;
+      if (view === 'nhatky') v._classId = classId;
+    }
+    location.hash = hash;
+  },
+
+  // Ô CÓ ĐIỀU KIỆN HIỆN, HỎI CHO ĐÚNG MỘT NHÓM (Đ289).
+  //
+  // `apDieuKienHien` hỏi theo cả tài khoản — văn phòng luôn được trả "hiện",
+  // cô có một nhóm nhà trẻ thì mọi tab đều "hiện". Màn một nhóm cần câu trả lời
+  // của nhóm ấy, nên hỏi lại cùng đường kèm `classId`. Cùng luật: chỉ
+  // { hien: false } mới ẩn, lỗi hay máy chủ đời cũ thì vẫn hiện.
+  async anTheoNhom(classId) {
+    const an = new Set();
+    const co = (App.state.modules || []).filter(m => m && m.dieuKienHien);
+    if (!classId || !co.length) return an;
+    await Promise.all(co.map(async (m) => {
+      const noi = m.dieuKienHien.includes('?') ? '&' : '?';
+      try {
+        const r = await API.get(`${m.dieuKienHien}${noi}classId=${encodeURIComponent(classId)}`);
+        if (r && r.hien === false) an.add(m.view || m.key);
+      } catch (_) { /* vẫn hiện */ }
+    }));
+    return an;
   },
 
   // Bấm một bé: cô thấy hồ sơ trong hộp thoại (màn Hồ sơ của cô là danh sách
@@ -518,7 +565,10 @@ App.views.dashboard = {
   // MÀN MỘT NHÓM, HÔM NAY — cho cả cô lẫn văn phòng
   // =========================================================================
   async renderNhom(root, classId) {
-    const d = await API.get(`/api/dashboard/hom-nay?classId=${encodeURIComponent(classId)}`);
+    const [d, anNhom] = await Promise.all([
+      API.get(`/api/dashboard/hom-nay?classId=${encodeURIComponent(classId)}`),
+      this.anTheoNhom(classId),
+    ]);
     const laVanPhong = (App.state.user || {}).role === 'admin';
     const co = d.co.length
       ? d.co.map(c => `${UI.esc(c.title)} ${UI.esc(c.name)}${c.vaiTro === 'phu' ? ' (phụ)' : ''}`).join(', ')
@@ -529,7 +579,7 @@ App.views.dashboard = {
         <div class="row-title">${UI.esc(d.nhom.name)}${d.nhom.coSo ? ` · ${UI.esc(d.nhom.coSo.name)}` : ''}</div>
         <div class="row-sub">${UI.esc(UI.fmtDate(d.ngay))} · ${co}</div>
         <div class="mt-8">${this.dongDem(d.dem, d.phanHe, d.truongNghi)}</div>
-        <div class="hn-viec" style="margin-top:4px">${this.nutViec(d)}</div>
+        <div class="hn-viec" style="margin-top:4px">${this.nutViec(d, anNhom)}</div>
       </div>
       <div class="card">
         ${d.be.length
