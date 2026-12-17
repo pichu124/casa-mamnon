@@ -23,6 +23,10 @@ function todayStr() {
 }
 
 function unreadNotifications(user) {
+  // Chức vụ không mở được màn Thông báo (Kế toán, Nhân sự…) thì không có số:
+  // đếm tin họ không bao giờ đọc được là chuông đỏ mãi không tắt.
+  const api = db.apiChoPhep(user);
+  if (api !== null && !api.includes('/api/notifications')) return 0;
   return unreadCuaTruong(user) + tbb.demChuaDoc(user) + tbnv.demChuaDoc(user);
 }
 
