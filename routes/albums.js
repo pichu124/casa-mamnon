@@ -404,18 +404,41 @@ function traBeTrongAlbum(the) {
 // đúng, vừa giữ được lòng tin, vừa là cách phụ huynh nhắc cô nhanh nhất.
 //
 // KHÔNG nói nhà nào từ chối. Đó là chuyện riêng của gia đình đó.
-function nhacChoPhuHuynh(tatCaAnh, anhXemDuoc, classId) {
-  const con = (tatCaAnh || []).length - (anhXemDuoc || []).length;
+//
+// "Nhắn cô" CHỈ cho ảnh CHƯA gắn thẻ (Đ289): ảnh đã gắn thẻ mà vẫn ẩn là vì có
+// bé khác trong ảnh chưa được đồng ý — cô gắn lại cũng không làm nó hiện, và
+// xui gia đình hỏi cô là bắt cô giải thích chuyện riêng của một nhà khác.
+function nhacChoPhuHuynh(tatCaAnh, anhXemDuoc, classId, the) {
+  const thay = new Set((anhXemDuoc || []).map(a => a.id));
+  const an = (tatCaAnh || []).filter(a => !thay.has(a.id));
   // Phải hỏi bản TỪNG HỌC — cùng bản mà bộ lọc ảnh đang dùng. Hỏi bản chỉ nhìn
   // hiện tại thì sau chuyển năm học, ảnh của album năm cũ vẫn bị ẩn (bộ lọc
   // nhớ lời từ chối của bé đã rời nhóm) nhưng lời giải thích thì im bặt —
   // phụ huynh thấy album vơi đi mà không một dòng nói vì sao.
-  if (con <= 0 || !db.coBeTuChoiChiaSeTungHoc(classId)) return {};
-  return {
-    nhacChoPhuHuynh: `Album này còn ${con} ảnh chưa hiện với gia đình. `
+  if (!an.length || !db.coBeTuChoiChiaSeTungHoc(classId)) return {};
+  const chuaGan = an.filter(a => !(the.get(a.id) || []).length).length;
+  const daGan = an.length - chuaGan;
+  const loi = [];
+  if (chuaGan) {
+    loi.push(`Album này còn ${chuaGan} ảnh chưa hiện với gia đình. `
       + 'Trong nhóm có bé mà gia đình chưa đồng ý chia sẻ ảnh, nên cô cần đánh dấu '
-      + 'bé nào có trong từng tấm trước khi ảnh hiện ra. Gia đình nhắn cô một câu là được ạ.',
-  };
+      + 'bé nào có trong từng tấm trước khi ảnh hiện ra. Gia đình nhắn cô một câu là được ạ.');
+  }
+  if (daGan) {
+    loi.push(`${chuaGan ? 'Ngoài ra còn' : 'Album này còn'} ${daGan} ảnh có bé khác trong ảnh, `
+      + 'nên nhà trường chưa chia sẻ được với gia đình.');
+  }
+  return { nhacChoPhuHuynh: loi.join(' ') };
+}
+
+// Số ảnh của album là bản chép câu chuyện Hành trình — chú thích là câu chuyện
+// cô kể riêng cho nhà MỘT bé (lớp 3). Hỏi bất kể công tắc Hành trình: tắt phân
+// hệ không làm những tấm ấy rời album. Bảng chưa từng được dựng = chưa có tấm nào.
+function soAnhCauChuyen(albumId) {
+  if (!db.count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'hanhtrinh_album'")) return 0;
+  return db.count(`SELECT COUNT(*) FROM hanhtrinh_album h
+                     JOIN album_photos p ON p.id = h.photoId
+                    WHERE p.albumId = ?`, [albumId]);
 }
 
 // "2 ảnh, 1 video" — lời nhắc không gọi video là ảnh (Đ262a).
@@ -891,7 +914,7 @@ module.exports = (app) => {
       ...(req.user.role === 'parent'
         ? (cheDo === 'theo-the'
           ? { nhacChoPhuHuynh: 'Album này cô gắn thẻ từng bé: gia đình chỉ thấy những tấm có con mình. Ảnh cô chưa gắn thẻ thì chưa hiện với nhà nào.' }
-          : nhacChoPhuHuynh(tatCaAnh, album.photos, album.classId))
+          : nhacChoPhuHuynh(tatCaAnh, album.photos, album.classId, the))
         : nhacGanThe(tatCaAnh, album.classId, the)),
     });
   });
@@ -1446,6 +1469,24 @@ module.exports = (app) => {
     }
     const cu = cheDoCua(album.id);
     if (cu === moi2) return res.json({ cheDo: cu, doiGi: 'khong-doi' });
+
+    // ẢNH CÂU CHUYỆN RIÊNG KHÔNG ĐI THEO ALBUM RA NGOÀI (Đ289).
+    //
+    // `chanThemTuCauChuyen` và đường kể của cô chỉ chặn lúc THÊM. Đổi album theo
+    // thẻ đang có ảnh câu chuyện sang phạm vi khác là mọi nhà mở được album đọc
+    // nguyên văn câu chuyện cô kể riêng cho nhà một bé (nhà trường chốt A15:
+    // album Hành trình chỉ chia sẻ cho phụ huynh của bé ấy). "Chỉ những nhà cô
+    // chọn" cũng chặn: nhà được chọn chưa chắc là nhà của bé.
+    if (cu === 'theo-the') {
+      const soAnh = soAnhCauChuyen(album.id);
+      if (soAnh) {
+        return res.status(400).json({
+          error: `Album này đang có ${soAnh} ảnh câu chuyện riêng cô kể cho gia đình một bé, `
+            + 'nên chưa mở cho nhà khác xem được. Cô gỡ các ảnh đó khỏi album trước, '
+            + 'hoặc đăng ảnh chung vào một album mới để cả nhóm cùng xem.',
+        });
+      }
+    }
 
     // MỞ RỘNG RA NGOÀI NHÓM THÌ PHẢI CÓ LỜI KỂ (Đ197, việc 32).
     //
