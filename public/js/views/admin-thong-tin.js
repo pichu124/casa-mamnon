@@ -915,6 +915,8 @@ Vẫn nhận bé này?`)) {
           <option value="">— Chưa ghi —</option>
           <option value="Nam" ${s.gender === 'Nam' ? 'selected' : ''}>Nam</option>
           <option value="Nữ" ${s.gender === 'Nữ' ? 'selected' : ''}>Nữ</option>
+          ${s.gender && !['Nam', 'Nữ'].includes(s.gender)
+    ? `<option value="${UI.esc(s.gender)}" selected>${UI.esc(s.gender)} (như đã lưu)</option>` : ''}
         </select>
       </div>
       <div class="field"><label>Địa chỉ</label><input id="ad-hs-dc" value="${UI.esc(s.address || '')}"></div>

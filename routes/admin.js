@@ -111,6 +111,18 @@ function lay(row, ...ten) {
   return '';
 }
 
+// Giới tính gõ trong tệp nhập: "nữ", "NAM", "trai", "F", chữ dựng kiểu NFD…
+// đều đưa về đúng "Nam" / "Nữ". Lưu thô thì phiếu Sửa hồ sơ (chỉ có Nam / Nữ)
+// không nhận ra, gửi lại ô trống và hoặc bị chặn vì "sửa nhân thân", hoặc xoá
+// mất giới tính. Ô trống trả ''; không nhận ra thì null để dòng báo lỗi.
+function gioiTinhChuan(g) {
+  const t = csv.boDau(g);
+  if (!t) return '';
+  if (['nam', 'trai', 'betrai', 'male', 'm', 'boy'].includes(t)) return 'Nam';
+  if (['nu', 'gai', 'begai', 'female', 'f', 'girl'].includes(t)) return 'Nữ';
+  return null;
+}
+
 module.exports = (app) => {
   // ---------- Tổng quan ----------
   // ---- Cơ sở ----
@@ -2641,8 +2653,12 @@ module.exports = (app) => {
       // DÒNG VÍ DỤ CỦA TỆP MẪU (Đ261a — B3) không bao giờ là một bé thật.
       const viDu = csv.boDau(ma) === 'vidu' || csv.boDau(hoTen).includes('dongvidu');
 
+      const gioiTinhGoc = lay(row, 'Giới tính', 'Gioi tinh', 'gender');
+      const gioiTinh = gioiTinhChuan(gioiTinhGoc);
+
       const loi = [];
       if (!hoTen) loi.push('thiếu họ tên của bé');
+      if (gioiTinh === null) loi.push(`giới tính "${gioiTinhGoc}" chưa rõ — ghi Nam hoặc Nữ, hoặc để trống`);
       if (!tenLop) loi.push('thiếu nhóm lớp');
       if (!phHoTen) loi.push('thiếu họ tên phụ huynh');
       if (ns.loi) loi.push(ns.loi);
@@ -2735,7 +2751,7 @@ module.exports = (app) => {
         phEmail: lay(row, 'Email', 'Email phụ huynh', 'email'),
         ph2HoTen, ph2Sdt, ph2QuanHe,
         ngaySinh: ns.ngay,
-        gioiTinh: lay(row, 'Giới tính', 'Gioi tinh', 'gender'),
+        gioiTinh: gioiTinh || '',
         diaChi: lay(row, 'Địa chỉ', 'Dia chi', 'address'),
         // Hai cột KHÔNG bắt buộc và KHÔNG bao giờ làm dòng thành lỗi: mẫu sổ
         // của Phòng có chúng, nhưng tệp đầu năm của trường thì thường chưa
