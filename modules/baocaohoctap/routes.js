@@ -406,6 +406,18 @@ module.exports = (app, { db, modules }) => {
     return giaDinhThay(ban, duyet) ? 'da-cong-bo' : 'cho-ngay';
   }
 
+  // BÁO CÁO THÁNG LÀ BÁO CÁO CỦA MỘT THÁNG (lỗi baocao-xuat-2, review 17/12).
+  //
+  // Kỳ mặc định ở sổ nhóm là "ngày 1 tới hôm nay", nên mỗi ngày cô mở sổ là
+  // một kỳ khác. Tra bản tháng theo đúng (từ ngày, đến ngày) thì ngày 20/12 sổ
+  // không thấy bản cô soạn ngày 17/12, và bấm Soạn là đẻ bản thứ hai trống trơn.
+  // Nên bản tháng thuộc kỳ khi THÁNG của ngày cuối kỳ trùng nhau — cùng cách
+  // `dienSanTuKeHoach` chọn kế hoạch tháng. Loại khác vẫn tra đúng kỳ.
+  function cungKy(loai, tuNgay, denNgay) {
+    if (loai === 'thang') return { sql: 'substr(b.denNgay, 1, 7) = ?', thamSo: [denNgay.slice(0, 7)] };
+    return { sql: 'b.tuNgay = ? AND b.denNgay = ?', thamSo: [tuNgay, denNgay] };
+  }
+
   // Trạng thái một bản cho các sổ của cô (sổ theo kỳ, sổ Cambridge theo block).
   function trangThaiBan(x) {
     if (x) baoNeuToiNgay(x);   // tới ngày công bố thì báo gia đình (lười)
@@ -1061,11 +1073,14 @@ module.exports = (app, { db, modules }) => {
       const marks = dsBe.map(() => '?').join(',');
       const moiNhat = new Map();
       const tenMau = new Map();
+      // Báo cáo tháng gắn với THÁNG (`cungKy`), không với từng ngày của kỳ.
+      const ky = cungKy(loai, tuNgay, denNgay);
       for (const x of db.all('baocaohoctap_ban',
         `SELECT b.* FROM baocaohoctap_ban b
            JOIN baocaohoctap_mau m ON m.id = b.mauId
-          WHERE b.studentId IN (${marks}) AND b.tuNgay = ? AND b.denNgay = ? AND m.loai = ?`,
-        [...dsBe.map(b => b.id), tuNgay, denNgay, loai])) {
+          WHERE b.studentId IN (${marks}) AND ${ky.sql} AND m.loai = ?
+          ORDER BY b.denNgay, b.rowid`,
+        [...dsBe.map(b => b.id), ...ky.thamSo, loai])) {
         if (!moiNhat.has(x.mauId)) {
           moiNhat.set(x.mauId, mauMoiNhat(x.mauId));
           tenMau.set(x.mauId, (layMau(x.mauId) || {}).ten || '');
@@ -1221,12 +1236,15 @@ module.exports = (app, { db, modules }) => {
     if (chanNeuSaiChuongTrinh(res, req.user, studentId, mau)) return;
 
     // Kiểm trùng theo (bé, mẫu, kỳ) — khác mẫu thì là bản khác, kể cả cùng loại.
+    // Bản tháng: kỳ là THÁNG (`cungKy`); bản trùng đúng kỳ được ưu tiên.
     // "Cùng mẫu" gồm cả bản viết theo bản cũ của mẫu (Đ266 lưu thành bản mới):
     // mở lại bản ấy, không đẻ bản thứ hai.
     const goc = mauMoiNhat(mau.id);
+    const ky = cungKy(mau.loai, tuNgay, denNgay);
     const trongKy = db.all('baocaohoctap_ban',
-      'SELECT * FROM baocaohoctap_ban WHERE studentId = ? AND tuNgay = ? AND denNgay = ?',
-      [studentId, tuNgay, denNgay]);
+      `SELECT b.* FROM baocaohoctap_ban b WHERE b.studentId = ? AND ${ky.sql}
+        ORDER BY (b.tuNgay = ? AND b.denNgay = ?) DESC, b.denNgay, b.rowid`,
+      [studentId, ...ky.thamSo, tuNgay, denNgay]);
     const daCo = trongKy.find(x => x.mauId === mau.id) || trongKy.find(x => mauMoiNhat(x.mauId) === goc);
     if (daCo) {
       // MỞ LẠI cũng điền sẵn: kế hoạch có thể vừa được nhìn lại sau khi bản
