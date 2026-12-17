@@ -1771,7 +1771,17 @@ module.exports = (app, { db, modules }) => {
     if (b.cauChuyen !== undefined) patch.cauChuyen = chuoi(b.cauChuyen, TOI_DA_CAU_CHUYEN);
     if (b.cungConONha !== undefined) patch.cungConONha = chuoi(b.cungConONha, TOI_DA_NGAN);
 
-    db.update('hanhtrinh_quansat', cu.id, patch);
+    // Sửa chữ ngay trên câu chuyện ĐANG công bố: tấm ảnh đã lưu về album lấy
+    // câu chuyện làm chú thích, nên phải đổi theo trong cùng giao dịch — không
+    // thì gia đình đọc chữ mới ở Hành trình mà dưới ảnh album vẫn là chữ cô vừa
+    // sửa đi (cùng lý do với `datChuThichAnhAlbum` lúc kể lại, U23).
+    db.tx(() => {
+      db.update('hanhtrinh_quansat', cu.id, patch);
+      if (cu.congBoLuc && patch.cauChuyen !== undefined && !patch.studentId
+        && patch.cauChuyen !== cu.cauChuyen) {
+        datChuThichAnhAlbum(cu, patch.cauChuyen);
+      }
+    });
     // Đổi bé là thu lại công bố — bản chép ảnh gửi gia đình bé cũ cũng gỡ, cả
     // tấm đã lưu về album.
     if (patch.studentId) { goTepKe(cu.id); goAnhAlbum(cu.id); }

@@ -287,6 +287,22 @@ try {
   check('đường thoát 2: xoá ghi chép ở Hành trình', (await req('DELETE', `/api/hanhtrinh/${Q8}`, { cookie: GV })).status === 200);
   const m8 = await moCheDo(A8);
   check('... thì album mở cho cả nhóm được', m8.status === 200 && m8.data?.doiGi === 'mo-rong', m8);
+
+  // =========================================================================
+  console.log('\n[8] Cô sửa chữ ngay trên câu chuyện ĐANG công bố (không thu hồi) → chú thích ảnh ở album theo chữ mới');
+  const al9 = await req('POST', '/api/albums', { cookie: GV, body: { title: 'Sửa tại chỗ', cheDo: 'theo-the', photos: [{ dataUrl: ANH, caption: 'Ảnh chung' }] } });
+  const A9 = al9.data?.id;
+  const Q9 = await ghiQuanSat(GV, 'Bé rót nước');
+  check('cô kể và lưu ảnh về album', (await ke(Q9, 'SUA-CU: con rot nuoc', { albumId: A9 })).status === 200);
+  const P9 = docCsdl('SELECT photoId FROM hanhtrinh_album WHERE quanSatId = ?', Q9)[0]?.photoId;
+  const s9 = await req('PUT', `/api/hanhtrinh/${Q9}`, { cookie: GV, body: { cauChuyen: 'SUA-MOI: con tự rót nước' } });
+  check('cô sửa lỗi chính tả trên câu chuyện đang hiện', s9.status === 200, s9.data);
+  const anh9 = await anhCua(PH1, A9);
+  check('nhà bé An đọc chú thích theo chữ mới', anh9.find(p => p.id === P9)?.caption === 'SUA-MOI: con tự rót nước', anh9);
+  check('chữ cũ không còn dưới ảnh', !JSON.stringify(anh9).includes('SUA-CU'));
+  const s9b = await req('PUT', `/api/hanhtrinh/${Q9}`, { cookie: GV, body: { moTa: 'Bé rót nước (ghi thêm)' } });
+  check('đối chứng — sửa phần khác không đụng chú thích', s9b.status === 200
+    && dongAnh(P9)?.caption === 'SUA-MOI: con tự rót nước', dongAnh(P9));
 } finally {
   await sv.dungHan();
   donThuMucTam(DIR);
