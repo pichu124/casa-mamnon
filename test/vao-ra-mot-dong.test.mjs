@@ -21,10 +21,15 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import Database from 'better-sqlite3';
-import {
+
+// ĐỒNG HỒ THỬ GHIM 23:00 MỘT NGÀY THƯỜNG (Đ289): máy chủ nay từ chối giờ ra
+// về CHƯA TỚI, nên giờ ra của bài lấy đúng giờ vào máy chủ vừa đóng (xem mục
+// [1]). Ghim đồng hồ để giờ vào mẫu buổi sáng (07:xx) luôn là giờ đã qua.
+process.env.CASA_GIO_THU = '2026-12-16T23:00';
+const {
   thuMucTam, sinhDuLieu, taoQuanTri, dungMayChu, taoBoDem, taoReq, taoLogin,
   batPhanHe, GOC, HOM_NAY,
-} from './_chung.mjs';
+} = await import('./_chung.mjs');
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('vao-ra-mot-dong');
@@ -43,6 +48,7 @@ const co = (await login('giaovien', '123456')).cookie;
 const coKhac = (await login('giaovien2', '123456')).cookie;
 const NGAY = HOM_NAY();
 const THANG = NGAY.slice(0, 7);
+let GIO_RA = null;
 
 function phuHuynhCua(studentId) {
   const c = new Database(CSDL);
@@ -66,14 +72,14 @@ console.log('\n[1] Đường GHI giờ ra về — thứ trước đợt này ho
   check('đối chứng — cột checkOut đang RỖNG, đúng như trước đợt này',
     r.data.checkOut === null || r.data.checkOut === undefined, r.data.checkOut);
 
-  // GIỜ RA 23:5x CHỨ KHÔNG PHẢI MỘT GIỜ CHIỀU CỐ ĐỊNH (Đ253). Ngày không có
-  // dòng mẫu (thứ Bảy, Chủ nhật) thì giờ vào của bé là lúc bài này chạy, và
-  // máy chủ nay từ chối giờ ra sớm hơn giờ vào — "16:45" làm bài này đỏ mỗi
-  // lần chạy cuối tuần sau 16h45.
+  // GIỜ RA = GIỜ VÀO MÁY CHỦ VỪA ĐÓNG, KHÔNG PHẢI MỘT GIỜ CỐ ĐỊNH. Máy chủ từ
+  // chối giờ ra sớm hơn giờ vào (Đ253) và giờ ra chưa tới (Đ289); giờ ra bằng
+  // giờ vào thì luôn nhận, chạy bài lúc nào cũng vậy.
+  GIO_RA = r.data.checkIn;
   r = await req('POST', '/api/attendance/ra-ve',
-    { cookie: co, body: { studentId: 's1', date: NGAY, gio: '23:58' } });
-  check('GHI ĐƯỢC GIỜ RA VỀ', r.status === 200 && r.data.gio === '23:58', `${r.status} ${r.data?.error || ''}`);
-  check('…và dòng điểm danh nay MANG giờ ấy', r.data.record && r.data.record.checkOut === '23:58',
+    { cookie: co, body: { studentId: 's1', date: NGAY, gio: GIO_RA } });
+  check('GHI ĐƯỢC GIỜ RA VỀ', r.status === 200 && r.data.gio === GIO_RA, `${r.status} ${r.data?.error || ''}`);
+  check('…và dòng điểm danh nay MANG giờ ấy', r.data.record && r.data.record.checkOut === GIO_RA,
     r.data?.record?.checkOut);
 
   // KHÔNG ĐỔI TRẠNG THÁI ĐIỂM DANH. Bấm nhầm nút ra về cho bé nghỉ thì dòng
@@ -114,7 +120,7 @@ console.log('\n[2] Ảnh lúc trả bé do LÕI ghi, và gia đình xem được
 let fileMoi = null;
 {
   let r = await req('POST', '/api/attendance/ra-ve',
-    { cookie: co, body: { studentId: 's1', date: NGAY, gio: '23:59', anh: ANH } });
+    { cookie: co, body: { studentId: 's1', date: NGAY, gio: GIO_RA, anh: ANH } });
   check('ghi được giờ ra kèm ảnh', r.status === 200 && r.data.anh && r.data.anh.file,
     `${r.status} ${r.data?.error || ''}`);
   fileMoi = r.data.anh && r.data.anh.file;

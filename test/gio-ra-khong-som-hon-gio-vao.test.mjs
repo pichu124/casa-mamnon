@@ -21,12 +21,19 @@
 //
 // GIỜ ĐƯỢC ĐẶT THẲNG VÀO BẢNG, không lấy theo đồng hồ lúc chạy: bài này phải
 // cho cùng kết quả lúc 7 giờ sáng và lúc 11 giờ đêm.
+//
+// ĐỒNG HỒ THỬ GHIM 23:00 (Đ289): máy chủ nay từ chối giờ ra về CHƯA TỚI, nên
+// giờ "17:10" của bài chỉ còn hợp lệ khi bây giờ đã qua 17:10. Ghim một ngày
+// thường lúc 23:00 thì mọi giờ trong bài đều là giờ đã qua, chạy lúc nào cũng
+// như nhau.
 import path from 'node:path';
 import fs from 'node:fs';
 import Database from 'better-sqlite3';
-import {
+
+process.env.CASA_GIO_THU = '2026-12-16T23:00';
+const {
   thuMucTam, sinhDuLieu, dungMayChu, taoBoDem, taoReq, taoLogin, HOM_NAY, ngay,
-} from './_chung.mjs';
+} = await import('./_chung.mjs');
 
 const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('gio-ra-khong-som-hon-gio-vao');
