@@ -725,7 +725,7 @@ App.views.health = {
       </div>
       <div class="field">
         <label>Ngày ghi nhận</label>
-        <input type="date" id="ht-date" value="${UI.todayStr()}">
+        <input type="date" id="ht-date" value="${UI.todayStr()}" max="${UI.todayStr()}">
         <div class="hint">Mặc định hôm nay. Đổi lại khi nhập kết quả khám định kỳ đã làm trước đó.</div>
       </div>
       ${this.hopHoiSuaLai('ht-c')}
@@ -827,7 +827,7 @@ App.views.health = {
         <div class="field"><label>Cân nặng (kg)</label><input type="text" id="ht-s-weight" inputmode="decimal" autocomplete="off" value="${UI.esc(r.weight ?? '')}"></div>
         <div class="field" style="grid-column:1/-1"><label>Đánh giá thể trạng</label><input id="ht-s-bmi" value="${UI.esc(r.bmiNote || '')}" placeholder="VD: phát triển bình thường"></div>
       </div>
-      <div class="field"><label>Ngày ghi nhận</label><input type="date" id="ht-s-date" value="${UI.esc(r.date)}"></div>
+      <div class="field"><label>Ngày ghi nhận</label><input type="date" id="ht-s-date" value="${UI.esc(r.date)}" max="${UI.todayStr()}"></div>
       <button class="btn primary block" id="ht-s-luu">${UI.icon('check', 18)} Lưu thay đổi</button>
     `, 'Sửa ghi nhận y tế');
 
