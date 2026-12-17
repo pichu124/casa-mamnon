@@ -59,6 +59,12 @@ module.exports = (app, { db, modules }) => {
     } catch (_) { /* việc phụ: hỏng thì khoản về mặc định, không làm hỏng lượt ghi */ }
     return ma;
   }
+  // Một câu từ chối cho cả đường một bé lẫn đường ghi sổ hàng loạt.
+  function tuChoiLoai(res) {
+    return res.status(400).json({
+      error: `Loại khoản thu chỉ có: ${LOAI_KHOAN.map(x => x[1]).join(' · ')}`,
+    });
+  }
 
   const ngay = require('../../lib/ngay');
   const { requireRole } = require('../../lib/auth');
@@ -132,6 +138,7 @@ module.exports = (app, { db, modules }) => {
   // Tên hiện trên màn cho nhóm giả ấy. Một chỗ duy nhất để hai bảng không gọi
   // khác tên nhau.
   const TEN_CHUA_XEP_NHOM = 'Chưa xếp nhóm';
+  const TEN_DA_NGHI_CON_NO = 'Đã nghỉ học — còn khoản chưa nộp';
 
   // CHUẨN HOÁ KHI SO, GIỮ NGUYÊN KHI GHI — MỘT LUẬT CHO CẢ HAI ĐƯỜNG GHI SỔ.
   //
@@ -206,7 +213,13 @@ module.exports = (app, { db, modules }) => {
     // thần ba lớp dữ liệu của CLAUDE.md.
     //
     // Và cũng KHÔNG trả `taoBoi`: tên người đặt ưu đãi là việc nội bộ.
-    const uuDaiCuaBe = db.all('hocphi_uudai',
+    //
+    // CHỈ GIA ĐÌNH CỦA BÉ VÀ NGƯỜI ĐỌC ĐƯỢC BẢNG ƯU ĐÃI (Đ289, an-hocphi-1).
+    // `canAccessStudent` mở đường này cho cả văn phòng và cô, mà tên ưu đãi
+    // mang hoàn cảnh của nhà ("hộ nghèo"). Không lọc ở đây thì văn phòng chọn
+    // lần lượt từng bé là gom lại được đúng bảng mà `docUuDaiDuoc` đã đóng.
+    const xemUuDai = req.user.role === 'parent' || docUuDaiDuoc(req.user);
+    const uuDaiCuaBe = !xemUuDai ? [] : db.all('hocphi_uudai',
       `SELECT id, ten, kieu, giaTri, tuNgay, denNgay, taoLuc FROM hocphi_uudai
          WHERE studentId = ?
            AND id NOT IN (SELECT uuDaiId FROM hocphi_uudai_go)
@@ -335,11 +348,7 @@ module.exports = (app, { db, modules }) => {
       taoLuc: new Date().toISOString(),
     };
     const loaiXin = String((req.body || {}).loai || LOAI_MAC_DINH);
-    if (!MA_LOAI_KHOAN.includes(loaiXin)) {
-      return res.status(400).json({
-        error: `Loại khoản thu chỉ có: ${LOAI_KHOAN.map(x => x[1]).join(' · ')}`,
-      });
-    }
+    if (!MA_LOAI_KHOAN.includes(loaiXin)) return tuChoiLoai(res);
     db.tx(() => {
       db.insert('hocphi_khoan', rec);
       ghiLoai(rec.id, loaiXin);
@@ -384,6 +393,11 @@ module.exports = (app, { db, modules }) => {
     if (hanNop && !/^\d{4}-\d{2}-\d{2}$/.test(hanNop)) {
       return res.status(400).json({ error: 'Hạn nộp chưa đúng dạng, ví dụ đúng: 2026-09-10' });
     }
+    // LOẠI CỦA KHOẢN (Đ289, vai-quan-ly-4): bản trước bỏ qua `loai` ở đường
+    // này, nên "Tiền ăn" ghi cho cả nhóm thành "Học phí" và bị tính vào phần
+    // được ưu đãi — trái luật Đ199 "ưu đãi chỉ áp trên học phí".
+    const loai = String(b.loai || LOAI_MAC_DINH);
+    if (!MA_LOAI_KHOAN.includes(loai)) return tuChoiLoai(res);
 
     // Nhóm nằm trong phạm vi ghi sổ của đợt này.
     const trongTam = nhomCuaToi(req.user);
@@ -470,6 +484,7 @@ module.exports = (app, { db, modules }) => {
       };
       db.insert('hocphi_khoan', rec);
       db.insert('hocphi_dot_khoan', { khoanId: rec.id, dotId });
+      ghiLoai(rec.id, loai);
     }
     db.insert('hocphi_dot', {
       id: dotId,
@@ -486,11 +501,12 @@ module.exports = (app, { db, modules }) => {
     });
     });
     db.audit(req.user.id, 'hocphi-dot', dotId,
-      { pham, phamTen, kyThu, soTien: Math.round(tien), daTao: canTao.length, boQua: be.length - canTao.length });
+      { pham, phamTen, kyThu, soTien: Math.round(tien), loai, daTao: canTao.length, boQua: be.length - canTao.length });
 
     res.status(201).json({
       dotId,
       phamTen,
+      loai,
       tong: be.length,
       daTao: canTao.length,
       boQua: be.length - canTao.length,
@@ -523,7 +539,19 @@ module.exports = (app, { db, modules }) => {
       .map(s => ({ ...s, classId: '' }));
     be.push(...ngoaiNhom);
 
-    const ids = be.map(s => s.id);
+    // BÉ ĐÃ NGHỈ MÀ CÒN NỢ VẪN NẰM TRÊN SỔ (Đ289, an-hocphi-3). Hai danh sách
+    // trên chỉ lấy bé đang học, nên "Cho nghỉ", bảo lưu hay ra trường là món
+    // nợ biến khỏi sổ và tổng nợ tụt mà không ai bấm gì. Lấy riêng ở đây, KHÔNG
+    // đổi `beCuaNhom`: các đường ghi sổ hàng loạt đang dùng nó và phải tiếp tục
+    // chỉ ghi cho bé đang học. Phạm vi vẫn do `canAccessStudent` quyết.
+    const daNghi = db.all('students',
+      `SELECT DISTINCT s.id, s.name FROM students s
+         JOIN hocphi_khoan k ON k.studentId = s.id
+        WHERE s.active = 0 AND k.daNop = 0
+          AND k.id NOT IN (SELECT khoanId FROM hocphi_thuhoi)`)
+      .filter(s => db.canAccessStudent(req.user, s.id));
+
+    const ids = [...be, ...daNghi].map(s => s.id);
     const theoBe = new Map(ids.map(id => [id, { daNop: 0, chuaNop: 0, tienChuaNop: 0 }]));
     for (let i = 0; i < ids.length; i += 400) {
       const lo = ids.slice(i, i + 400);
@@ -575,6 +603,19 @@ module.exports = (app, { db, modules }) => {
             .map(s => ({ id: s.id, ten: s.name, ...theoBe.get(s.id) }))
             .sort((a, b) => String(a.ten).localeCompare(String(b.ten), 'vi')),
         }],
+      });
+    }
+    // Thẻ cuối cùng, chỉ gồm bé CÒN khoản chưa nộp trong kỳ đang lọc: thẻ này
+    // để đi thu, không phải danh sách bé đã nghỉ.
+    const daNghiConNo = daNghi
+      .map(s => ({ id: s.id, ten: s.name, daNghi: true, ...theoBe.get(s.id) }))
+      .filter(s => s.chuaNop > 0)
+      .sort((a, b) => String(a.ten).localeCompare(String(b.ten), 'vi'));
+    if (daNghiConNo.length) {
+      bang.push({
+        campusId: '',
+        ten: TEN_DA_NGHI_CON_NO,
+        nhom: [{ classId: '', ten: TEN_DA_NGHI_CON_NO, be: daNghiConNo }],
       });
     }
 
@@ -874,10 +915,23 @@ module.exports = (app, { db, modules }) => {
     const pham = db.phamViCoSo(user);
     return pham === null || pham === bp.campusId;
   }
+  // ĐỌC ĐƯỢC CHƯA CHẮC ĐÃ GHI ĐƯỢC (Đ289, an-hocphi-5). Biểu phí cả trường thì
+  // người khoá một cơ sở chỉ đọc: cho sửa là để họ đổi `campusId` thành cơ sở
+  // mình rồi sửa giá, tức lấy mất bản chung ban giám hiệu đang soạn.
+  function ghiDuocBieuPhi(user, bp) {
+    return trongPhamVi(user, bp) && (!!bp.campusId || db.phamViCoSo(user) === null);
+  }
+  function tuChoiBieuPhiChung(res) {
+    return res.status(403).json({
+      error: 'Biểu phí cho cả trường là việc của ban giám hiệu. Tài khoản này xem được, '
+        + 'và soạn được biểu phí riêng của cơ sở mình.',
+    });
+  }
 
   function goiBieuPhi(bp, user) {
     const dong = dongCuaBieuPhi(bp.id);
     const xin = xinMoDangCho(bp.id);
+    const ghiDuoc = ghiDuocBieuPhi(user, bp);
     return {
       ...bp,
       tenTrangThai: TEN_TRANG_THAI_BP[bp.trangThai] || bp.trangThai,
@@ -885,15 +939,15 @@ module.exports = (app, { db, modules }) => {
       tongTien: dong.reduce((t, d) => t + Number(d.soTien || 0), 0),
       // MÁY CHỦ NÓI RA QUYỀN, MÀN HÌNH KHÔNG TỰ ĐOÁN THEO VAI — nếp của Đ157.
       quyen: {
-        suaDuoc: bp.trangThai === 'nhap' && db.taoKhoanThuDuoc(user),
-        guiDuyetDuoc: bp.trangThai === 'nhap' && dong.length > 0 && db.taoKhoanThuDuoc(user),
+        suaDuoc: ghiDuoc && bp.trangThai === 'nhap' && db.taoKhoanThuDuoc(user),
+        guiDuyetDuoc: ghiDuoc && bp.trangThai === 'nhap' && dong.length > 0 && db.taoKhoanThuDuoc(user),
         duyetDuoc: bp.trangThai === 'cho-duyet' && db.duyetBieuPhiDuoc(user),
         // Người duyệt được thì không xin chính mình (Đ261e, R1-B15): họ có
         // `moKhoaDuoc` — cùng đường xin-mo, mở luôn, vẫn ghi lý do vào sổ.
-        xinMoDuoc: bp.trangThai === 'da-duyet' && !xin && db.taoKhoanThuDuoc(user) && !db.duyetBieuPhiDuoc(user),
-        moKhoaDuoc: bp.trangThai === 'da-duyet' && !xin && db.taoKhoanThuDuoc(user) && db.duyetBieuPhiDuoc(user),
+        xinMoDuoc: ghiDuoc && bp.trangThai === 'da-duyet' && !xin && db.taoKhoanThuDuoc(user) && !db.duyetBieuPhiDuoc(user),
+        moKhoaDuoc: ghiDuoc && bp.trangThai === 'da-duyet' && !xin && db.taoKhoanThuDuoc(user) && db.duyetBieuPhiDuoc(user),
         traLoiXinMoDuoc: !!xin && db.duyetBieuPhiDuoc(user),
-        chepDuoc: bp.trangThai === 'da-duyet' && db.taoKhoanThuDuoc(user),
+        chepDuoc: ghiDuoc && bp.trangThai === 'da-duyet' && db.taoKhoanThuDuoc(user),
       },
       xinMoDangCho: xin ? { id: xin.id, lyDo: xin.lyDo, xinLuc: xin.xinLuc, xinBoi: xin.xinBoi } : null,
     };
@@ -961,6 +1015,7 @@ module.exports = (app, { db, modules }) => {
     if (bp && !trongPhamVi(req.user, bp)) {
       return res.status(403).json({ error: 'Biểu phí này thuộc cơ sở khác' });
     }
+    if (bp && !ghiDuocBieuPhi(req.user, bp)) return tuChoiBieuPhiChung(res);
     if (bp && bp.trangThai !== 'nhap') {
       // ĐÂY LÀ CÁI KHOÁ, và câu từ chối phải nói ra đường đi tiếp.
       return res.status(403).json({
@@ -1028,6 +1083,7 @@ module.exports = (app, { db, modules }) => {
     const bp = bieuPhiCua(req.params.id);
     if (!bp) return res.status(404).json({ error: 'Không tìm thấy biểu phí này' });
     if (!trongPhamVi(req.user, bp)) return res.status(403).json({ error: 'Biểu phí này thuộc cơ sở khác' });
+    if (!ghiDuocBieuPhi(req.user, bp)) return tuChoiBieuPhiChung(res);
     if (bp.trangThai !== 'nhap') {
       return res.status(400).json({ error: 'Biểu phí này đã gửi rồi' });
     }
@@ -1065,9 +1121,13 @@ module.exports = (app, { db, modules }) => {
     if (!dongY && !yKien) {
       return res.status(400).json({ error: 'Trả lại thì ghi giúp kế toán một dòng vì sao nhé' });
     }
+    // TRẢ LẠI THÌ NỐI Ý KIẾN VÀO CUỐI GHI CHÚ, KHÔNG THAY CẢ Ô (Đ289,
+    // an-hocphi-6). Bản trước ghi đè, nên ghi chú kế toán gõ ("đã trừ phần
+    // đóng trước của 12 nhà") mất hẳn, và lần trả lại sau đè lý do lần trước.
+    const traLai = `Ban giám hiệu trả lại: ${yKien}`;
     db.update('hocphi_bieuphi', bp.id, dongY
       ? { trangThai: 'da-duyet', duyetBoi: req.user.id, duyetLuc: new Date().toISOString() }
-      : { trangThai: 'nhap', ghiChu: yKien ? `Ban giám hiệu trả lại: ${yKien}` : bp.ghiChu });
+      : { trangThai: 'nhap', ghiChu: bp.ghiChu ? `${bp.ghiChu} · ${traLai}` : traLai });
     db.audit(req.user.id, dongY ? 'hocphi-bieuphi-duyet' : 'hocphi-bieuphi-tra-lai', bp.id, { ten: bp.ten, yKien });
     res.json(goiBieuPhi(bieuPhiCua(bp.id), req.user));
   });
@@ -1078,6 +1138,7 @@ module.exports = (app, { db, modules }) => {
     const bp = bieuPhiCua(req.params.id);
     if (!bp) return res.status(404).json({ error: 'Không tìm thấy biểu phí này' });
     if (!trongPhamVi(req.user, bp)) return res.status(403).json({ error: 'Biểu phí này thuộc cơ sở khác' });
+    if (!ghiDuocBieuPhi(req.user, bp)) return tuChoiBieuPhiChung(res);
     if (bp.trangThai !== 'da-duyet') {
       return res.status(400).json({ error: 'Biểu phí này chưa khoá nên không cần xin mở' });
     }
@@ -1170,6 +1231,19 @@ module.exports = (app, { db, modules }) => {
     return (be && be.classId && db.campusOfClass(be.classId)) || '';
   }
 
+  // DÒNG DÙNG CHUNG (`campusId` rỗng) ÁP CHO MỌI CƠ SỞ CHƯA KHAI RIÊNG (Đ289,
+  // an-hocphi-2). Tài khoản bị khoá vào một cơ sở mà ghi được dòng ấy là đổi
+  // chỗ tiền của gia đình các cơ sở khác chạy về. Cùng luật với biểu phí:
+  // "biểu phí cho cả trường là việc của ban giám hiệu".
+  function chanDongChung(req, res, campusId) {
+    if (campusId || db.phamViCoSo(req.user) === null) return false;
+    res.status(403).json({
+      error: 'Tài khoản dùng chung cả trường là việc của ban giám hiệu toàn trường. '
+        + 'Tài khoản này chỉ khai được tài khoản nhận tiền của cơ sở mình.',
+    });
+    return true;
+  }
+
   // Tài khoản áp cho một cơ sở: dòng của chính cơ sở ấy, không có thì lùi về
   // dòng dùng chung cả trường (`campusId` rỗng).
   function taiKhoanCua(campusId) {
@@ -1220,6 +1294,10 @@ module.exports = (app, { db, modules }) => {
       nganHang: vietqr.NGAN_HANG,
       cuPhapMacDinh: CU_PHAP_MAC_DINH,
       doiDuoc: db.duyetBieuPhiDuoc(req.user),
+      // Dòng mà người này ghi vào: tài khoản khoá cơ sở ghi dòng của cơ sở
+      // mình, người toàn trường ghi dòng dùng chung. Máy chủ nói, màn hình
+      // không đoán — đoán sai là mời bấm một nút chắc chắn nhận 403.
+      campusIdGhi: pham,
       danhSach: thay.map(r => ({
         ...r,
         daDoiChieu: !!r.daDoiChieu,
@@ -1248,6 +1326,7 @@ module.exports = (app, { db, modules }) => {
     if (campusId && !db.canAccessCampus(req.user, campusId)) {
       return res.status(403).json({ error: 'Cơ sở này không thuộc phạm vi của tài khoản' });
     }
+    if (chanDongChung(req, res, campusId)) return;
     const maNganHang = String(b.maNganHang || '').trim();
     const soTaiKhoan = String(b.soTaiKhoan || '').trim();
     const chuTaiKhoan = String(b.chuTaiKhoan || '').trim();
@@ -1337,6 +1416,7 @@ module.exports = (app, { db, modules }) => {
     if (campusId && !db.canAccessCampus(req.user, campusId)) {
       return res.status(403).json({ error: 'Cơ sở này không thuộc phạm vi của tài khoản' });
     }
+    if (chanDongChung(req, res, campusId)) return;
     // BẮT NGƯỜI TẢI XÁC NHẬN ĐÃ QUÉT THỬ. App không đọc được nội dung bên trong
     // tấm ảnh, nên vế duy nhất còn lại là bắt người tải nói rõ mình đã tự quét
     // thử bằng app ngân hàng. Cùng vế với ô "đã đối chiếu" của số tài khoản.
@@ -1391,6 +1471,7 @@ module.exports = (app, { db, modules }) => {
     if (campusId && !db.canAccessCampus(req.user, campusId)) {
       return res.status(403).json({ error: 'Cơ sở này không thuộc phạm vi của tài khoản' });
     }
+    if (chanDongChung(req, res, campusId)) return;
     const cu = db.first('hocphi_qr_anh', 'SELECT * FROM hocphi_qr_anh WHERE campusId = ?', [campusId]);
     if (!cu) return res.status(404).json({ error: 'Chưa có ảnh mã QR nào để gỡ' });
     const luc = new Date().toISOString();
