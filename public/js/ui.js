@@ -100,13 +100,24 @@ window.UI = (() => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
     return new Date(s);
   }
+  // Ngày để HIỆN của một giá trị. Mốc giờ tuyệt đối (số mili giây, chuỗi ISO
+  // có phần giờ kèm múi `Z` / `+07:00`) đọc ngày theo giờ Việt Nam, cùng cách
+  // `fmtTime` đọc giờ — không thì "Thứ Tư, 16/12 lúc 06:30" trên máy đặt múi
+  // giờ nước ngoài cho tin gửi 06:30 sáng 17/12 (Đ289, lỗi nen-chung-4). Ngày
+  // thuần YYYY-MM-DD, đối tượng Date và chuỗi khác đi đường cũ của parseDate.
+  function ngayDeHien(s) {
+    const laMoc = typeof s === 'number'
+      || (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/.test(s));
+    const ngay = laMoc ? ngayVN(s) : '';
+    return parseDate(ngay || s);
+  }
   function fmtDate(s, opts = {}) {
-    const d = parseDate(s);
+    const d = ngayDeHien(s);
     const dd = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
     return opts.weekday === false ? dd : `${DOW[d.getDay()]}, ${dd}`;
   }
   function fmtDateShort(s) {
-    const d = parseDate(s);
+    const d = ngayDeHien(s);
     return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
   }
   // Mốc thời gian đầy đủ (ISO) → giờ phút. Theo GIỜ VIỆT NAM, xem khối đầu mục.
