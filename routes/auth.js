@@ -265,6 +265,16 @@ function tabQuanTriAnToan(user) {
   }
 }
 
+// Mã bộ dữ liệu (lib/bo-du-lieu.js), nạp NGAY LÚC GỌI trong khối bắt lỗi như
+// `tabQuanTriAnToan`: tệp hỏng hay bị gỡ thì `null`, đăng nhập vẫn chạy.
+function boDuLieuAnToan() {
+  try { return require('../lib/bo-du-lieu').maBoDuLieu(db); }
+  catch (err) {
+    console.error('[auth] Không đọc được mã bộ dữ liệu:', err && err.message);
+    return null;
+  }
+}
+
 // Gói dữ liệu trả về sau đăng nhập: người dùng + học sinh liên quan + lớp + trường.
 function mePayload(user) {
   if (user.mustChangePassword) return goiMatKhauTam(user);
@@ -341,6 +351,11 @@ function mePayload(user) {
       chucVu: user.role === 'admin' ? db.chucVu(user) : null,
       moHoSoBe: day,
       tabQuanTri: tabQuanTriAnToan(user),
+      // Mã bộ dữ liệu (Đ289 U19, lib/bo-du-lieu.js) — CHỈ THÊM trường. Hàng
+      // chờ Ghi nhanh và nháp Nhật ký trong máy gắn mã này, để nhà trường làm
+      // lại dữ liệu xong thì bài cũ mang mã `t1`, `s6` không lên nhầm người
+      // mới, bé mới cùng mã. Hỏng thì `null`: đăng nhập không được chết theo.
+      boDuLieu: boDuLieuAnToan(),
     },
     students,
     // Kèm cơ sở của từng nhóm (quan hệ ở bảng class_campus) — CHỈ THÊM trường,
