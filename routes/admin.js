@@ -2194,6 +2194,20 @@ module.exports = (app) => {
     // giai đoạn trước lần nghỉ của hồ sơ cũ — gia đình mất album nhóm cũ. Bé
     // đang nghỉ thì không có khoảng mở nào để đóng; `ghiNhanLai` mở khoảng mới.
     const nhanLai = !s.active && req.body.active !== undefined && !!req.body.active;
+    // NHẬN LẠI VÀO NHÓM ĐÃ ĐÓNG LÀ BÉ "ĐANG HỌC" MÀ KHÔNG AI THẤY (Đ289 —
+    // quantri-3). Chuyển năm đóng nhóm cũ mà không dời bé đang nghỉ (bảo lưu),
+    // nên nhận lại giữ nguyên nhóm là bé nằm trong nhóm không cô nào phụ
+    // trách, không vào sổ điểm danh, văn phòng cơ sở không tìm ra. Bắt chọn
+    // một nhóm đang mở, trước khi ghi bất cứ thứ gì.
+    if (nhanLai) {
+      const nhomSau = patch.classId !== undefined ? patch.classId : s.classId;
+      const c = nhomSau ? db.findClass(nhomSau) : null;
+      if (c && !c.active) {
+        return res.status(400).json({
+          error: `Nhóm ${c.name} đã đóng sau khi chuyển năm học. Xin chọn một nhóm đang mở cho bé đi học lại.`,
+        });
+      }
+    }
     if (patch.classId !== undefined && patch.classId !== s.classId && !nhanLai) {
       lsl.ghiChuyenLop(s.id, patch.classId, lsl.homNay());
     }

@@ -344,10 +344,32 @@ module.exports = (app) => {
     // "đóng chứ không mở" đã dùng ở routes/admin.js.
     const pham = phamViNhomLopKeCaDaDong(req.user);
     const rows = beRaTruongTrongPhamVi(pham);
-    res.json(db.withParents(rows).map(s => ({
-      ...s,
-      className: s.classId ? (db.findClass(s.classId) || {}).name || '' : '',
-    })));
+    // BÉ BẢO LƯU KHÔNG PHẢI BÉ RA TRƯỜNG (Đ289 — quantri-3).
+    //
+    // Bé bảo lưu cũng là `active = 0`, nên câu trên gom cả bé ấy. Chuyển năm
+    // không đưa bé đang nghỉ lên nhóm mới, nên sau lượt chuyển năm bé nằm
+    // trong nhóm đã đóng và đây là chỗ DUY NHẤT còn tìm ra bé. Giữ bé trong
+    // danh sách nhưng gắn nhãn, để màn hình tách riêng và cho chọn nhóm đang
+    // mở lúc bé đi học lại. Không trả `lyDo`: hay là chuyện sức khoẻ, chuyện nhà.
+    const baoLuu = new Map();
+    const ids = rows.map(s => s.id);
+    for (let i = 0; i < ids.length; i += LO_MA) {
+      const lo = ids.slice(i, i + LO_MA);
+      for (const r of db.all('hoc_sinh_bao_luu',
+        `SELECT studentId, tuNgay, duKienQuayLai FROM hoc_sinh_bao_luu
+          WHERE studentId IN (${lo.map(() => '?').join(',')})`, lo)) {
+        baoLuu.set(r.studentId, { tuNgay: r.tuNgay, duKienQuayLai: r.duKienQuayLai });
+      }
+    }
+    res.json(db.withParents(rows).map(s => {
+      const nhom = s.classId ? db.findClass(s.classId) : null;
+      return {
+        ...s,
+        className: (nhom && nhom.name) || '',
+        nhomDaDong: !!nhom && !nhom.active,
+        baoLuu: baoLuu.get(s.id) || null,
+      };
+    }));
   });
 
   // Lịch sử lớp của một học sinh qua các năm.
