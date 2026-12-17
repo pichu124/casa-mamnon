@@ -2946,7 +2946,8 @@ module.exports = (app) => {
     const pham = phamViNhom(req.user);
     const { rows, viDu } = tachDongViDu(phanTich(text, pham, req.user));
     if (!rows.length) return res.status(400).json({ error: viDu.length ? CHI_CO_VI_DU : 'Tệp không có dòng dữ liệu nào' });
-    const lopMoi = [...new Set(rows.filter(r => r.taoLopMoi).map(r => r.tenLop))];
+    // Chỉ những dòng đường ghi thật sẽ nhập: dòng lỗi bị bỏ qua thì không tạo nhóm nào.
+    const lopMoi = [...new Set(rows.filter(r => !r.loi.length && r.taoLopMoi).map(r => r.tenLop))];
     res.json({
       total: rows.length,
       loi: rows.filter(r => r.loi.length).length,
