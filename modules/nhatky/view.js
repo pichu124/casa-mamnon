@@ -736,7 +736,7 @@ App.views.nhatky = {
         : (g.canGo ? 'đã bỏ, gia đình còn thấy bản cũ'
           : (g.chuaGui ? (g.guiLuc ? 'đã sửa sau lần gửi trước' : 'chưa gửi') : `đã gửi ${UI.fmtTime(g.guiLuc)}`)))
         + (!b.nghiPhep ? ''
-          : (b.nghiPhep.nguon === 'diem-danh' ? ' · đã chấm nghỉ hôm nay' : ' · có đơn nghỉ hôm nay'));
+          : (b.nghiPhep.nguon === 'diemDanh' ? ' · đã chấm nghỉ hôm nay' : ' · có đơn nghỉ hôm nay'));
       return `
         <label class="list-row" style="gap:10px;align-items:flex-start;${coGi ? '' : 'opacity:.55'}">
           <input type="checkbox" class="nk-gui-be" value="${UI.esc(b.studentId)}" ${bat ? 'checked' : ''}
@@ -862,7 +862,7 @@ App.views.nhatky = {
     // thì cú "áp cả nhóm" điền luôn cho bé, và chiều tối mẹ đọc được "ăn hết
     // bát cơm, ngủ 11h30–14h" về đúng ngày con nằm nhà sốt.
     const nghi = b.nghiPhep;
-    const viNghi = nghi && nghi.nguon === 'diem-danh'
+    const viNghi = nghi && nghi.nguon === 'diemDanh'
       ? 'Bé đã được chấm nghỉ ở Điểm danh hôm nay' : 'Gia đình đã xin nghỉ hôm nay';
     const daiNghi = nghi ? `
       <div class="muted small" style="padding:0 2px 10px;line-height:1.6">

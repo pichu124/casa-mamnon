@@ -61,7 +61,7 @@ function cauNhacNghi(nhacNghi) {
   if (!nhacNghi.length) return {};
   const nguon = new Set(nhacNghi.map(x => x.nguon));
   const vi = nguon.size > 1 ? 'đang nghỉ hôm nay'
-    : (nguon.has('diem-danh') ? 'đã được chấm nghỉ ở Điểm danh hôm nay'
+    : (nguon.has('diemDanh') ? 'đã được chấm nghỉ ở Điểm danh hôm nay'
       : 'đã có đơn nghỉ được duyệt cho hôm nay');
   return {
     nhacNghiChu: `${nhacNghi.length} bé ${vi} `
@@ -352,7 +352,7 @@ module.exports = (app, { db, modules }) => {
       //
       // `null` = bé đi học bình thường. Màn hình phân biệt được "bé nghỉ" với
       // "cô chưa ghi", hai chuyện khác hẳn nhau. `nghiPhep.nguon` = 'don' (đơn
-      // đã duyệt) hoặc 'diem-danh' (cô đã chấm nghỉ, Đ289).
+      // đã duyệt) hoặc 'diemDanh' (cô đã chấm nghỉ, Đ289).
       nghiPhep: nghi || null,
       ...(hang || {}),
       // `daGhi` để màn hình phân biệt "cô chưa mở tới bé này" với "cô đã ghi

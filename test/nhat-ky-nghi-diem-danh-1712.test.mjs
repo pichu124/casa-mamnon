@@ -72,8 +72,8 @@ console.log('\n[1] Cô chấm Nghỉ CP và Nghỉ KP ở Điểm danh → Nhậ
   check('màn Nhật ký mở được', r.status === 200, r.status);
   check('bé chấm Nghỉ CP được đánh dấu đang nghỉ', !!be(HUY)?.nghiPhep, be(HUY)?.nghiPhep);
   check('và nói rõ nguồn là sổ điểm danh (không bịa ra một lá đơn)',
-    be(HUY)?.nghiPhep?.nguon === 'diem-danh', be(HUY)?.nghiPhep);
-  check('bé chấm Nghỉ KP cũng được đánh dấu đang nghỉ', be(KHOI)?.nghiPhep?.nguon === 'diem-danh', be(KHOI)?.nghiPhep);
+    be(HUY)?.nghiPhep?.nguon === 'diemDanh', be(HUY)?.nghiPhep);
+  check('bé chấm Nghỉ KP cũng được đánh dấu đang nghỉ', be(KHOI)?.nghiPhep?.nguon === 'diemDanh', be(KHOI)?.nghiPhep);
   check('bé đi học bình thường thì KHÔNG có dấu nghỉ', be(NGOC) && be(NGOC).nghiPhep === null, be(NGOC)?.nghiPhep);
 }
 
@@ -133,7 +133,7 @@ console.log('\n[4] Bé tới lớp muộn, cô sửa lại thành có mặt → 
   check('đối chứng — cô sửa được dòng điểm danh', s.status === 200, s.data);
   const { be } = await nhatKy();
   check('bé đã có mặt thì KHÔNG còn dấu nghỉ', be(HUY) && be(HUY).nghiPhep === null, be(HUY)?.nghiPhep);
-  check('bé vẫn chấm Nghỉ KP thì vẫn còn dấu', be(KHOI)?.nghiPhep?.nguon === 'diem-danh', be(KHOI)?.nghiPhep);
+  check('bé vẫn chấm Nghỉ KP thì vẫn còn dấu', be(KHOI)?.nghiPhep?.nguon === 'diemDanh', be(KHOI)?.nghiPhep);
 }
 
 // ===========================================================================
