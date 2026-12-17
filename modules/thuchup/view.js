@@ -108,9 +108,28 @@ App.views.thuchup = {
     };
   },
 
-  luuVaoMay(rec) { return this._viec('readwrite', kho => kho.put(rec)); },
+  // MỖI BÀI TRONG MÁY MANG TÊN NGƯỜI ĐÃ GHI (Đ289).
+  //
+  // Máy tính bảng ở lớp là máy dùng chung, và đăng xuất không tải lại trang.
+  // Bản cũ không ghi ai đã ghi bài: cô sau đăng nhập là đọc được nguyên ghi
+  // chú thô của cô trước (lớp 1 — "chỉ cô đã ghi"), có cả nút Sửa chữ, và
+  // hàng đợi tự gửi bài lên DƯỚI TÊN CÔ SAU — người ghi thật mất luôn bài mình.
+  //
+  // Nên mọi thứ vào kho trong máy đều mang `nguoiGhi`, và `dangCho()` — chỗ
+  // duy nhất màn hình, ô sửa chữ và hàng đợi đọc ra — chỉ trả bài của người
+  // đang đăng nhập. Bài của người khác nằm yên chờ chính người ấy; bài đời cũ
+  // chưa có `nguoiGhi` thì không rõ của ai nên không hiện, không gửi, KHÔNG xoá.
+  // Máy chủ chặn thêm một lớp: `nguoiGhi` khác người đang đăng nhập là 409.
+  _nguoi() { return (App.state && App.state.user && App.state.user.id) || null; },
+  _cuaToi(r) { const toi = this._nguoi(); return !!toi && r.nguoiGhi === toi; },
+  luuVaoMay(rec) {
+    const nguoiGhi = rec.nguoiGhi || this._nguoi();
+    if (!nguoiGhi) return Promise.reject(new Error('Chưa đăng nhập'));
+    return this._viec('readwrite', kho => kho.put({ ...rec, nguoiGhi }));
+  },
   xoaKhoiMay(id) { return this._viec('readwrite', kho => kho.delete(id)); },
-  dangCho() { return this._viec('readonly', kho => kho.getAll()); },
+  _caMay() { return this._viec('readonly', kho => kho.getAll()); },
+  dangCho() { return this._caMay().then(ds => ds.filter(r => this._cuaToi(r))); },
 
   // ---- Gửi lên máy chủ --------------------------------------------------
   // Chỉ xoá khỏi máy SAU KHI máy chủ xác nhận. Gửi được nhưng mất sóng trước khi
@@ -127,6 +146,7 @@ App.views.thuchup = {
           await API.post('/api/thuchup', {
             id: rec.id,
             studentId: rec.studentId,
+            nguoiGhi: rec.nguoiGhi,
             dataUrl: rec.dataUrl || null,
             note: rec.note || '',
             giay: rec.giay,
@@ -184,8 +204,9 @@ App.views.thuchup = {
           }
 
           // Mọi lỗi khác — mạng, quyền, máy chủ bận — thì GIỮ. Nhớ lại câu từ
-          // chối để màn hình nói được cho cô biết vì sao bài còn nằm chờ.
-          this._loiHangDoi = loi;
+          // chối để màn hình nói được cho cô biết vì sao bài còn nằm chờ —
+          // kèm tên người ghi, để cô sau trên cùng máy không đọc lời ấy.
+          this._loiHangDoi = { nguoiGhi: rec.nguoiGhi, loi };
           break;
         }
       }
@@ -205,7 +226,13 @@ App.views.thuchup = {
   },
 
   async render(root) {
-    const con = await this.dangCho().catch(() => []);
+    const caMay = await this._caMay().catch(() => []);
+    const con = caMay.filter(r => this._cuaToi(r));
+    // Bài của người khác trên máy dùng chung: chỉ nói CON SỐ, không nói chữ.
+    const cuaNguoiKhac = caMay.filter(r => r.nguoiGhi && !this._cuaToi(r)).length;
+    const chuaRo = caMay.filter(r => !r.nguoiGhi).length;
+    const loiCuaToi = this._loiHangDoi && this._loiHangDoi.nguoiGhi === this._nguoi()
+      ? this._loiHangDoi.loi : '';
     // Tách hai loại: bài còn hy vọng gửi được, và bài vô vọng vì gia đình đã
     // dừng hồ sơ học tập. Gộp chung thì con số "đang chờ" cứ tăng mãi và cô
     // không có cách nào biết bài nào cần mình xử lý.
@@ -291,16 +318,24 @@ App.views.thuchup = {
               <button class="btn sm outline" data-sua-may="${UI.esc(r.id)}">Sửa chữ</button>
             </div>`).join('')}
           ${cho.length > 20 ? `<div class="muted small mt-8">Đang hiện 20 bài đầu trong ${cho.length} bài.</div>` : ''}
-          ${this._loiHangDoi ? `
+          ${loiCuaToi ? `
           <!-- NÓI RA VÌ SAO BÀI CÒN NẰM CHỜ.
                Trước đây máy chủ từ chối là bài BIẾN MẤT không một chữ. Nay bài
                được giữ lại — nhưng giữ mà không nói thì cô lại tưởng app hỏng. -->
           <div class="row-sub" style="margin-top:6px;color:var(--warning)">
-            Lần gửi gần nhất chưa được: ${UI.esc(this._loiHangDoi)}
+            Lần gửi gần nhất chưa được: ${UI.esc(loiCuaToi)}
             <br>Bài ghi vẫn còn nguyên trong máy, không mất đi đâu cả.
           </div>` : ''}
           <button class="btn sm outline mt-8" id="tc-gui">Thử gửi ngay</button>
         </div>` : ''}
+
+      ${cuaNguoiKhac || chuaRo ? `
+        <div class="card"><div class="row-sub" style="line-height:1.6">
+          ${cuaNguoiKhac ? `Máy này còn ${cuaNguoiKhac} bài ghi của tài khoản khác. Bài chỉ gửi
+            lên khi chính người đã ghi đăng nhập lại trên máy này.` : ''}
+          ${chuaRo ? `Máy này còn ${chuaRo} bài ghi cũ chưa rõ của cô nào. App giữ nguyên,
+            không tự gửi lên và không tự xoá.` : ''}
+        </div></div>` : ''}
 
       ${thu && kq.soLan ? `
         <div class="stat-row">
