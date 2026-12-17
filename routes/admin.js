@@ -1229,6 +1229,10 @@ module.exports = (app) => {
     // cơ sở đó: cô mới đọc được hồ sơ bé của nhóm ấy, và người tạo biết mật
     // khẩu tạm của cô mới.
     if (classId && !duocChamNhom(req.user, classId)) return khongThuocCoSo(res, 'nhóm lớp');
+    // Gắn cô mới vào nhóm là việc của đường phân công cô — cùng chốt với
+    // đường chuyển nhóm và đường nhập danh sách cô. Thiếu chốt này thì Nhân sự
+    // (tạo được cô, không phân công được) vẫn đưa được cô vào một nhóm.
+    if (classId && chanNeuKhongGoiDuoc(req, res, '/api/admin/classes/:id/teachers', 'Phân công cô vào nhóm')) return;
     const daDung = new Set();
     const username = sinhTenDangNhap(name, phone, daDung);
     const matKhau = sinhMatKhau();

@@ -582,10 +582,10 @@ Object.assign(App.views.admin, {
         <select id="ad-gv-xung"><option value="Cô">Cô</option><option value="Thầy">Thầy</option></select></div>
       <div class="field"><label>Điện thoại</label><input id="ad-gv-sdt" placeholder="0903111222"></div>
       <div class="field"><label>Email</label><input id="ad-gv-email" type="email" placeholder="maianh@truong.edu.vn"></div>
-      <div class="field"><label>Phụ trách nhóm</label>
+      ${(d.quyenTaiKhoan || {}).phanCongCo ? `<div class="field"><label>Phụ trách nhóm</label>
         <select id="ad-gv-lop"><option value="">— Chưa phân công —</option>
           ${d.classes.map(c => `<option value="${UI.esc(c.id)}">${UI.esc(this.tenNhomKemCoSo(c))}</option>`).join('')}
-        </select></div>
+        </select></div>` : ''}
       <button class="btn primary block" id="ad-gv-luu">Tạo tài khoản</button>
     `, 'Thêm cô');
 
@@ -598,7 +598,7 @@ Object.assign(App.views.admin, {
           title: document.getElementById('ad-gv-xung').value,
           phone: document.getElementById('ad-gv-sdt').value.trim(),
           email: document.getElementById('ad-gv-email').value.trim(),
-          classId: document.getElementById('ad-gv-lop').value || null,
+          classId: (document.getElementById('ad-gv-lop') || {}).value || null,
         });
         UI.modal(`
           <p>Đã tạo tài khoản cho <b>${UI.esc(r.name)}</b>. Đọc thông tin sau cho cô:</p>
