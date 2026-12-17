@@ -740,7 +740,9 @@ App.views.attendance = {
     // có bé vẫn nằm trong một thẻ chung như trước.
     const theRieng = total && !this.ngayDaKhoa();
     // Ngày có bé không học (Đ263) thì không mời "Cả nhóm có mặt": đường ấy ghi
-    // cho MỌI bé của nhóm, kể cả bé không ai chờ tới — cô chấm từng bé.
+    // cho MỌI bé của nhóm, kể cả bé không ai chờ tới — cô chấm từng bé. Ngày
+    // cả nhóm không học (Đ289) cũng vậy: không bé nào để mà "cả nhóm có mặt".
+    const caNhomKhongHoc = !!total && this._roster.every(r => this.khongHoc(r));
 
     root.innerHTML = `
       ${this.theDauDiemDanh({
@@ -758,6 +760,7 @@ App.views.attendance = {
       ${this.theOSo()}
       ${this.theTruongNghi()}
       ${this.theNgayHoc()}
+      ${caNhomKhongHoc ? this.theKhongPhaiNgayHoc() : ''}
       ${this.theNgayDaKhoa()}
       ${this.theKetQuaChot()}
       ${this.theRaSoat()}
@@ -766,7 +769,7 @@ App.views.attendance = {
           ? coHoc.map(r => this.rosterRow(r)).join('') + this.theBeKhongHoc(khongHoc)
           : UI.emptyState('🎒', 'Nhóm chưa có bé nào')}
       </div>
-      ${theRieng && !khongHoc.length ? `
+      ${theRieng && !khongHoc.length && !caNhomKhongHoc ? `
       <div class="muted small" style="line-height:1.6;margin:0 2px 8px">
         Hôm nào không chụp ảnh được (máy hỏng, mất mạng ở cổng) thì ghi tay một lượt:
       </div>
@@ -827,12 +830,12 @@ App.views.attendance = {
     const dem = (dung) => this._roster.filter(dung).length;
     const cua = (...cacTrangThai) => (x) => !!x.record && cacTrangThai.includes(x.record.status);
     // Bé không học hôm nay mà chưa có dòng thì không phải "chưa điểm danh" —
-    // không ai chờ bé ấy tới (Đ263).
-    const tach = this.ngayTach();
+    // không ai chờ bé ấy tới (Đ263). Kể cả ngày CẢ NHÓM không học (Đ289):
+    // danh sách không tách, nhưng ô đếm vẫn không đếm bé nào như thế.
     const o = [
       ['att-so-toi', 'dd-la', dem(cua('present', 'late')), 'Đã tới lớp'],
       ['att-so-phep', 'dd-duong', dem(cua('absent_excused')), 'Nghỉ có phép'],
-      ['att-so-chua', 'dd-xam', dem(x => !x.record && !(tach && this.khongHoc(x))), 'Chưa điểm danh'],
+      ['att-so-chua', 'dd-xam', dem(x => !x.record && !this.khongHoc(x)), 'Chưa điểm danh'],
       ['att-so-kp', 'dd-cam', dem(cua('absent_unexcused')), 'Nghỉ không phép'],
     ].filter(([id, , n]) => id !== 'att-so-kp' || n > 0);
     return `<div class="dd-o-so${o.length > 3 ? ' dd-o-so-4' : ''}" id="att-o-so">${o.map(([id, mau, n, chu]) => `
@@ -943,6 +946,21 @@ App.views.attendance = {
       </div>`);
     }
     return ra.join('');
+  },
+
+  // NGÀY CẢ NHÓM KHÔNG HỌC (Đ289): thứ Bảy, Chủ nhật thường. Trang chủ đã nói
+  // từng bé "Không học hôm nay"; màn này phải nói cùng một điều, trước danh
+  // sách. Thẻ xám, không màu cảnh báo (QUY TẮC 2). Trường nghỉ đã có thẻ riêng.
+  theKhongPhaiNgayHoc() {
+    if (this._truongNghi) return '';
+    const laHomNay = this.date === UI.todayStr();
+    return `<div class="card" id="att-khong-phai-ngay-hoc" style="border-left:4px solid var(--line-strong)">
+      <div class="card-title">${UI.icon('calendar', 16)} ${laHomNay ? 'Hôm nay' : 'Ngày này'} không phải ngày học của nhóm</div>
+      <div class="muted small" style="line-height:1.7">
+        Không bé nào có ngày học ${laHomNay ? 'hôm nay' : 'ngày này'}, nên cô không cần điểm danh.
+        Bé nào vẫn tới trường thì cô chấm như mọi ngày.
+      </div>
+    </div>`;
   },
 
   // Kết quả lượt chốt sổ vừa bấm, kèm nguyên lời giải thích của máy chủ.
@@ -1340,12 +1358,41 @@ App.views.attendance = {
     return true;
   },
 
-  async goAnh(studentId) {
+  // GỠ ẢNH TỚI LỚP (Đ289). Ảnh là điểm danh (Đ131): chụp nhầm bé là bé ấy
+  // được ghi có mặt. Nên bé đang có mặt mà chưa về thì hỏi cô bé có thực sự
+  // tới lớp không — không đoán thay cô: gỡ một tấm mờ để chụp lại thì bé vẫn
+  // ở lớp. Bé đã về rồi thì gỡ ngay như trước.
+  async goAnh(studentId, boCoMat) {
+    const dong = (this._roster || []).find(x => x.student.id === studentId);
+    const rec = dong && dong.record;
+    if (boCoMat === undefined && rec && (rec.status === 'present' || rec.status === 'late') && !rec.checkOut) {
+      this.hoiGoAnh(dong);
+      return;
+    }
     try {
-      await API.del(`/api/attendance/anh?studentId=${encodeURIComponent(studentId)}&date=${encodeURIComponent(this.date)}`);
-      UI.toast('Đã gỡ ảnh', 'success');
+      const kq = await API.del(`/api/attendance/anh?studentId=${encodeURIComponent(studentId)}`
+        + `&date=${encodeURIComponent(this.date)}${boCoMat ? '&boCoMat=1' : ''}`);
+      UI.toast(kq && kq.boCoMat ? 'Đã gỡ ảnh và bỏ ghi có mặt' : 'Đã gỡ ảnh', 'success');
       App.route();
     } catch (e) { UI.toast(e.message || 'Chưa gỡ được ảnh', 'error'); }
+  },
+
+  hoiGoAnh({ student: s, record: rec }) {
+    UI.modal(`
+      <p style="line-height:1.6;margin-top:0">
+        Sổ đang ghi ${UI.esc(s.name)} có mặt${rec.checkIn ? ` từ ${UI.esc(rec.checkIn)}` : ''}.
+        Hôm nay bé có thực sự tới lớp không?
+      </p>
+      <button class="btn outline block mt-8" id="att-go-anh-giu">Bé có ở lớp — chỉ gỡ ảnh</button>
+      <button class="btn outline block mt-8" id="att-go-anh-bo">Bé chưa tới lớp — gỡ ảnh và bỏ ghi có mặt</button>
+      <div class="muted small mt-8" style="line-height:1.6">
+        Tin “đã tới lớp” kèm ảnh cũng rút khỏi thông báo của gia đình. Bỏ ghi có mặt thì bé về
+        “chưa điểm danh” như lúc sáng.
+      </div>
+      <button class="btn outline block mt-8" onclick="UI.closeModal()">Quay lại</button>
+    `, `Gỡ ảnh tới lớp — ${s.name}`);
+    document.getElementById('att-go-anh-giu').onclick = () => { UI.closeModal(); this.goAnh(s.id, false); };
+    document.getElementById('att-go-anh-bo').onclick = () => { UI.closeModal(); this.goAnh(s.id, true); };
   },
 
   // DÒNG MỘT BÉ TRONG NGÀY (Đ131): ẢNH LÀ ĐIỂM DANH.
