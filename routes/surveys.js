@@ -19,7 +19,7 @@ const TOI_DA_CAU_TRA_LOI = 1000;
 // trách", quản trị nhìn theo cơ sở, người tạo luôn thấy bản của mình.
 //
 // `taoBoLocXem` hỏi db MỘT lần cho người xem rồi trả về một hàm — đường danh
-// sách chạy nó trên tới 100 khảo sát mà không hỏi lại nhóm của người xem cho
+// sách chạy nó trên từng trang 100 khảo sát mà không hỏi lại nhóm của người xem cho
 // từng dòng. `visibleTo` giữ nguyên chữ ký cho các đường một-khảo-sát.
 //
 // GỬI RIÊNG VÀI GIA ĐÌNH (Đ260b): khảo sát có dòng ở `survey_nguoi_nhan` thì
@@ -252,10 +252,23 @@ module.exports = (app) => {
     // lịch sử khảo sát của trường.
     const soBe = req.user.role === 'parent' ? new Map() : new Map(db.all('survey_nguoi_nhan',
       'SELECT surveyId, COUNT(*) AS n FROM survey_nguoi_nhan GROUP BY surveyId').map(r => [r.surveyId, r.n]));
-    const list = db.all('surveys',
-      `SELECT * FROM surveys ORDER BY (status = 'open') DESC, createdAt DESC LIMIT ?`,
-      [GIOI_HAN_DANH_SACH])
-      .filter(taoBoLocXem(req.user))
+
+    // TRẦN ÁP SAU KHI LỌC, KHÔNG TRƯỚC (Đ289): cắt 100 dòng của cả trường rồi
+    // mới lọc theo người xem thì khi ba cơ sở có hơn 100 khảo sát đang mở mới
+    // hơn khảo sát của nhóm Chồi 2, gia đình nhóm ấy thấy danh sách trống dù
+    // huy hiệu vẫn báo chưa trả lời, và cô mất khảo sát chính mình gửi. Nên
+    // đọc từng trang, lọc, gom tới khi đủ trần hoặc hết bảng. `id` phá hoà để
+    // hai khảo sát cùng `createdAt` không bị lặp hay rơi giữa hai trang.
+    const loc = taoBoLocXem(req.user);
+    const thay = [];
+    for (let tu = 0; thay.length < GIOI_HAN_DANH_SACH; tu += GIOI_HAN_DANH_SACH) {
+      const trang = db.all('surveys',
+        `SELECT * FROM surveys ORDER BY (status = 'open') DESC, createdAt DESC, id DESC LIMIT ? OFFSET ?`,
+        [GIOI_HAN_DANH_SACH, tu]);
+      thay.push(...trang.filter(loc));
+      if (trang.length < GIOI_HAN_DANH_SACH) break;
+    }
+    const list = thay.slice(0, GIOI_HAN_DANH_SACH)
       .map(sv => ({
         id: sv.id,
         title: sv.title,
