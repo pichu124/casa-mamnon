@@ -5,8 +5,10 @@
 // 17:30 thứ Sáu việc hẹn giờ tự gửi tuần sau cho nhóm Lá 1 khi văn phòng mới
 // nạp Weekly Plan (Letter định nạp sáng thứ Bảy): tuần ấy được đánh dấu "Đã
 // gửi". Thứ Bảy nạp Letter thì dòng "Thiếu mẫu … Letter for Parent" biến mất,
-// nhưng Letter chưa tới gia đình nào. Màn Lịch dự kiến phải nói ra phần đã có
-// mẫu mà chưa gửi (`chuaGui`), để văn phòng bấm "Gửi ngay"; gửi xong thì thôi nói.
+// nhưng tới lượt tự gửi kế tiếp Letter mới đi (U21 — xem
+// test/cambridge-tu-gui-not-1712.test.mjs). Trong lúc ấy màn Lịch dự kiến phải
+// nói ra phần đã có mẫu mà chưa gửi (`chuaGui`), để văn phòng bấm "Gửi ngay"
+// nếu không muốn chờ; gửi xong thì thôi nói.
 //
 // Ngày cố định, giả giờ bằng CASA_GIO_THU: mọi lời gọi chạy trong tiến trình
 // con (cùng cách test/cambridge-lich-du-kien.test.mjs), nạp đúng lib/hen-gio.js
@@ -99,8 +101,7 @@ try {
   console.log('\n[2] Thứ Bảy 19/12 — văn phòng nạp nốt Letter EY2, EY3');
   const napLetter = [themMau('2026-12-19T08:00', 'thu-phu-huynh', '4-5', 3), themMau('2026-12-19T08:00', 'thu-phu-huynh', '5-6', 3)];
   check('đối chứng — nạp được hai Letter', napLetter.every(m => m === 201), napLetter);
-  chay('2026-12-19T17:31');
-  check('đối chứng — Letter chưa tới gia đình (tuần đã đánh dấu gửi)', baiTuMau('2026-12-21') === 'cambridge/4-5,cambridge/5-6', baiTuMau('2026-12-21'));
+  check('đối chứng — trước lượt tự gửi kế tiếp, Letter chưa tới gia đình', baiTuMau('2026-12-21') === 'cambridge/4-5,cambridge/5-6', baiTuMau('2026-12-21'));
   {
     const { o } = xemTuan('2026-12-19T18:00', '2026-12-21');
     check('dòng "Thiếu mẫu" đã hết (mẫu đã có)', (o?.thieu || []).length === 0, o?.thieu);
