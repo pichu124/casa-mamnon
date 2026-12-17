@@ -433,9 +433,24 @@ window.App = {
     }
     // Không chờ trình duyệt trả lời: nó chậm hay im thì đăng xuất vẫn đi tiếp.
     if (dangKy) Promise.resolve().then(() => dangKy.unsubscribe()).catch(() => {});
+    // YÊU CẦU ĐĂNG XUẤT KHÔNG TỚI ĐƯỢC MÁY CHỦ THÌ KHÔNG GIẢ NHƯ ĐÃ ĐĂNG XUẤT
+    // (Đ289, lỗi nen-chung-2). Cookie phiên là HttpOnly, chỉ máy chủ xoá được;
+    // hiện màn đăng nhập lúc ấy là để người dùng tưởng đã thoát rồi trả máy
+    // mượn, trong khi mở lại app là vào thẳng tài khoản cũ. Mất mạng hay máy
+    // chủ lỗi 5xx thì giữ nguyên màn và nói thật. Lỗi 4xx (phiên đã hết) thì
+    // coi như đã đăng xuất, như trước.
     try {
       await API.post('/api/auth/logout', dangKy && dangKy.endpoint ? { endpoint: dangKy.endpoint } : undefined);
-    } catch (_) {}
+    } catch (err) {
+      if (API.laMatMang(err)) {
+        UI.toast('Máy đang mất mạng nên chưa đăng xuất được. Có mạng rồi bấm Đăng xuất lại nhé.', 'error');
+        return;
+      }
+      if (err && err.status >= 500) {
+        UI.toast('Chưa đăng xuất được. Đợi một lát rồi bấm Đăng xuất lại nhé.', 'error');
+        return;
+      }
+    }
     this.state.user = null;
     location.hash = '';
     this.showLogin();
@@ -555,7 +570,9 @@ window.App = {
       const u = this.state.user;
       if (!u || u.role !== 'parent') return;
       if (!name || name === 'dashboard' || name === 'login' || name === 'setpassword') return;
-      const homNay = new Date().toISOString().slice(0, 10);
+      // Ngày của TRƯỜNG (giờ Việt Nam), như máy chủ ghi — ngày UTC thì từ 0h
+      // tới 7h sáng lượt xem bị coi là trùng với tối hôm trước (Đ289).
+      const homNay = UI.todayStr();
       const khoa = `qt:${homNay}:${name}`;
       if (localStorage.getItem(khoa)) return;
       // Dọn dấu của những ngày đã qua. Không dọn thì mỗi ngày để lại chừng hai
