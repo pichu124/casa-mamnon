@@ -456,6 +456,19 @@ function soAnhCauChuyen(albumId) {
                     WHERE p.albumId = ?`, [albumId]);
 }
 
+// Tấm nào của album là bản chép câu chuyện Hành trình (U22) — cùng sổ, cùng
+// luật như `soAnhCauChuyen`. Thẻ bé của tấm ấy quyết định nhà nào đọc được câu
+// chuyện, nên Album không gắn lại thẻ cho nó: đổi bé là việc của "Ghi nhầm bé"
+// ở Hành trình, nơi tấm ảnh và câu chuyện đi theo nhau.
+function anhCauChuyenCuaAlbum(albumId) {
+  if (!db.count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'hanhtrinh_album'")) return new Set();
+  return new Set(db.all('hanhtrinh_album', `SELECT h.photoId FROM hanhtrinh_album h
+                                              JOIN album_photos p ON p.id = h.photoId
+                                             WHERE p.albumId = ?`, [albumId]).map(r => r.photoId));
+}
+const LOI_GAN_LAI_ANH_CAU_CHUYEN = 'Ảnh này đi kèm câu chuyện của một bé. '
+  + "Muốn đổi bé, cô dùng 'Ghi nhầm bé' ở Hành trình nhé.";
+
 // "2 ảnh, 1 video" — lời nhắc không gọi video là ảnh (Đ262a).
 function demLoai(photos) {
   const video = (photos || []).filter(p => p && p.file && uploads.laVideo(p.file)).length;
@@ -895,9 +908,12 @@ module.exports = (app) => {
     const qx = quyenXoaAnh(req.user, album);
     const nguoiDang = !qx.tatCa && qx.cuaMinh ? nguoiDangCuaAlbum(album.id) : new Map();
     const tra = req.user.role === 'parent' ? null : traBeTrongAlbum(the);
+    // Người gắn thẻ cần biết tấm nào là ảnh câu chuyện để màn không mời đổi bé (U22).
+    const cauChuyen = quyen.ganThe ? anhCauChuyenCuaAlbum(album.id) : new Set();
     album.photos = locTheoThe(quaDongY, req.user, cheDo, the)
       .map(a => ({
         ...ganThemDanhSachBe(a, req.user, !!quyen.ganThe, tra),
+        ...(cauChuyen.has(a.id) ? { laAnhCauChuyen: true } : {}),
         xoaDuoc: qx.tatCa || (qx.cuaMinh && nguoiDang.get(a.id) === req.user.id),
         // Video máy chủ nén có ảnh bìa (Đ260f): ô lưới dùng làm poster.
         ...(uploads.biaCua(a.file) ? { coBia: true } : {}),
@@ -1408,6 +1424,10 @@ module.exports = (app) => {
     const photo = db.first('album_photos',
       `SELECT * FROM album_photos WHERE id = ? AND albumId = ?${boAnhDangCat('album_photos')}`, [req.params.photoId, album.id]);
     if (!photo) return res.status(404).json({ error: 'Không tìm thấy ảnh' });
+    // Ảnh câu chuyện (U22): gắn sang bé khác là nhà bé ấy đọc câu chuyện riêng.
+    if (anhCauChuyenCuaAlbum(album.id).has(photo.id)) {
+      return res.status(409).json({ error: LOI_GAN_LAI_ANH_CAU_CHUYEN });
+    }
 
     const xin = (req.body || {}).studentIds;
     if (!Array.isArray(xin)) return res.status(400).json({ error: 'Thiếu danh sách bé' });
@@ -1659,6 +1679,14 @@ module.exports = (app) => {
       `SELECT id FROM album_photos WHERE albumId = ? AND id IN (${marks})${boAnhDangCat('album_photos')}`, [album.id, ...anhXin]);
     if (anh.length !== anhXin.length) {
       return res.status(400).json({ error: 'Có ảnh không thuộc album này' });
+    }
+    // Cùng chốt với đường gắn một ảnh (U22). Chặn cả lượt, không gắn nửa chừng.
+    const cauChuyen = anhCauChuyenCuaAlbum(album.id);
+    if (anh.some(a => cauChuyen.has(a.id))) {
+      return res.status(409).json({
+        error: 'Trong những tấm cô chọn có ảnh đi kèm câu chuyện của một bé, nên chưa gắn thẻ được. '
+          + "Cô bỏ chọn tấm đó nhé — muốn đổi bé, cô dùng 'Ghi nhầm bé' ở Hành trình.",
+      });
     }
 
     // Bé nào VỪA được gắn thẻ lần đầu trong cả lượt — chỉ họ mới được báo. Gom
