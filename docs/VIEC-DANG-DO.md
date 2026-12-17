@@ -175,9 +175,13 @@ có đường nào đang lọt dữ liệu.
     ô "Áp cho cơ sở" bị khoá nên `public/js/views/leave.js` (`luuDot`) không gửi
     `campusId`, còn `routes/leave.js` (`coSoDatDuoc`) từ chối khi thiếu.
     `test/lich-nghi-truong.test.mjs` luôn gửi `campusId` nên không bắt được.
-  - **L27, L28, L31 (cần nhà trường xác nhận):** quản lý một cơ sở gỡ được máy nhận
-    thông báo / đổi khoá cho cả trường (`routes/push.js` `chiNguoiGiuKhoa`); thu hồi
-    được bài Cambridge "Cả trường"; xoá được Ghi nhanh và bấm "Kể cho gia đình" thay cô.
+  - **L27 (đã quyết 17/12, đã sửa Đ289):** quản lý một cơ sở chỉ thấy và gỡ được máy
+    nhận thông báo của người thuộc cơ sở mình (phụ huynh theo con đang học, cô theo
+    nhóm đang phụ trách, nhân viên theo cơ sở được gán); gỡ máy người ngoài nhận 403.
+    Đổi khoá cả trường chỉ hiệu trưởng / quản trị toàn trường, màn hình không hiện nút
+    đổi khoá cho người khoá cơ sở (`routes/push.js`, `test/day-quan-tri-co-so-1712*`).
+  - **L28, L31 (cần nhà trường xác nhận):** thu hồi được bài Cambridge "Cả trường";
+    xoá được Ghi nhanh và bấm "Kể cho gia đình" thay cô.
   - **L17 (chữ sai):** `scripts/ban-thu.js` ~285 và `docs/MAY-CHU-THU-ORACLE-APP2.md`
     ~270, ~564 ghi phuhuynh là mẹ "bé Ngọc (Lá 1)" — đúng là bé Nguyễn Bảo Nam.
 - **Rủi ro đã nêu ở Đ237, chờ quyết:** "buộc đổi mật khẩu lần đầu" chỉ chặn ở màn hình,

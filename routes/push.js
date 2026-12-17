@@ -86,6 +86,21 @@ function chiNguoiGiuKhoa(req, res) {
   return false;
 }
 
+// QUẢN LÝ MỘT CƠ SỞ CHỈ THẤY VÀ GỠ MÁY CỦA NGƯỜI THUỘC CƠ SỞ MÌNH (L27, Đ289 —
+// chủ dự án quyết 17/12). Trước đó đường quản trị đẩy chỉ hỏi chức vụ: quản lý
+// cơ sở 2 đọc được tên đăng nhập phụ huynh cơ sở 1 và tắt được máy của họ.
+//
+// Phụ huynh thuộc cơ sở có ÍT NHẤT MỘT con đang học ở đó — hỏi đúng luật quyền
+// của bé (`canAccessStudent`). Cô thuộc cơ sở của nhóm cô đang phụ trách. Nhân
+// viên quản trị thuộc cơ sở được gán; quản trị toàn trường không thuộc cơ sở
+// nào nên chỉ người toàn trường thấy.
+function thuocCoSoCua(nguoiXem, coSo, u) {
+  if (!u) return false;
+  if (u.role === 'parent') return db.studentsOf(u).some(be => db.canAccessStudent(nguoiXem, be.id));
+  if (u.role === 'teacher') return db.classIdsOfTeacher(u.id).some(c => db.campusOfClass(c) === coSo);
+  return u.role === 'admin' && db.campusOfUser(u.id) === coSo;
+}
+
 // Mốc tạo của phiên đang gọi (`sessions.createdAt`) — thứ nối một đăng ký đẩy
 // với phiên đăng nhập của máy đó (Đ255, xem `guiChoNguoi` ở lib/day.js).
 // `attachUser` đã đọc sẵn dòng phiên (Đ261b): bảng chỉ lưu mã băm của token,
@@ -148,10 +163,19 @@ module.exports = (app) => {
   // chỉ tự xoá khi dịch vụ đẩy trả 404/410.
   app.get('/api/push/quan-tri', requireRole('admin'), (req, res) => {
     if (chiNguoiGiuKhoa(req, res)) return;
-    res.json({
-      coGoiDay: day.coGoiDay(),
-      danhSach: day.danhSachDangKy({ soLuong: 200 }),
-    });
+    const coSo = db.phamViCoSo(req.user);
+    // Lọc SAU khi lấy cả trường, nên lấy rộng hơn rồi mới cắt 200: lấy 200 máy
+    // mới nhất của cả trường rồi lọc là quản lý cơ sở thiếu máy của mình.
+    let danhSach = day.danhSachDangKy({ soLuong: coSo === null ? 200 : 5000 });
+    if (coSo !== null) {
+      const nguoi = new Map();
+      const thuoc = (uid) => {
+        if (!nguoi.has(uid)) nguoi.set(uid, thuocCoSoCua(req.user, coSo, db.findUser(uid)));
+        return nguoi.get(uid);
+      };
+      danhSach = danhSach.filter(x => thuoc(x.userId)).slice(0, 200);
+    }
+    res.json({ coGoiDay: day.coGoiDay(), danhSach, doiKhoaDuoc: coSo === null });
   });
 
   // ĐỔI KHOÁ VAPID — việc hiếm, và tốn.
@@ -162,6 +186,12 @@ module.exports = (app) => {
   // Cài đặt ra bật lại — mà chẳng ai báo cho họ biết là phải làm thế.
   app.post('/api/push/doi-khoa', requireRole('admin'), (req, res) => {
     if (chiNguoiGiuKhoa(req, res)) return;
+    if (db.phamViCoSo(req.user) !== null) {
+      return res.status(403).json({
+        error: 'Đổi khoá thông báo ảnh hưởng tới mọi cơ sở, nên chỉ hiệu trưởng hoặc '
+          + 'quản trị toàn trường làm được. Xin liên hệ ban giám hiệu.',
+      });
+    }
     if (String((req.body || {}).xacNhan || '').trim() !== 'DOI KHOA') {
       return res.status(400).json({
         error: 'Đổi khoá là mọi máy đang bật thông báo phải bật lại từ đầu, kể cả '
@@ -181,6 +211,13 @@ module.exports = (app) => {
     if (!userId) return res.status(400).json({ error: 'Thiếu mã tài khoản' });
     const u = db.findUser(userId);
     if (!u) return res.status(404).json({ error: 'Không tìm thấy tài khoản này' });
+    const coSo = db.phamViCoSo(req.user);
+    if (coSo !== null && !thuocCoSoCua(req.user, coSo, u)) {
+      return res.status(403).json({
+        error: 'Người này không thuộc cơ sở của tài khoản đang dùng, nên không gỡ máy của họ '
+          + 'được. Xin nhờ ban giám hiệu làm giúp.',
+      });
+    }
     const r = day.xoaDangKyCua(userId);
     if (!r.ok) return res.status(400).json({ error: r.loi });
     db.audit(req.user.id, 'push-go-may', userId, { daXoa: r.daXoa });
