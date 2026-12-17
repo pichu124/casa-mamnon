@@ -471,10 +471,13 @@ App.views.thuchup = {
       return UI.toast('Cả nhóm đều đã dừng phần hồ sơ học tập — cô ghi ở Nhật ký ngày nhé', 'error');
     }
     // NHIỀU BÉ MỘT LƯỢT (Đ144, nhà trường 07/09: "ghi nhanh có thể tag tên
-    // nhiều trẻ cùng lúc"). `_beChon` là tập các bé đang chọn; `_be` giữ bé
-    // chọn gần nhất để lần sau mở lại vẫn sẵn bé đó như trước.
-    this._be = this._be && moDuoc.some(s => s.id === this._be) ? this._be : moDuoc[0].id;
-    this._beChon = new Set([this._be]);
+    // nhiều trẻ cùng lúc"). `_beChon` là tập các bé đang chọn.
+    //
+    // KHÔNG CHỌN SẴN BÉ NÀO (Đ289). Ô này bấm là CHỌN THÊM, nên chọn sẵn một bé
+    // (bé đầu danh sách, hay bé lần trước) thì cô chụp bé An, bấm "An" rồi Lưu
+    // là ra hai bản ghi — ảnh mặt An nằm cả trong hồ sơ của bé kia. Cùng cái
+    // bẫy Đ15 đã gỡ ở Hành trình. Chưa chọn bé thì `luu` nhắc, không lưu.
+    this._beChon = new Set();
 
     UI.modal(`
       ${dataUrl ? `<img src="${dataUrl}" alt=""
@@ -488,7 +491,7 @@ App.views.thuchup = {
               >${UI.esc(s.name)}${ngung ? ' 🔒' : ''}</button>`;
           }).join('')}
         </div>
-        <div class="hint" id="tc-be-dem">Đang chọn 1 bé.</div>
+        <div class="hint" id="tc-be-dem">Chưa chọn bé nào — cô bấm tên bé.</div>
         ${ds.some(s => this._ngungHoSo && this._ngungHoSo.has(s.id)) ? `
           <div class="hint">Bé có dấu 🔒 là gia đình đã dừng phần hồ sơ học tập.
           Cô vẫn ghi nhật ký ngày và vẫn nhắn tin với gia đình như thường.</div>` : ''}
@@ -507,7 +510,6 @@ App.views.thuchup = {
       // Bấm lại bé đang chọn là bỏ chọn — nhưng không bao giờ về rỗng.
       if (this._beChon.has(id) && this._beChon.size > 1) this._beChon.delete(id);
       else this._beChon.add(id);
-      this._be = id;
       [...hop.querySelectorAll('button')].forEach(x => {
         x.className = 'btn sm ' + (this._beChon.has(x.dataset.id) ? 'primary' : 'outline');
       });
@@ -521,6 +523,9 @@ App.views.thuchup = {
   },
 
   async luu(dataUrl) {
+    if (!this._beChon || !this._beChon.size) {
+      return UI.toast('Cô chọn bé trước rồi bấm Lưu nhé', 'error');
+    }
     const note = (document.getElementById('tc-note').value || '').trim();
     if (!dataUrl && !note) {
       return UI.toast('Cần một tấm ảnh hoặc một dòng ghi chú', 'error');
@@ -531,7 +536,7 @@ App.views.thuchup = {
     // bản ghi = một bé" (lớp 1 của hồ sơ học tập là của TỪNG bé — xoá, kéo sang
     // Hành trình, hay gia đình rút đồng ý đều theo từng bé). Chọn ba bé là ba
     // lượt gửi, cùng ảnh, cùng ghi chú, cùng số giây đo được.
-    const cacBe = [...(this._beChon && this._beChon.size ? this._beChon : [this._be])];
+    const cacBe = [...this._beChon];
     const recs = cacBe.map(studentId => ({
       id: this.maMoi(),
       studentId,

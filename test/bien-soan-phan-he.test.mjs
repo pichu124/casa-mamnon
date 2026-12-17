@@ -260,6 +260,8 @@ console.log('\n[4] Ghi nhanh — cô ghi một khoảnh khắc qua đúng nút t
   check('và hộp ghi hiện ảnh cô vừa chụp',
     await page.locator('#modal-overlay img').count() >= 1);
 
+  // Từ Đ289 hộp không chọn sẵn bé nào — cô bấm tên bé, đúng như khi đứng lớp.
+  await page.click('#tc-be button:has-text("Nguyễn Bảo An")');
   await page.fill('#tc-note', 'An tự xúc hết bát cơm, không cần cô nhắc');
   await page.click('#tc-luu');
   await page.waitForTimeout(2500);
