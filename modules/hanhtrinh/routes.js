@@ -889,7 +889,7 @@ module.exports = (app, { db, modules }) => {
   // Gỡ tấm ảnh đã chép về album (Đ144) của một quan sát. Gọi ở đổi bé và xoá:
   // tấm ảnh gắn thẻ bé cũ và lấy câu chuyện làm chú thích, để lại là nhà bé cũ
   // vẫn mở được. Dọn cả khi phân hệ Album đang tắt — bật lại là tấm ảnh hiện
-  // lại. Thu hồi không gọi: giới hạn L37 trong docs/HUONG-DAN-KIEM-THU.md.
+  // lại. Thu hồi không gọi: thu hồi chỉ cất tấm ảnh (`hanhtrinh_album_cat`).
   function goAnhAlbum(quanSatId) {
     const lk = db.first('hanhtrinh_album', 'SELECT photoId FROM hanhtrinh_album WHERE quanSatId = ?', [quanSatId]);
     if (!lk) return;
@@ -1991,6 +1991,8 @@ module.exports = (app, { db, modules }) => {
       db.tx(() => {
         db.update('hanhtrinh_quansat', r.id, patch);
         if (ke.nhom) db.upsert('hanhtrinh_quansat_nhom', { quanSatId: r.id, nhom: ke.nhom }, ['quanSatId']);
+        // Kể lại: tấm ảnh đã cất khi thu hồi (L37) hiện lại ở album cũ.
+        db.run('DELETE FROM hanhtrinh_album_cat WHERE quanSatId = ?', [r.id]);
         if (ke.gocDoi && ke.goc) db.upsert('hanhtrinh_quansat_goc', { quanSatId: r.id, goc: ke.goc }, ['quanSatId']);
         else if (ke.gocDoi) db.run('DELETE FROM hanhtrinh_quansat_goc WHERE quanSatId = ?', [r.id]);
         if (ke.tepMoi) db.insert('hanhtrinh_ke_tep', ke.tepMoi);
@@ -2073,7 +2075,18 @@ module.exports = (app, { db, modules }) => {
     if (!r) return res.status(404).json({ error: 'Không tìm thấy quan sát này' });
     if (!duocSua(req.user, r)) return res.status(403).json({ error: 'Không có quyền thu hồi' });
     if (!r.congBoLuc) return res.status(400).json({ error: 'Câu chuyện này chưa công bố' });
-    db.update('hanhtrinh_quansat', r.id, { congBoLuc: null, capNhatLuc: new Date().toISOString() });
+    const luc = new Date().toISOString();
+    db.tx(() => {
+      db.update('hanhtrinh_quansat', r.id, { congBoLuc: null, capNhatLuc: luc });
+      // Tấm đã chép về album (lúc kể, hoặc văn phòng thêm từ câu chuyện) lấy
+      // câu chuyện làm chú thích: CẤT khỏi album, giữ nguyên dòng và tệp (L37).
+      // Ghi cả khi phân hệ Album đang tắt — bật lại thì tấm ấy vẫn đang cất.
+      const lk = db.first('hanhtrinh_album', 'SELECT photoId FROM hanhtrinh_album WHERE quanSatId = ?', [r.id]);
+      if (lk && db.first('album_photos', 'SELECT id FROM album_photos WHERE id = ?', [lk.photoId])) {
+        db.run('INSERT OR IGNORE INTO hanhtrinh_album_cat (photoId, quanSatId, catLuc) VALUES (?, ?, ?)',
+          [lk.photoId, r.id, luc]);
+      }
+    });
     // Ảnh/video đã gửi kèm cũng rời màn gia đình — gỡ hẳn bản chép (Đ242B).
     goTepKe(r.id);
     db.audit(req.user.id, 'hanhtrinh-thu-hoi', r.studentId, { id: r.id });

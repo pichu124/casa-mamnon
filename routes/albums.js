@@ -109,10 +109,24 @@ function buildPhoto(input, index, user) {
   };
 }
 
+// TẤM ẢNH ĐANG CẤT VÌ CÂU CHUYỆN ĐÃ THU HỒI (L37). Thu hồi câu chuyện thì
+// Hành trình đánh dấu tấm chép về album (`hanhtrinh_album_cat`), không xoá dòng
+// hay tệp; mọi đường đọc ảnh ở đây bỏ tấm ấy như thể nó không có trong album.
+// Hỏi bất kể công tắc Hành trình, cùng lý do với `soAnhCauChuyen`: tắt phân hệ
+// không được làm câu chuyện cô đã rút về hiện lại. Bảng chưa từng được dựng =
+// không tấm nào đang cất.
+//
+// Trả về một vế SQL nối thêm vào câu đọc `album_photos`; `bang` là tên hoặc bí
+// danh của `album_photos` trong câu ấy.
+function boAnhDangCat(bang) {
+  if (!db.count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'hanhtrinh_album_cat'")) return '';
+  return ` AND NOT EXISTS (SELECT 1 FROM hanhtrinh_album_cat c WHERE c.photoId = ${bang}.id)`;
+}
+
 // Ảnh của một album, theo đúng thứ tự hiển thị.
 function photosOf(albumId) {
   return db.all('album_photos',
-    'SELECT * FROM album_photos WHERE albumId = ? ORDER BY position, rowid', [albumId]);
+    `SELECT * FROM album_photos WHERE albumId = ?${boAnhDangCat('album_photos')} ORDER BY position, rowid`, [albumId]);
 }
 
 // Ảnh của NHIỀU album một lượt — một câu thay vì một câu mỗi album.
@@ -127,7 +141,8 @@ function photosOfNhieu(albumIds) {
   if (!sach.length) return ra;
   const marks = sach.map(() => '?').join(',');
   for (const p of db.all('album_photos',
-    `SELECT * FROM album_photos WHERE albumId IN (${marks}) ORDER BY albumId, position, rowid`,
+    `SELECT * FROM album_photos WHERE albumId IN (${marks})${boAnhDangCat('album_photos')}
+      ORDER BY albumId, position, rowid`,
     sach)) {
     ra.get(p.albumId).push(p);
   }
@@ -533,7 +548,7 @@ function locTheoThe(photos, user, cheDo, beTrongAnh) {
 // của đường xem: mở được album, luật ảnh nhóm, và chế độ theo thẻ.
 function nhaThayAnh(album, be, photoIds) {
   const anh = db.all('album_photos',
-    `SELECT * FROM album_photos WHERE albumId = ? AND id IN (${photoIds.map(() => '?').join(',')})`,
+    `SELECT * FROM album_photos WHERE albumId = ? AND id IN (${photoIds.map(() => '?').join(',')})${boAnhDangCat('album_photos')}`,
     [album.id, ...photoIds]);
   if (!anh.length) return false;
   const cheDo = cheDoCua(album.id);
@@ -928,7 +943,7 @@ module.exports = (app) => {
       return res.status(403).json({ error: 'Không có quyền xem ảnh này' });
     }
     const photo = db.first('album_photos',
-      'SELECT * FROM album_photos WHERE id = ? AND albumId = ?', [req.params.photoId, album.id]);
+      `SELECT * FROM album_photos WHERE id = ? AND albumId = ?${boAnhDangCat('album_photos')}`, [req.params.photoId, album.id]);
     if (!photo) return res.status(404).json({ error: 'Không tìm thấy ảnh' });
 
     // ĐÂY MỚI LÀ CHỐT CHẶN THẬT SỰ CỦA LUẬT ẢNH NHÓM.
@@ -1334,7 +1349,8 @@ module.exports = (app) => {
 
     // CHÉP RA TỆP RIÊNG CỦA ALBUM, qua đúng phép kiểm định dạng và dung lượng
     // của kho ảnh. Xoá ảnh khỏi album không được động tới bản chép của Hành
-    // trình (gia đình còn xem ở đó), và thu hồi câu chuyện không gỡ ảnh album.
+    // trình (gia đình còn xem ở đó). Thu hồi câu chuyện thì Hành trình cất tấm
+    // này khỏi album (`boAnhDangCat`), kể lại thì nó hiện lại.
     let file = '';
     try {
       const duong = uploads.pathOf(t.file);
@@ -1390,7 +1406,7 @@ module.exports = (app) => {
       return res.status(403).json({ error: 'Chỉ cô phụ trách nhóm mới gắn thẻ được' });
     }
     const photo = db.first('album_photos',
-      'SELECT * FROM album_photos WHERE id = ? AND albumId = ?', [req.params.photoId, album.id]);
+      `SELECT * FROM album_photos WHERE id = ? AND albumId = ?${boAnhDangCat('album_photos')}`, [req.params.photoId, album.id]);
     if (!photo) return res.status(404).json({ error: 'Không tìm thấy ảnh' });
 
     const xin = (req.body || {}).studentIds;
@@ -1480,10 +1496,15 @@ module.exports = (app) => {
     if (cu === 'theo-the') {
       const soAnh = soAnhCauChuyen(album.id);
       if (soAnh) {
+        // Tấm đang cất (L37) vẫn tính: kể lại là nó hiện lại ở chính album này.
+        const soCat = soAnh - db.count(`SELECT COUNT(*) FROM hanhtrinh_album h
+          JOIN album_photos p ON p.id = h.photoId WHERE p.albumId = ?${boAnhDangCat('p')}`, [album.id]);
         return res.status(400).json({
           error: `Album này đang có ${soAnh} ảnh câu chuyện riêng cô kể cho gia đình một bé, `
             + 'nên chưa mở cho nhà khác xem được. Cô gỡ các ảnh đó khỏi album trước, '
-            + 'hoặc đăng ảnh chung vào một album mới để cả nhóm cùng xem.',
+            + 'hoặc đăng ảnh chung vào một album mới để cả nhóm cùng xem.'
+            + (soCat ? ` Trong đó có ${soCat} ảnh của câu chuyện cô đã thu hồi, đang được cất đi — `
+              + 'cô kể lại câu chuyện thì ảnh hiện lại ở album này.' : ''),
         });
       }
     }
@@ -1635,7 +1656,7 @@ module.exports = (app) => {
 
     const marks = anhXin.map(() => '?').join(',');
     const anh = db.all('album_photos',
-      `SELECT id FROM album_photos WHERE albumId = ? AND id IN (${marks})`, [album.id, ...anhXin]);
+      `SELECT id FROM album_photos WHERE albumId = ? AND id IN (${marks})${boAnhDangCat('album_photos')}`, [album.id, ...anhXin]);
     if (anh.length !== anhXin.length) {
       return res.status(400).json({ error: 'Có ảnh không thuộc album này' });
     }
@@ -1668,12 +1689,12 @@ module.exports = (app) => {
       return res.status(403).json({ error: 'Chỉ cô phụ trách nhóm hoặc người đã đăng ảnh này mới xóa được ảnh' });
     }
     const photo = db.first('album_photos',
-      'SELECT * FROM album_photos WHERE id = ? AND albumId = ?', [req.params.photoId, album.id]);
+      `SELECT * FROM album_photos WHERE id = ? AND albumId = ?${boAnhDangCat('album_photos')}`, [req.params.photoId, album.id]);
     if (!photo) return res.status(404).json({ error: 'Không tìm thấy ảnh' });
 
     db.remove('album_photos', photo.id);
     removeFiles([photo]);
-    res.json({ ok: true, remaining: db.count('SELECT COUNT(*) FROM album_photos WHERE albumId = ?', [album.id]) });
+    res.json({ ok: true, remaining: db.count(`SELECT COUNT(*) FROM album_photos WHERE albumId = ?${boAnhDangCat('album_photos')}`, [album.id]) });
   });
 
   // Xóa cả album kèm toàn bộ ảnh của nó.
@@ -1684,7 +1705,9 @@ module.exports = (app) => {
     if (!quyenAlbum(req.user, album).xoaAlbum) {
       return res.status(403).json({ error: 'Chỉ cô phụ trách nhóm, người tạo album hoặc quản trị mới xóa được album' });
     }
-    const photos = photosOf(album.id);
+    // Đọc thẳng, KHÔNG qua `photosOf`: tấm đang cất (L37) cũng đi theo album,
+    // bỏ sót là tệp ảnh mặt trẻ mồ côi trên đĩa.
+    const photos = db.all('album_photos', 'SELECT * FROM album_photos WHERE albumId = ?', [album.id]);
     db.remove('albums', album.id);   // ảnh trong bảng con tự xóa theo ràng buộc khóa ngoại
     removeFiles(photos);
     db.audit(req.user.id, 'album-delete', album.id, { title: album.title });

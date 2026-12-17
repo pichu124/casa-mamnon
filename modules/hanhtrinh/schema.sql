@@ -99,6 +99,21 @@ CREATE TABLE IF NOT EXISTS hanhtrinh_album (
 );
 CREATE INDEX IF NOT EXISTS hanhtrinh_album_theo_album ON hanhtrinh_album(albumId);
 
+-- TẤM ẢNH CỦA CÂU CHUYỆN ĐÃ THU HỒI, ĐANG CẤT KHỎI ALBUM (L37, chủ dự án duyệt
+-- 17/12).
+--
+-- Tấm chép về album lấy câu chuyện làm chú thích, nên thu hồi câu chuyện mà để
+-- tấm ảnh lại là gia đình vẫn đọc điều cô vừa rút về. Cất, KHÔNG xoá: dòng
+-- `album_photos` và tệp ảnh giữ nguyên, routes/albums.js bỏ qua tấm có dòng ở
+-- đây trên mọi đường đọc. Kể lại thì xoá dòng đánh dấu, đúng tấm ấy hiện lại.
+-- Có dòng = đang cất. Tấm bị xoá hẳn khỏi album thì dòng đi theo.
+CREATE TABLE IF NOT EXISTS hanhtrinh_album_cat (
+  photoId    TEXT PRIMARY KEY REFERENCES album_photos(id) ON DELETE CASCADE,
+  quanSatId  TEXT NOT NULL,
+  catLuc     TEXT
+);
+CREATE INDEX IF NOT EXISTS hanhtrinh_album_cat_theo_quan_sat ON hanhtrinh_album_cat(quanSatId);
+
 -- QUAN SÁT NÀY THUỘC CHƯƠNG TRÌNH NÀO (Đ195, việc 24).
 --
 -- Nhà trường (Câu 11): ba nhóm cô — cô phụ trách nhóm (Montessori), cô nước

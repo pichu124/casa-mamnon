@@ -14,8 +14,8 @@
 //   - "Xoá hẳn quan sát này" ("Ảnh kèm theo cũng được dọn"): ảnh vẫn ở album.
 //   - Cô xoá tấm ảnh trong Album rồi kể lại: không chép lại được nữa.
 //
-// Thu hồi câu chuyện (không đổi bé) KHÔNG gỡ ảnh album — đó là giới hạn L37 đã
-// ghi trong docs/HUONG-DAN-KIEM-THU.md, chờ chủ dự án quyết; bài này không canh.
+// Thu hồi câu chuyện (không đổi bé) thì CẤT ảnh khỏi album, không gỡ hẳn (L37):
+// canh ở test/hanhtrinh-thu-hoi-cat-anh-album-1712.test.mjs, bài này không canh.
 import { thuMucTam, donThuMucTam, sinhDuLieu, dungMayChu, taoBoDem, taoReq, taoLogin, batPhanHe } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
