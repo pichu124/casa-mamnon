@@ -479,11 +479,12 @@ Object.assign(App.views.admin, {
   },
 
   // Chọn nhóm → chọn bé, rồi giao bé cho `khiChon`. `chuNut(s)` đặt chữ trên
-  // nút theo bé đang chọn (đang học / bảo lưu / đã nghỉ).
-  async chonBeTk(tieuDe, { keCaNghi = false, chuNut = () => 'Tiếp' } = {}, khiChon) {
+  // nút theo bé đang chọn (đang học / bảo lưu / đã nghỉ). `dau`: phần vẽ thêm
+  // phía trên ô chọn nhóm.
+  async chonBeTk(tieuDe, { keCaNghi = false, chuNut = () => 'Tiếp', dau = '' } = {}, khiChon) {
     const lop = this._lop || [];
     if (!lop.length) return UI.toast('Chưa có nhóm nào', 'error');
-    UI.modal(`${this.oChonNhomTk()}
+    UI.modal(`${dau}${this.oChonNhomTk()}
       <div class="field"><label>Bé</label><select id="tk-cb-be"></select></div>
       <button class="btn primary block" id="tk-cb-tiep" disabled>Tiếp</button>`, tieuDe);
     const oNhom = document.getElementById('tk-cb-nhom');
@@ -532,9 +533,36 @@ Object.assign(App.views.admin, {
     return this.chonBeTk('Thêm phụ huynh cho bé', {}, s => this.moThemPhuHuynh(s));
   },
 
-  tkBaoLuu() {
+  // Bé đang bảo lưu của cơ sở mình đứng đầu hộp, KỂ CẢ bé ở nhóm đã đóng
+  // (Đ289 — quantri-3): chuyển năm không dời bé bảo lưu sang nhóm mới, nên ô
+  // chọn nhóm đang mở bên dưới không còn đường tới bé. "Đi học lại" ở đây mở ô
+  // chọn nhóm đang mở (diHocLaiChonNhom, tab Năm học).
+  async tkBaoLuu() {
+    let ds = [];
+    try {
+      ds = await API.get('/api/admin/be-bao-luu');
+    } catch (err) { UI.toast(err.message, 'error'); }
+    this._beBaoLuu = ds;
+    const thangHen = (bl) => {
+      const t = /^(\d{4})-(\d{2})$/.exec(bl.duKienQuayLai || '');
+      return t ? `, hẹn quay lại ${t[2]}/${t[1]}` : '';
+    };
+    const dau = ds.length ? `
+      <div class="mb-8" id="tk-bao-luu">
+        <div class="card-title">Bé đang bảo lưu (${ds.length})</div>
+        ${ds.map(s => `
+          <div class="list-row">
+            <div class="row-main">
+              <div class="row-title">${UI.esc(s.name)}</div>
+              <div class="row-sub">${UI.esc(s.className || '—')}${s.nhomDaDong ? ' (đã đóng)' : ''}
+                · từ ${UI.esc(UI.fmtDate(s.baoLuu.tuNgay, { weekday: false }) + thangHen(s.baoLuu))}</div>
+            </div>
+            <div class="row-end"><button class="btn sm outline" onclick="App.views.admin.coHamBao('diHocLaiChonNhom') && App.views.admin.diHocLaiChonNhom('${UI.esc(s.id)}')">Đi học lại</button></div>
+          </div>`).join('')}
+      </div>` : '';
     return this.chonBeTk('Nghỉ học bảo lưu / Đi học lại', {
       keCaNghi: true,
+      dau,
       chuNut: s => (s.active === false ? (s.baoLuu ? 'Cho bé đi học lại' : 'Nhận lại bé') : 'Ghi nghỉ học bảo lưu'),
     }, s => {
       const ham = s.active !== false ? 'choBaoLuu' : (s.baoLuu ? 'diHocLai' : 'nhanLaiHocSinh');

@@ -113,11 +113,12 @@ Object.assign(App.views.admin, {
       return;
     }
     // Bé bảo lưu cũng là bé đang nghỉ nên máy chủ trả chung, kèm nhãn `baoLuu`
-    // (Đ289 — quantri-3). Bé tạm nghỉ thì chưa ra trường: tách riêng.
-    const biCat = ds.length >= 500;
+    // (Đ289 — quantri-3). Bé tạm nghỉ thì chưa ra trường: tách riêng. Máy chủ
+    // chỉ cắt ở 500 bé ra trường, bé bảo lưu trả đủ, nên đếm sau khi tách.
     this._beBaoLuu = ds.filter(s => s.baoLuu);
     this.veBeBaoLuu();
     ds = ds.filter(s => !s.baoLuu);
+    const biCat = ds.length >= 500;
     if (!ds.length) {
       o.innerHTML = `<div class="card-title">Bé đã ra trường</div>
         <p class="muted small">Chưa có bé nào ra trường hoặc chuyển đi.</p>`;
@@ -188,7 +189,7 @@ Object.assign(App.views.admin, {
     const tenNhom = c => c.name + (coSo.size > 1 && coSo.get(c.campusId) ? ` — ${coSo.get(c.campusId)}` : '');
     UI.modal(`
       <p class="muted small" style="line-height:1.6">
-        ${be.nhomDaDong ? `Nhóm cũ <b>${UI.esc(be.className)}</b> đã đóng sau khi chuyển năm học. ` : ''}
+        ${be.nhomDaDong ? `Nhóm cũ <b>${UI.esc(be.className)}</b> đã đóng. ` : ''}
         Chọn nhóm bé sẽ học từ hôm nay. <b>Toàn bộ dữ liệu cũ của bé vẫn giữ nguyên.</b>
       </p>
       <div class="field"><label>Nhóm</label><select id="ny-bl-nhom">${lop.map(c => `
