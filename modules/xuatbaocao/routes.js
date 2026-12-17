@@ -84,6 +84,8 @@ const TRANG_THAI_KE = { nhap: 'Nháp', 'cho-duyet': 'Chờ duyệt', 'da-duyet':
 const LOAI_BAO_CAO = {
   thang: 'Báo cáo tháng', hocky: 'Báo cáo định kỳ', cambridge: 'Báo cáo Cambridge', thechat: 'Báo cáo thể chất (PE)',
 };
+// Tên môn Cambridge khi bản chụp thiếu — chép `TEN_MON_CAMBRIDGE` của baocaohoctap.
+const TEN_MON_CAMBRIDGE = { 'cam-giao-tiep': 'Communication and Language', 'cam-toan': 'Maths', 'cam-kham-pha': "Let's Explore" };
 // Năm bước của một bản báo cáo — cùng nghĩa với `buocCua` của baocaohoctap.
 const BUOC_BAN = {
   nhap: 'Nháp',
@@ -695,10 +697,11 @@ module.exports = (app, { db, modules }) => {
   // =========================================================================
   // (d) BÁO CÁO HỌC TẬP — tháng, định kỳ, Cambridge, thể chất
   //
-  // Đọc đúng ba bảng mà `/api/baocaohoctap/ban/:id` đọc (bản, ô, duyệt) cộng
-  // mẫu và dòng của mẫu. Người tải là người vốn mở được sổ của nhóm ở phân hệ
-  // ấy, nên cả bản nháp cũng ra — kèm chữ nói rõ bản đang ở bước nào. Bản nào
-  // có kỳ CHẠM vào khoảng đang chọn thì vào tệp.
+  // Đọc đúng các bảng mà `/api/baocaohoctap/ban/:id` đọc (bản, ô, duyệt, mục
+  // tiêu của bản Cambridge theo block) cộng mẫu và dòng của mẫu. Người tải là
+  // người vốn mở được sổ của nhóm ở phân hệ ấy, nên cả bản nháp cũng ra — kèm
+  // chữ nói rõ bản đang ở bước nào. Bản nào có kỳ CHẠM vào khoảng đang chọn
+  // thì vào tệp.
   // =========================================================================
   app.get('/api/xuatbaocao/baocao-hoctap', requireRole('admin'), motLuot((req, res) => {
     if (!chan(req, res, 'baoCaoHocTap')) return;
@@ -723,6 +726,27 @@ module.exports = (app, { db, modules }) => {
     }
     const duyet = new Map(theoLo(banIds, (lo, m) => db.all('baocaohoctap_duyet',
       `SELECT * FROM baocaohoctap_duyet WHERE banId IN (${m})`, lo)).map(d => [d.banId, d]));
+    // BẢN CAMBRIDGE THEO BLOCK: phần chính là mục tiêu của block kèm mức cô ghi
+    // ở Nhìn lại cuối block (`baocaohoctap_cam_muc`), không nằm trong ô của
+    // mẫu. Thiếu phần này thì tệp chỉ còn nhận xét chung (lỗi baocao-xuat-3).
+    // Đọc như `camMucCua` của baocaohoctap: chỉ bản có dòng ở `_ban_block`.
+    const camTheoBan = new Map();
+    const coBlock = new Set(theoLo(banIds, (lo, m) => db.all('baocaohoctap_ban_block',
+      `SELECT banId FROM baocaohoctap_ban_block WHERE banId IN (${m})`, lo)).map(x => x.banId));
+    for (const r of theoLo([...coBlock], (lo, m) => db.all('baocaohoctap_cam_muc',
+      `SELECT * FROM baocaohoctap_cam_muc WHERE banId IN (${m}) ORDER BY banId, thuTu`, lo))) {
+      if (!camTheoBan.has(r.banId)) camTheoBan.set(r.banId, []);
+      camTheoBan.get(r.banId).push(r);
+    }
+    const mucCam = new Map();
+    const nhanMucCam = (ma) => {
+      if (!ma) return '';
+      if (!mucCam.has(ma)) {
+        const t = ndg.timMucCt(db, 'nuoc-ngoai', ma);
+        mucCam.set(ma, !t ? '' : (t.ngoaiThang ? t.nhan : `${t.nhan} (${t.kyTu})`));
+      }
+      return mucCam.get(ma);
+    };
     const mau = new Map();
     const dongMau = (mauId) => {
       if (!mau.has(mauId)) {
@@ -764,6 +788,11 @@ module.exports = (app, { db, modules }) => {
         const o = oTheoBan.get(b.id) || new Map();
         const dau = [be.code || '', be.name, tenNhom.get(b.classId) || '', `${dmy(b.tuNgay)} – ${dmy(b.denNgay)}`, m.ten || ''];
         const tinhTrang = BUOC_BAN[buoc(b, duyet.get(b.id))];
+        for (const r of camTheoBan.get(b.id) || []) {
+          hang.push([...dau, r.tenMon || TEN_MON_CAMBRIDGE[r.mon] || 'Cambridge',
+            [r.nhom, r.mang].filter(Boolean).join(' › '),
+            [r.cau, nhanMucCam(r.mucDo)].filter(Boolean).join(' — '), tinhTrang, ghiChu]);
+        }
         for (const d of dong) {
           const x = o.get(d.id);
           const noiDung = !x ? '' : (d.kieu === 'muc' ? [nhanMuc(x.muc), x.chu].filter(Boolean).join(' — ') : x.chu);
