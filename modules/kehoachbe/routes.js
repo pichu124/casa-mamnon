@@ -3814,9 +3814,15 @@ module.exports = (app, { db, modules }) => {
       return Number.isFinite(t) ? new Date(t + 7 * 3600 * 1000).toISOString().slice(0, 10) : '';
     };
     const trongKy = (iso) => { const d = ngayVN(iso); return !!d && d.startsWith(mocDung); };
+    // "Đang chờ duyệt": kỳ chỉ chặn TRÊN — mọi phần gửi tới hết kỳ đang xem mà
+    // chưa ai duyệt. Cô gửi kế hoạch tháng sau vào cuối tháng là chuyện thường;
+    // lọc đúng trong kỳ thì sang ngày 01 phần ấy biến khỏi màn duyệt (và số trên
+    // tab), trong khi huy hiệu trang chủ vẫn đếm nó (Đ289, kehoachbe-1).
+    const toiHetKy = (iso) => { const d = ngayVN(iso); return !!d && d.slice(0, mocDung.length) <= mocDung; };
 
     // Kế hoạch tháng nào thì thường gửi trong chính tháng đó hoặc sát trước —
     // chỉ quét các tháng kế hoạch quanh khoảng đang xem, không quét cả kho.
+    // Phần đang chờ thì lấy hết, như huy hiệu trang chủ.
     const lechThang = (thang, n) => {
       const [y, m] = thang.split('-').map(Number);
       return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
@@ -3828,8 +3834,7 @@ module.exports = (app, { db, modules }) => {
       ? db.all('kehoachbe_ke',
         `SELECT * FROM kehoachbe_ke WHERE thang BETWEEN ? AND ?
             AND (guiLuc IS NOT NULL OR id IN (SELECT keId FROM kehoachbe_ke_ct WHERE guiLuc IS NOT NULL))`, [tu, den])
-      : db.all('kehoachbe_ke',
-        "SELECT * FROM kehoachbe_ke WHERE thang BETWEEN ? AND ? AND trangThai = 'cho-duyet'", [tu, den]);
+      : db.all('kehoachbe_ke', "SELECT * FROM kehoachbe_ke WHERE trangThai = 'cho-duyet'");
     // Quyền với từng bé, mỗi bé hỏi một lần dù có nhiều tháng kế hoạch.
     const duocXem = new Set([...new Set(keGoc.map(k => k.studentId))]
       .filter(id => db.canAccessStudent(req.user, id)));
@@ -3841,7 +3846,7 @@ module.exports = (app, { db, modules }) => {
         if (!p.coNoiDung || !p.guiLuc) continue;
         if (!tatCa && p.trangThai !== 'cho-duyet') continue;
         if (tatCa && p.trangThai === 'nhap') continue;
-        if (!trongKy(p.guiLuc)) continue;
+        if (!(tatCa ? trongKy(p.guiLuc) : toiHetKy(p.guiLuc))) continue;
         ra.push({ k, ct: c, p });
       }
     }
