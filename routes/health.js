@@ -136,11 +136,19 @@ function canDoTrongThang(studentId, thang) {
      ORDER BY date DESC, rowid DESC`, [studentId, `${thang}-%`]) || null;
 }
 
-function cauDaCoCanDo(thang, daCo) {
+function cauDaCoCanDo(thang, daCo, cuoi = 'Cô muốn sửa lại số liệu?') {
   const chu = thang === ngay.thangNay() ? 'Tháng này' : `Tháng ${thang.slice(5, 7)}/${thang.slice(0, 4)}`;
   return `${chu} đã gửi số đo cho gia đình của ${daCo.length} bé (${daCo.map(x => x.hoTen).join(', ')}). `
-    + 'Cô muốn sửa lại số liệu?';
+    + cuoi;
 }
+
+const laCanDo = (x) => x.type === 'checkup' && (x.height != null || x.weight != null);
+
+// Ghi nhận sức khoẻ cho ngày chưa tới (cô chọn nhầm năm / tháng trong ô ngày)
+// làm tháng thật năm sau bị khoá "đã có cân đo", và biểu đồ của gia đình có một
+// điểm ở tương lai. Bảng cả nhóm và nạp tệp đã từ chối từ trước; hộp nhập lẻ
+// và đường sửa cũng vậy.
+const CAU_NGAY_CHUA_TOI = 'Chưa ghi được cho ngày chưa tới — cô xem lại ô "Ngày ghi nhận" giúp nhé.';
 
 function dongDaCo(be, cu) {
   return { studentId: be.id, hoTen: be.name, id: cu.id, date: cu.date, height: cu.height ?? null, weight: cu.weight ?? null };
@@ -395,6 +403,7 @@ module.exports = (app) => {
     // nhập lùi được kết quả khám định kỳ hay đợt tiêm chủng của trạm y tế làm
     // cách đó vài tuần — đúng việc mà nhà trường phải làm mỗi năm.
     const ngay = NGAY_RE.test(String((req.body || {}).date || '')) ? String(req.body.date) : todayStr();
+    if (ngay > todayStr()) return res.status(400).json({ error: CAU_NGAY_CHUA_TOI });
 
     const rec = {
       id: db.nextId('ht'),
@@ -629,6 +638,7 @@ module.exports = (app) => {
     if (req.body.detail !== undefined) patch.detail = String(req.body.detail || '').trim();
     if (req.body.date !== undefined) {
       if (!NGAY_RE.test(String(req.body.date))) return res.status(400).json({ error: 'Ngày ghi nhận không hợp lệ' });
+      if (String(req.body.date) > todayStr()) return res.status(400).json({ error: CAU_NGAY_CHUA_TOI });
       patch.date = String(req.body.date);
     }
     for (const [k, v] of [['height', req.body.height], ['weight', req.body.weight]]) {
@@ -640,6 +650,22 @@ module.exports = (app) => {
     }
     for (const k of ['vision', 'bmiNote']) {
       if (req.body[k] !== undefined) patch[k] = chuoiYTe(req.body[k]);
+    }
+    // Một tháng một lần cân đo gửi gia đình (Đ260e) — đường sửa cũng giữ, nếu
+    // không thì đổi Sự cố thành Khám có số, thêm số vào lần khám chưa có số,
+    // hay dời ngày một lần cân đo sang tháng khác đều đẻ ra lần thứ hai. Chỉ
+    // chặn khi lần sửa SINH RA một lần cân đo mới trong tháng: sửa số hay dời
+    // ngày trong chính tháng của nó vẫn như cũ, kể cả với dữ liệu cũ lỡ có hai.
+    const sau = { ...h, ...patch };
+    const thang = String(sau.date).slice(0, 7);
+    if (laCanDo(sau) && !(laCanDo(h) && String(h.date).slice(0, 7) === thang)) {
+      const cu = canDoTrongThang(h.studentId, thang);
+      if (cu) {
+        const daCo = [dongDaCo(db.findStudent(h.studentId), cu)];
+        const ngayCu = cu.date.split('-').reverse().join('/');
+        return res.status(409).json({ error: cauDaCoCanDo(thang, daCo,
+          `Một tháng chỉ gửi gia đình một lần cân đo — cô sửa số ngay trên lần cân đo ngày ${ngayCu} giúp nhé.`), daCo });
+      }
     }
     db.update('health', h.id, patch);
     st.ghiDaSua(BANG, h.id, req.user.id);

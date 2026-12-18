@@ -17,6 +17,7 @@ const modules = require('../lib/modules');
 // Lịch nghỉ của trường (Đ147) — màn tổng quan một ngày phải nói được "hôm nay
 // trường nghỉ", chứ không im lặng rồi để hiệu trưởng tưởng cả trường vắng.
 const nghiHoc = require('../lib/nghi-hoc');
+const ngayHoc = require('../lib/ngay-hoc');
 // Bộ chữ đánh giá nhà trường tự sửa được (Đ185, Câu 6).
 const ndg = require('../lib/nhan-danh-gia');
 // Quản lý cơ sở đề xuất đổi bộ chữ, ban giám hiệu duyệt (chủ dự án 02/11).
@@ -109,6 +110,18 @@ function lay(row, ...ten) {
     }
   }
   return '';
+}
+
+// Giới tính gõ trong tệp nhập: "nữ", "NAM", "trai", "F", chữ dựng kiểu NFD…
+// đều đưa về đúng "Nam" / "Nữ". Lưu thô thì phiếu Sửa hồ sơ (chỉ có Nam / Nữ)
+// không nhận ra, gửi lại ô trống và hoặc bị chặn vì "sửa nhân thân", hoặc xoá
+// mất giới tính. Ô trống trả ''; không nhận ra thì null để dòng báo lỗi.
+function gioiTinhChuan(g) {
+  const t = csv.boDau(g);
+  if (!t) return '';
+  if (['nam', 'trai', 'betrai', 'male', 'm', 'boy'].includes(t)) return 'Nam';
+  if (['nu', 'gai', 'begai', 'female', 'f', 'girl'].includes(t)) return 'Nữ';
+  return null;
 }
 
 module.exports = (app) => {
@@ -768,7 +781,17 @@ module.exports = (app) => {
     // phải "chưa chấm" — không ai phải chấm ngày ấy (góp ý 20/10, cùng luật
     // với bảng rà soát ở routes/attendance.js). Cơ sở không nghỉ vẫn đếm.
     const dotCuaNhom = nghiHoc.dotNghiTheoNhom(ngayXem);
-    const chuaChamBe = (s) => !theoBe.has(s.id) && !dotCuaNhom(s.classId);
+    // Bé không có ngày học hôm ấy (thứ Bảy, Chủ nhật không học bù, không trong
+    // đợt thứ Bảy) cũng không phải "chưa chấm" — cùng luật với chốt sổ vắng
+    // (Đ263). Đọc lịch hỏng thì đếm như trước, màn vẫn hiện.
+    let lichHoc = null;
+    try {
+      lichHoc = ngayHoc.ngayHocCuaCacBe(be.map(s => ({ id: s.id, classId: s.classId })), ngayXem);
+    } catch (err) {
+      console.error(`[admin] không đọc được lịch ngày học: ${err.message}`);
+    }
+    const khongHoc = (s) => !!lichHoc && lichHoc.get(s.id)?.laNgayHoc === false;
+    const chuaChamBe = (s) => !theoBe.has(s.id) && !dotCuaNhom(s.classId) && !khongHoc(s);
 
     // ---- Cô đi làm hôm nay ----
     //
@@ -1229,6 +1252,10 @@ module.exports = (app) => {
     // cơ sở đó: cô mới đọc được hồ sơ bé của nhóm ấy, và người tạo biết mật
     // khẩu tạm của cô mới.
     if (classId && !duocChamNhom(req.user, classId)) return khongThuocCoSo(res, 'nhóm lớp');
+    // Gắn cô mới vào nhóm là việc của đường phân công cô — cùng chốt với
+    // đường chuyển nhóm và đường nhập danh sách cô. Thiếu chốt này thì Nhân sự
+    // (tạo được cô, không phân công được) vẫn đưa được cô vào một nhóm.
+    if (classId && chanNeuKhongGoiDuoc(req, res, '/api/admin/classes/:id/teachers', 'Phân công cô vào nhóm')) return;
     const daDung = new Set();
     const username = sinhTenDangNhap(name, phone, daDung);
     const matKhau = sinhMatKhau();
@@ -2167,6 +2194,20 @@ module.exports = (app) => {
     // giai đoạn trước lần nghỉ của hồ sơ cũ — gia đình mất album nhóm cũ. Bé
     // đang nghỉ thì không có khoảng mở nào để đóng; `ghiNhanLai` mở khoảng mới.
     const nhanLai = !s.active && req.body.active !== undefined && !!req.body.active;
+    // NHẬN LẠI VÀO NHÓM ĐÃ ĐÓNG LÀ BÉ "ĐANG HỌC" MÀ KHÔNG AI THẤY (Đ289 —
+    // quantri-3). Chuyển năm đóng nhóm cũ mà không dời bé đang nghỉ (bảo lưu),
+    // nên nhận lại giữ nguyên nhóm là bé nằm trong nhóm không cô nào phụ
+    // trách, không vào sổ điểm danh, văn phòng cơ sở không tìm ra. Bắt chọn
+    // một nhóm đang mở, trước khi ghi bất cứ thứ gì.
+    if (nhanLai) {
+      const nhomSau = patch.classId !== undefined ? patch.classId : s.classId;
+      const c = nhomSau ? db.findClass(nhomSau) : null;
+      if (c && !c.active) {
+        return res.status(400).json({
+          error: `Nhóm ${c.name} đã đóng. Xin chọn một nhóm đang mở cho bé đi học lại.`,
+        });
+      }
+    }
     if (patch.classId !== undefined && patch.classId !== s.classId && !nhanLai) {
       lsl.ghiChuyenLop(s.id, patch.classId, lsl.homNay());
     }
@@ -2319,6 +2360,36 @@ module.exports = (app) => {
     db.audit(req.user.id, 'student-thoi-bao-luu', s.id,
       { name: s.name, tuNgay: bl.tuNgay, leftAt: lui ? bl.tuNgay : s.leftAt });
     res.json({ ok: true });
+  });
+
+  // BÉ ĐANG BẢO LƯU CỦA CƠ SỞ MÌNH, KỂ CẢ Ở NHÓM ĐÃ ĐÓNG (Đ289 — quantri-3).
+  //
+  // Chuyển năm đóng nhóm cũ mà không dời bé bảo lưu. Văn phòng — người làm
+  // việc bảo lưu hằng ngày — chỉ chọn được bé qua nhóm đang mở và không vào
+  // được tra cứu ở tab Năm học, nên mất đường tới bé. Đây là đường riêng của
+  // bé bảo lưu, không chung giới hạn 500 dòng với bé ra trường. Không trả
+  // `lyDo`: hay là chuyện sức khoẻ, chuyện nhà.
+  app.get('/api/admin/be-bao-luu', onlyAdmin, (req, res) => {
+    const pham = phamViNhomKeCaDaDong(req.user);
+    const nhom = new Map();
+    const timNhom = (id) => {
+      if (!nhom.has(id)) nhom.set(id, (id && db.findClass(id)) || null);
+      return nhom.get(id);
+    };
+    res.json(db.all('students',
+      `SELECT s.id, s.name, s.classId, s.active, bl.tuNgay, bl.duKienQuayLai
+         FROM students s JOIN hoc_sinh_bao_luu bl ON bl.studentId = s.id
+        WHERE s.active = 0 ORDER BY s.name`)
+      .filter(s => (pham === null || pham.includes(s.classId)) && db.canAccessStudent(req.user, s.id))
+      .map(s => {
+        const c = timNhom(s.classId);
+        return {
+          id: s.id, name: s.name, classId: s.classId, active: s.active,
+          className: (c && c.name) || '',
+          nhomDaDong: !!c && !c.active,
+          baoLuu: { tuNgay: s.tuNgay, duKienQuayLai: s.duKienQuayLai },
+        };
+      }));
   });
 
   // Mỗi bé tối đa bấy nhiêu tài khoản phụ huynh: bố, mẹ và hai người nữa (ông
@@ -2637,8 +2708,12 @@ module.exports = (app) => {
       // DÒNG VÍ DỤ CỦA TỆP MẪU (Đ261a — B3) không bao giờ là một bé thật.
       const viDu = csv.boDau(ma) === 'vidu' || csv.boDau(hoTen).includes('dongvidu');
 
+      const gioiTinhGoc = lay(row, 'Giới tính', 'Gioi tinh', 'gender');
+      const gioiTinh = gioiTinhChuan(gioiTinhGoc);
+
       const loi = [];
       if (!hoTen) loi.push('thiếu họ tên của bé');
+      if (gioiTinh === null) loi.push(`giới tính "${gioiTinhGoc}" chưa rõ — ghi Nam hoặc Nữ, hoặc để trống`);
       if (!tenLop) loi.push('thiếu nhóm lớp');
       if (!phHoTen) loi.push('thiếu họ tên phụ huynh');
       if (ns.loi) loi.push(ns.loi);
@@ -2731,7 +2806,7 @@ module.exports = (app) => {
         phEmail: lay(row, 'Email', 'Email phụ huynh', 'email'),
         ph2HoTen, ph2Sdt, ph2QuanHe,
         ngaySinh: ns.ngay,
-        gioiTinh: lay(row, 'Giới tính', 'Gioi tinh', 'gender'),
+        gioiTinh: gioiTinh || '',
         diaChi: lay(row, 'Địa chỉ', 'Dia chi', 'address'),
         // Hai cột KHÔNG bắt buộc và KHÔNG bao giờ làm dòng thành lỗi: mẫu sổ
         // của Phòng có chúng, nhưng tệp đầu năm của trường thì thường chưa
@@ -2915,7 +2990,8 @@ module.exports = (app) => {
     const pham = phamViNhom(req.user);
     const { rows, viDu } = tachDongViDu(phanTich(text, pham, req.user));
     if (!rows.length) return res.status(400).json({ error: viDu.length ? CHI_CO_VI_DU : 'Tệp không có dòng dữ liệu nào' });
-    const lopMoi = [...new Set(rows.filter(r => r.taoLopMoi).map(r => r.tenLop))];
+    // Chỉ những dòng đường ghi thật sẽ nhập: dòng lỗi bị bỏ qua thì không tạo nhóm nào.
+    const lopMoi = [...new Set(rows.filter(r => !r.loi.length && r.taoLopMoi).map(r => r.tenLop))];
     res.json({
       total: rows.length,
       loi: rows.filter(r => r.loi.length).length,

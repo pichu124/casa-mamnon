@@ -26,10 +26,15 @@ import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
 import { spawnSync } from 'child_process';
-import {
+
+// ĐỒNG HỒ THỬ GHIM 23:00 MỘT NGÀY THƯỜNG (Đ289): máy chủ nay từ chối giờ ra
+// về CHƯA TỚI, nên giờ ra của bài lấy đúng giờ vào máy chủ vừa đóng (mục
+// [3]). Ghim đồng hồ để giờ vào mẫu buổi sáng (07:xx) luôn là giờ đã qua.
+process.env.CASA_GIO_THU = '2026-12-16T23:00';
+const {
   GOC, MAU, HOM_NAY, thuMucTam, donThuMucTam, sinhDuLieu, batPhanHe, taoQuanTri, daDoiMatKhau,
   dungMayChu, taoBoDem, taoReq, taoLogin,
-} from './_chung.mjs';
+} = await import('./_chung.mjs');
 
 const require = createRequire(import.meta.url);
 const Database = require(path.join(GOC, 'node_modules', 'better-sqlite3'));
@@ -39,6 +44,7 @@ const DIR = thuMucTam('da-go-don-tra');
 const CSDL = path.join(DIR, 'school.db');
 const NGAY = HOM_NAY();
 const THANG = NGAY.slice(0, 7);
+let GIO_RA = null;
 // Một ngày khác hôm nay trong cùng tháng: hôm nay lõi sẽ ghi ảnh ra về của
 // chính nó cho bé s1, mà ảnh lõi thì đè lên ảnh cũ cùng ngày — đo ở đó là đo
 // vào chỗ không phân biệt được.
@@ -206,20 +212,20 @@ console.log('\n[3] Điểm danh (lõi) chạy bình thường, và không còn d
   const cham = await req('POST', '/api/attendance/mark',
     { cookie: co, body: { studentId: 's1', date: NGAY, status: 'present' } });
   check('cô chấm được điểm danh', cham.status === 200, cham.data);
-  // GIỜ RA 23:5x CHỨ KHÔNG PHẢI MỘT GIỜ CHIỀU CỐ ĐỊNH (Đ253). Ngày không có
-  // dòng mẫu (thứ Bảy, Chủ nhật) thì giờ vào của bé là lúc bài này chạy, và
-  // máy chủ nay từ chối giờ ra sớm hơn giờ vào — "16:45" làm bài này đỏ mỗi
-  // lần chạy cuối tuần sau 16h45.
+  // GIỜ RA = GIỜ VÀO MÁY CHỦ VỪA ĐÓNG, KHÔNG PHẢI MỘT GIỜ CỐ ĐỊNH. Máy chủ từ
+  // chối giờ ra sớm hơn giờ vào (Đ253) và giờ ra chưa tới (Đ289); giờ ra bằng
+  // giờ vào thì luôn nhận, chạy bài lúc nào cũng vậy.
+  GIO_RA = cham.data.checkIn;
   const ve = await req('POST', '/api/attendance/ra-ve',
-    { cookie: co, body: { studentId: 's1', date: NGAY, gio: '23:59', anh: ANH_URL } });
+    { cookie: co, body: { studentId: 's1', date: NGAY, gio: GIO_RA, anh: ANH_URL } });
   const fileLoi = (ve.data && ve.data.anh && ve.data.anh.file) || '';
   check('"Ghi con đã về" kèm ảnh ra về (việc của LÕI) vẫn ghi được',
-    ve.status === 200 && ve.data.gio === '23:59' && !!fileLoi, ve.data);
+    ve.status === 200 && ve.data.gio === GIO_RA && !!fileLoi, ve.data);
 
   const lop2 = await req('GET', `/api/attendance/class?date=${NGAY}`, { cookie: co });
   const dongS1 = (lop2.data.students || []).find(x => x.student.id === 's1') || {};
   check('dòng của bé mang giờ ra về và ảnh ra về do lõi ghi',
-    dongS1.record && dongS1.record.checkOut === '23:59' && dongS1.anhVeNha && dongS1.anhVeNha.file === fileLoi,
+    dongS1.record && dongS1.record.checkOut === GIO_RA && dongS1.anhVeNha && dongS1.anhVeNha.file === fileLoi,
     { checkOut: dongS1.record && dongS1.record.checkOut, anhVeNha: dongS1.anhVeNha });
   const dongS3 = (lop2.data.students || []).find(x => x.student.id === 's3');
   check('sổ của cô KHÔNG còn dọn ảnh của phân hệ đã gỡ ra dòng bé, dù máy cũ còn dòng "bật"',
@@ -252,7 +258,7 @@ console.log('\n[4] Trang chủ: số "Đã về" đếm từ sổ điểm danh l
   check('số "Đã về" (daVe) đúng bằng số bé có giờ ra về trong sổ điểm danh',
     daVeThat >= 1 && hn.data.dem.daVe === daVeThat, { daVe: hn.data.dem.daVe, daVeThat });
   const beS1 = hn.data.be.find(b => b.id === 's1') || {};
-  check('dòng của bé mang giờ ra về', beS1.gioRa === '23:59', beS1.gioRa);
+  check('dòng của bé mang giờ ra về', beS1.gioRa === GIO_RA, beS1.gioRa);
   check('số đếm KHÔNG còn vế `daTra` của phân hệ đã gỡ', !('daTra' in hn.data.dem), hn.data.dem);
   check('từng bé KHÔNG còn trường `daTra`', hn.data.be.every(b => !('daTra' in b)), beS1);
   check('danh sách phân hệ của trang chủ KHÔNG còn khoá `dontra`', !('dontra' in hn.data.phanHe), hn.data.phanHe);

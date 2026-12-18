@@ -7,6 +7,9 @@ App.views.albums = {
   _detail: null,
   _pending: [],   // ảnh đang chờ tải lên: [{ dataUrl, caption, name }]
   _nhomTao: [],   // nhóm người này tạo được album: [{ id, name }]
+  // Lượt đăng hỏng giữa chừng của hộp soạn đang mở: { albumId, daLen, tamAn }.
+  // Xem `submitCreate`.
+  _dangDo: null,
 
   // Danh sách album tải theo từng trang. Máy chủ cắt ở 60 album một lượt để
   // điện thoại không phải kéo cả lịch sử ảnh của trường về chỉ để xem mấy
@@ -226,13 +229,13 @@ App.views.albums = {
                   ${UI.icon('x', 15)}
                 </button>` : ''}
               ${a.ganTheDuoc ? `
-                <button title="Gắn thẻ bé có trong ảnh" onclick="event.stopPropagation();App.views.albums.moGanThe('${UI.esc(p.id)}')"
+                <button title="${p.laAnhCauChuyen ? 'Ảnh đi kèm câu chuyện của một bé' : 'Gắn thẻ bé có trong ảnh'}" onclick="event.stopPropagation();App.views.albums.moGanThe('${UI.esc(p.id)}')"
                   style="position:absolute;top:6px;left:6px;height:30px;padding:0 10px;border-radius:15px;background:rgba(15,23,42,.62);color:#fff;display:flex;align-items:center;gap:5px;font-size:.78rem;backdrop-filter:blur(6px)">
-                  ${(p.beTrongAnh || []).length ? `👧 ${(p.beTrongAnh || []).length}` : '＋ gắn bé'}
+                  ${p.laAnhCauChuyen ? '📖 câu chuyện' : (p.beTrongAnh || []).length ? `👧 ${(p.beTrongAnh || []).length}` : '＋ gắn bé'}
                 </button>` : ''}
             </div>`).join('')}
         </div>` : UI.emptyState('📷', a.themAnhDuoc ? 'Album chưa có ảnh nào. Bấm "Thêm ảnh" để đăng.' : 'Album chưa có ảnh')}
-      ${a.ganTheDuoc && a.photos.length > 1 ? `
+      ${a.ganTheDuoc && a.photos.filter(p => !p.laAnhCauChuyen).length > 1 ? `
         <button class="btn outline block mt-14" id="btn-gan-nhieu">
           ${UI.icon('check', 16)} Gắn thẻ nhiều ảnh một lượt
         </button>` : ''}
@@ -328,15 +331,21 @@ App.views.albums = {
       dsBe = await API.get(`/api/students?classId=${encodeURIComponent(a.classId || '')}`);
     } catch (_) { dsBe = []; }
     const trongNhom = dsBe.filter(b => !a.classId || b.classId === a.classId);
+    // Ảnh câu chuyện không gắn thẻ ở Album được (U22) — không đưa vào ô chọn.
+    const ganDuoc = (a.photos || []).filter(p => !p.laAnhCauChuyen);
 
     UI.modal(`
       <div class="muted small" style="line-height:1.6">
         Chọn <b>những tấm</b> có cùng các bé, rồi chọn <b>các bé</b> ấy. Thẻ được
         <b>cộng thêm</b> vào từng tấm — thẻ cô đã gắn trước đó vẫn giữ nguyên.
       </div>
+      ${ganDuoc.length < (a.photos || []).length ? `
+        <div class="muted small mt-8" style="line-height:1.6">
+          Ảnh đi kèm câu chuyện của một bé không có ở đây: muốn đổi bé, cô dùng "Ghi nhầm bé" ở Hành trình.
+        </div>` : ''}
       <div class="section-label">Chọn ảnh</div>
       <div class="photo-grid" id="gn-anh">
-        ${(a.photos || []).map((p, i) => `
+        ${ganDuoc.map((p, i) => `
           <label class="photo" style="cursor:pointer">
             <div style="position:absolute;inset:0">${this.thumb(p, a.id)}</div>
             <input type="checkbox" class="gn-anh-o" value="${UI.esc(p.id)}"
@@ -431,6 +440,18 @@ App.views.albums = {
     if (!a) return;
     const anh = (a.photos || []).find(x => x.id === photoId);
     if (!anh) return;
+    // Thẻ của ảnh câu chuyện quyết định nhà nào đọc được câu chuyện riêng (U22).
+    if (anh.laAnhCauChuyen) {
+      return UI.modal(`
+        <div style="line-height:1.6">
+          Ảnh này đi kèm câu chuyện cô kể riêng cho gia đình một bé, nên không đổi bé ở Album được.
+        </div>
+        <div class="muted small mt-8" style="line-height:1.6">
+          Muốn đổi bé, cô dùng "Ghi nhầm bé" ở Hành trình nhé — tấm ảnh này được gỡ khỏi album cùng lúc,
+          rồi cô kể lại cho đúng gia đình.
+        </div>
+      `, 'Ảnh của câu chuyện');
+    }
     let dsBe = [];
     try {
       dsBe = await API.get(`/api/students?classId=${encodeURIComponent(a.classId || '')}`);
@@ -494,6 +515,7 @@ App.views.albums = {
   // ================= Tạo album =================
   openCreate() {
     this._pending = [];
+    this._dangDo = null;
     this._phien = {};   // lượt mở form này — xem `handleFiles`
     const nhom = this._nhomTao || [];
     UI.modal(`
@@ -533,6 +555,7 @@ App.views.albums = {
   // ================= Thêm ảnh vào album có sẵn =================
   openAddPhotos() {
     this._pending = [];
+    this._dangDo = null;
     this._phien = {};
     UI.modal(`
       ${this.pickerMarkup()}
@@ -558,6 +581,17 @@ App.views.albums = {
         <div id="al-nen" class="mt-14"></div>
         <div id="al-preview" class="mt-14"></div>
       </div>`;
+  },
+
+  // Trần số ảnh và video của một album, PHẢI khớp `MAX_PHOTOS_PER_ALBUM` của
+  // máy chủ. Đếm trước khi gửi lô nào: để máy chủ chặn ở lô giữa chừng thì
+  // album đã tạo dở rồi.
+  TOI_DA_ANH: 60,
+
+  loiQuaTran(soChon, conCho) {
+    if (soChon <= conCho) return '';
+    if (conCho <= 0) return `Album đã đủ ${this.TOI_DA_ANH} ảnh — cô tạo album mới cho phần này nhé`;
+    return `Mỗi album tối đa ${this.TOI_DA_ANH} ảnh và video, album này còn chỗ cho ${conCho} — cô bỏ bớt ${soChon - conCho} rồi gửi nhé`;
   },
 
   // Trần dung lượng video, PHẢI khớp với `MAX_VIDEO_BYTES` của máy chủ.
@@ -1112,6 +1146,11 @@ App.views.albums = {
     btn.textContent = text;
   },
 
+  // LÔ HỎNG GIỮA CHỪNG (Đ289 lien-lac-4). Lô đầu đã tạo album trên máy chủ,
+  // nên lần bấm lại KHÔNG được gọi tạo album nữa: nhớ album đó trong
+  // `_dangDo`, bỏ khỏi hộp soạn những tấm đã lên, và gửi tiếp phần còn lại.
+  // Quên đi là mọi gia đình trong nhóm thấy hai album trùng tên, nhận báo hai
+  // lần; video máy chủ đã nén thì gửi lại bị từ chối là "đã đăng rồi".
   async submitCreate() {
     const title = document.getElementById('al-title').value.trim();
     const description = document.getElementById('al-desc').value.trim();
@@ -1121,88 +1160,129 @@ App.views.albums = {
     const oNhom = document.getElementById('al-nhom');
     const classId = oNhom ? oNhom.value : '';
     if (oNhom && !classId) return UI.toast('Vui lòng chọn nhóm lớp cho album này', 'error');
+    const daCo = this._dangDo ? this._dangDo.daLen.length : 0;
+    const quaTran = this.loiQuaTran(this._pending.length, this.TOI_DA_ANH - daCo);
+    if (quaTran) return UI.toast(quaTran, 'error');
 
-    const photos = this._pending;
-    this._nhacGanTheSauKhiDang = false;
+    const photos = this._pending.slice();
+    const tong = daCo + photos.length;
     try {
       this.setSubmitting('Đang tải ảnh lên…');
-      // Tạo album với nhóm đầu, phần còn lại gửi bổ sung sau.
-      // Nhóm đầu lấy theo đúng luật chia lô ở trên — nếu không thì lượt tạo
-      // album có thể ôm ba video cùng lúc và vỡ thân yêu cầu.
-      const first = this.chiaLo(photos)[0] || [];
-      const cheDo = (document.getElementById('al-che-do') || {}).value || 'cong-khai';
-      const album = await API.post('/api/albums', { title, description, cheDo, photos: first, ...(classId ? { classId } : {}) });
-      // Nhóm có gia đình đã rút đồng ý (Đ262a): tấm chưa gắn tên bé chưa hiện
-      // với gia đình nào, và cũng không nhà nào được báo — nói ngay cho cô.
-      let tamAn = album.nhacGanThe ? first.slice() : [];
+      let rest = photos;
+      if (!this._dangDo) {
+        // Tạo album với nhóm đầu, phần còn lại gửi bổ sung sau.
+        // Nhóm đầu lấy theo đúng luật chia lô ở trên — nếu không thì lượt tạo
+        // album có thể ôm ba video cùng lúc và vỡ thân yêu cầu.
+        const first = this.chiaLo(photos)[0] || [];
+        const cheDo = (document.getElementById('al-che-do') || {}).value || 'cong-khai';
+        const album = await API.post('/api/albums', { title, description, cheDo, photos: first, ...(classId ? { classId } : {}) });
+        // Nhóm có gia đình đã rút đồng ý (Đ262a): tấm chưa gắn tên bé chưa hiện
+        // với gia đình nào, và cũng không nhà nào được báo — nói ngay cho cô.
+        this._dangDo = { albumId: album.id, daLen: first.slice(), tamAn: album.nhacGanThe ? first.slice() : [] };
+        rest = photos.slice(first.length);
+      }
+      const d = this._dangDo;
 
-      const rest = photos.slice(first.length);
       if (rest.length) {
         await this.uploadInBatches(
           rest,
           async (batch) => {
-            const r = await API.post(`/api/albums/${album.id}/photos`, { photos: batch });
-            if (r && r.nhacGanThe) tamAn = tamAn.concat(batch);
+            const r = await API.post(`/api/albums/${d.albumId}/photos`, { photos: batch });
+            d.daLen.push(...batch);
+            if (r && r.nhacGanThe) d.tamAn.push(...batch);
             return r;
           },
-          (sent) => this.setSubmitting(`Đang tải ảnh lên… ${first.length + sent}/${photos.length}`),
+          () => this.setSubmitting(`Đang tải ảnh lên… ${d.daLen.length}/${tong}`),
         );
       }
 
-      UI.toast(`Đã đăng album với ${this.demLoai(photos)}${tamAn.length
-        ? `. ${this.demLoai(tamAn)} chưa gắn tên bé nên gia đình chưa xem được — cô gắn thẻ trong album nhé` : ''}`, 'success');
+      UI.toast(`Đã đăng album với ${this.demLoai(d.daLen)}${d.tamAn.length
+        ? `. ${this.demLoai(d.tamAn)} chưa gắn tên bé nên gia đình chưa xem được — cô gắn thẻ trong album nhé` : ''}`, 'success');
       UI.closeModal();
       this._pending = [];
-      App.navigate(`#/albums/${album.id}`);
+      this._dangDo = null;
+      App.navigate(`#/albums/${d.albumId}`);
       App.refreshBadges();
     } catch (err) {
-      UI.toast(err.message, 'error');
+      const d = this._dangDo;
       const btn = document.getElementById('al-submit');
-      if (btn) { btn.disabled = false; btn.textContent = 'Đăng album'; }
+      if (!d) {
+        UI.toast(err.message, 'error');
+        if (btn) { btn.disabled = false; btn.textContent = 'Đăng album'; }
+        return;
+      }
+      this.boDaLen(d);
+      // Tên, mô tả, nhóm, ai xem được đã chốt cùng album: khoá lại để cô không
+      // tưởng sửa ở đây là sửa được album.
+      ['al-title', 'al-desc', 'al-nhom', 'al-che-do'].forEach(id => {
+        const o = document.getElementById(id);
+        if (o) o.disabled = true;
+      });
+      UI.toast(`${err.message} — Album đã tạo với ${this.demLoai(d.daLen)}, cô bấm "Đăng tiếp" để gửi phần còn lại.`, 'error');
+      if (btn) { btn.disabled = false; btn.textContent = 'Đăng tiếp'; }
     }
+  },
+
+  // Bỏ khỏi hộp soạn những tấm đã lên máy chủ — so theo chính đối tượng, không
+  // theo vị trí, vì cô có thể bấm bỏ một tấm trong lúc đang gửi.
+  boDaLen(d) {
+    const daLen = new Set(d.daLen);
+    this._pending = this._pending.filter(p => !daLen.has(p));
+    this.renderPreview();
   },
 
   async submitAddPhotos() {
     const a = this._detail;
     if (!a) return;
     if (!this._pending.length) return UI.toast('Cô chọn ít nhất 1 ảnh nhé', 'error');
+    if (!this._dangDo) this._dangDo = { albumId: a.id, daLen: [], tamAn: [], loiNhac: '' };
+    const d = this._dangDo;
+    const quaTran = this.loiQuaTran(this._pending.length, this.TOI_DA_ANH - (a.photos || []).length - d.daLen.length);
+    if (quaTran) return UI.toast(quaTran, 'error');
 
-    const photos = this._pending;
-    this._nhacGanTheSauKhiDang = false;
-    let loiNhac = '';
+    const photos = this._pending.slice();
+    const tong = d.daLen.length + photos.length;
     try {
       this.setSubmitting('Đang tải ảnh lên…');
       await this.uploadInBatches(
         photos,
         async (batch) => {
-          const r = await API.post(`/api/albums/${a.id}/photos`, { photos: batch });
+          const r = await API.post(`/api/albums/${d.albumId}/photos`, { photos: batch });
+          d.daLen.push(...batch);
           if (r && r.nhacGanThe) {
-            this._nhacGanTheSauKhiDang = true;
-            loiNhac = r.nhacGanThe.loiNhac || loiNhac;
+            d.tamAn.push(...batch);
+            d.loiNhac = r.nhacGanThe.loiNhac || d.loiNhac;
           }
           return r;
         },
-        (sent) => this.setSubmitting(`Đang tải ảnh lên… ${sent}/${photos.length}`),
+        () => this.setSubmitting(`Đang tải ảnh lên… ${d.daLen.length}/${tong}`),
       );
       // Nhóm có gia đình từ chối thì nhắc gắn thẻ NGAY, không đợi cô mở lại
       // album: lúc vừa đăng là lúc duy nhất cô còn nhớ chắc trong ảnh là bé nào.
       // Người đăng không gắn thẻ được (văn phòng, quản lý cơ sở, ban giám hiệu)
       // thì nói đúng lời máy chủ: ảnh chờ cô phụ trách nhóm gắn thẻ.
-      const soTep = this.demLoai(photos);
+      const soTep = this.demLoai(d.daLen);
       let bao = `Đã thêm ${soTep} vào album`;
-      if (this._nhacGanTheSauKhiDang) {
+      if (d.tamAn.length) {
         bao = a.ganTheDuoc
           ? `Đã thêm ${soTep}. Cô bấm vào từng ảnh để gắn thẻ bé nhé.`
-          : `Đã thêm ${soTep}. ${loiNhac}`;
+          : `Đã thêm ${soTep}. ${d.loiNhac}`;
       }
       UI.toast(bao, 'success');
       UI.closeModal();
       this._pending = [];
+      this._dangDo = null;
       App.route();
     } catch (err) {
-      UI.toast(err.message, 'error');
       const btn = document.getElementById('al-submit');
-      if (btn) { btn.disabled = false; btn.textContent = 'Tải ảnh lên'; }
+      if (!d.daLen.length) {
+        UI.toast(err.message, 'error');
+        if (btn) { btn.disabled = false; btn.textContent = 'Tải ảnh lên'; }
+        return;
+      }
+      this.boDaLen(d);
+      UI.toast(`${err.message} — Đã thêm ${this.demLoai(d.daLen)} vào album, cô bấm "Tải tiếp" để gửi phần còn lại.`, 'error');
+      if (btn) { btn.disabled = false; btn.textContent = 'Tải tiếp'; }
     }
   },
 

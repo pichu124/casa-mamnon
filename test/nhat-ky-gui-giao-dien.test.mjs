@@ -15,6 +15,8 @@
 //   6. (Góp ý 16/10, mục 7) Tab Ăn uống luôn đủ năm bữa đúng tên, không còn
 //      bước Bú bình; gia đình đọc "Bữa sáng: Bánh bao xá xíu — con ăn hết", và
 //      dòng Bú bình chỉ hiện ở ngày bản đã gửi thật sự có số bú bình.
+import path from 'node:path';
+import Database from 'better-sqlite3';
 import { chromium } from 'playwright';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, dungMayChu, taoBoDem, taoReq, taoLogin,
@@ -25,6 +27,14 @@ const { check, tongKet } = taoBoDem();
 const DIR = thuMucTam('nhat-ky-gui-gd');
 sinhDuLieu(DIR);
 batPhanHe(DIR, ['nhatky']);
+// Dữ liệu mẫu chấm bé s9 "Nghỉ có phép" ở ngày học gần nhất. Từ Đ289 Nhật ký
+// ngày coi bé cô đã chấm nghỉ là đang nghỉ (không chọn sẵn khi gửi); bài này
+// đo bé ĐI HỌC, nên bé có mặt hôm nay.
+{
+  const c = new Database(path.join(DIR, 'school.db'));
+  c.prepare("UPDATE attendance SET status = 'present', checkIn = '07:30', note = '' WHERE studentId = 's9' AND date = ?").run(homNayVN());
+  c.close();
+}
 const mkQT = taoQuanTri(DIR, 'Hiệu Trưởng', 'hieutruong');
 const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 3341), dir: DIR });
 const req = taoReq(sv.BASE);

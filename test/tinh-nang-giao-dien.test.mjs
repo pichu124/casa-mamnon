@@ -34,6 +34,10 @@ const ctx = await tatBannerMoiCai(await browser.newContext({ viewport: { width: 
 const page = await ctx.newPage();
 const loi = [];
 page.on('pageerror', e => loi.push(e.message));
+// Đ289 (vai-quan-ly-5): tắt một phân hệ nay hỏi lại trước. Bài này đi luồng
+// "đã quyết tắt" nên đồng ý; luồng bấm Hủy nằm ở
+// tinh-nang-hoi-truoc-khi-tat-1712-giao-dien.test.mjs.
+page.on('dialog', d => d.accept().catch(() => {}));
 
 async function dangNhap(u, p) {
   await page.goto(BASE, { waitUntil: 'networkidle' });

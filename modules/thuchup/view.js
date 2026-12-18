@@ -108,9 +108,62 @@ App.views.thuchup = {
     };
   },
 
-  luuVaoMay(rec) { return this._viec('readwrite', kho => kho.put(rec)); },
+  // MỖI BÀI TRONG MÁY MANG TÊN NGƯỜI ĐÃ GHI (Đ289).
+  //
+  // Máy tính bảng ở lớp là máy dùng chung, và đăng xuất không tải lại trang.
+  // Bản cũ không ghi ai đã ghi bài: cô sau đăng nhập là đọc được nguyên ghi
+  // chú thô của cô trước (lớp 1 — "chỉ cô đã ghi"), có cả nút Sửa chữ, và
+  // hàng đợi tự gửi bài lên DƯỚI TÊN CÔ SAU — người ghi thật mất luôn bài mình.
+  //
+  // Nên mọi thứ vào kho trong máy đều mang `nguoiGhi`, và `dangCho()` — chỗ
+  // duy nhất màn hình, ô sửa chữ và hàng đợi đọc ra — chỉ trả bài của người
+  // đang đăng nhập. Bài của người khác nằm yên chờ chính người ấy; bài đời cũ
+  // chưa có `nguoiGhi` thì không rõ của ai nên không hiện, không gửi, KHÔNG xoá.
+  // Máy chủ chặn thêm một lớp: `nguoiGhi` khác người đang đăng nhập là 409.
+  //
+  // MỖI BÀI CŨNG MANG MÃ BỘ DỮ LIỆU (Đ289 U19, lib/bo-du-lieu.js).
+  //
+  // `nguoiGhi` chỉ đúng chừng nào mã tài khoản còn là của người ấy. Nhà trường
+  // làm lại dữ liệu thì mã đánh lại từ đầu: `t1` là một người khác, `s6` là
+  // một bé khác. Máy còn bài chưa gửi lúc đó thì người được cấp lại mã `t1`
+  // đăng nhập là bài tự lên dưới tên người ấy, gắn vào bé mới cùng mã.
+  //
+  // Nên bài chỉ là "của tôi" khi đúng người VÀ đúng bộ dữ liệu đang chạy. Bài
+  // có người ghi mà thiếu mã hay khác mã thì cũng như bài chưa rõ người ghi:
+  // không hiện, không gửi, KHÔNG xoá — màn hình chỉ nói con số. `khacBoDuLieu`
+  // là dấu máy chủ đã từ chối vì khác mã (app mở từ trước lúc làm lại).
+  _nguoi() { return (App.state && App.state.user && App.state.user.id) || null; },
+  _boDuLieu() { return (App.state && App.state.user && App.state.user.boDuLieu) || null; },
+  _cungBoDuLieu(r) {
+    const ma = this._boDuLieu();
+    return !!ma && r.boDuLieu === ma && !r.khacBoDuLieu;
+  },
+  _cuaToi(r) { const toi = this._nguoi(); return !!toi && r.nguoiGhi === toi && this._cungBoDuLieu(r); },
+  // Bài mới thì đóng dấu người đang đăng nhập và bộ dữ liệu đang chạy. Bài đã
+  // có dấu (sửa chữ, bỏ ảnh hỏng, đánh dấu bị từ chối) thì giữ nguyên dấu cũ —
+  // không bao giờ đóng dấu hiện tại lên bài của người khác hay bộ dữ liệu khác.
+  luuVaoMay(rec) {
+    if (rec.nguoiGhi) return this._viec('readwrite', kho => kho.put({ ...rec }));
+    const nguoiGhi = this._nguoi();
+    const boDuLieu = this._boDuLieu();
+    if (!nguoiGhi || !boDuLieu) return Promise.reject(new Error('Chưa đăng nhập'));
+    return this._viec('readwrite', kho => kho.put({ ...rec, nguoiGhi, boDuLieu }));
+  },
   xoaKhoiMay(id) { return this._viec('readwrite', kho => kho.delete(id)); },
-  dangCho() { return this._viec('readonly', kho => kho.getAll()); },
+  _caMay() { return this._viec('readonly', kho => kho.getAll()); },
+  dangCho() { return this._caMay().then(ds => ds.filter(r => this._cuaToi(r))); },
+
+  // Mã bộ dữ liệu máy chủ đang chạy, hỏi lại NGAY LÚC ẤY — chỉ khi một bài bị
+  // 409. 409 có hai nghĩa (khác người ghi, khác bộ dữ liệu) và `API` không
+  // trả câu chữ kèm mã lỗi; đoán qua câu chữ là cách đã hỏng một lần ở khối
+  // bắt lỗi dưới. Hỏi không được (mất mạng, hết phiên) thì `null`: coi như lỗi
+  // tạm thời, giữ bài như cũ.
+  async _boDuLieuMayChu() {
+    try {
+      const me = await API.getNen('/api/auth/me');
+      return (me && me.user && me.user.boDuLieu) || null;
+    } catch (_) { return null; }
+  },
 
   // ---- Gửi lên máy chủ --------------------------------------------------
   // Chỉ xoá khỏi máy SAU KHI máy chủ xác nhận. Gửi được nhưng mất sóng trước khi
@@ -120,6 +173,7 @@ App.views.thuchup = {
     if (this._dangGui) return { gui: 0, con: 0 };
     this._dangGui = true;
     let gui = 0;
+    let maMayChu;
     try {
       const ds = await this.dangCho();
       for (const rec of ds) {
@@ -127,6 +181,8 @@ App.views.thuchup = {
           await API.post('/api/thuchup', {
             id: rec.id,
             studentId: rec.studentId,
+            nguoiGhi: rec.nguoiGhi,
+            boDuLieu: rec.boDuLieu,
             dataUrl: rec.dataUrl || null,
             note: rec.note || '',
             giay: rec.giay,
@@ -163,6 +219,20 @@ App.views.thuchup = {
             continue;
           }
 
+          // BÀI CỦA BỘ DỮ LIỆU ĐÃ BỊ LÀM LẠI: GIỮ, THÔI GỬI, KHÔNG DỪNG CẢ HÀNG.
+          //
+          // Trang mở từ trước lúc nhà trường làm lại (hay khôi phục bản sao
+          // lưu) vẫn cầm mã cũ, nên lọc ở `dangCho()` chưa chặn được. Máy chủ
+          // trả 409 và mã của nó khác mã của bài thì bài này không bao giờ gửi
+          // được nữa: đánh dấu để từ nay nó nằm yên cùng các bài cũ khác.
+          if (err && err.status === 409) {
+            if (maMayChu === undefined) maMayChu = await this._boDuLieuMayChu();
+            if (maMayChu && maMayChu !== rec.boDuLieu) {
+              await this.luuVaoMay({ ...rec, khacBoDuLieu: true });
+              continue;
+            }
+          }
+
           // BÀI VÔ VỌNG THÌ BỎ QUA, KHÔNG DỪNG CẢ HÀNG.
           //
           // Hàng đợi này dừng ở bản ghi lỗi đầu tiên — đúng cho lỗi TẠM THỜI
@@ -184,8 +254,9 @@ App.views.thuchup = {
           }
 
           // Mọi lỗi khác — mạng, quyền, máy chủ bận — thì GIỮ. Nhớ lại câu từ
-          // chối để màn hình nói được cho cô biết vì sao bài còn nằm chờ.
-          this._loiHangDoi = loi;
+          // chối để màn hình nói được cho cô biết vì sao bài còn nằm chờ —
+          // kèm tên người ghi, để cô sau trên cùng máy không đọc lời ấy.
+          this._loiHangDoi = { nguoiGhi: rec.nguoiGhi, loi };
           break;
         }
       }
@@ -205,7 +276,16 @@ App.views.thuchup = {
   },
 
   async render(root) {
-    const con = await this.dangCho().catch(() => []);
+    const caMay = await this._caMay().catch(() => []);
+    const con = caMay.filter(r => this._cuaToi(r));
+    // Bài của người khác trên máy dùng chung: chỉ nói CON SỐ, không nói chữ.
+    // Bài của bộ dữ liệu cũ (Đ289 U19) đếm riêng: mã người ghi của nó không
+    // còn nói được là ai, nên không gộp vào "tài khoản khác".
+    const truocLamLai = caMay.filter(r => r.nguoiGhi && !this._cungBoDuLieu(r)).length;
+    const cuaNguoiKhac = caMay.filter(r => r.nguoiGhi && this._cungBoDuLieu(r) && !this._cuaToi(r)).length;
+    const chuaRo = caMay.filter(r => !r.nguoiGhi).length;
+    const loiCuaToi = this._loiHangDoi && this._loiHangDoi.nguoiGhi === this._nguoi()
+      ? this._loiHangDoi.loi : '';
     // Tách hai loại: bài còn hy vọng gửi được, và bài vô vọng vì gia đình đã
     // dừng hồ sơ học tập. Gộp chung thì con số "đang chờ" cứ tăng mãi và cô
     // không có cách nào biết bài nào cần mình xử lý.
@@ -291,16 +371,26 @@ App.views.thuchup = {
               <button class="btn sm outline" data-sua-may="${UI.esc(r.id)}">Sửa chữ</button>
             </div>`).join('')}
           ${cho.length > 20 ? `<div class="muted small mt-8">Đang hiện 20 bài đầu trong ${cho.length} bài.</div>` : ''}
-          ${this._loiHangDoi ? `
+          ${loiCuaToi ? `
           <!-- NÓI RA VÌ SAO BÀI CÒN NẰM CHỜ.
                Trước đây máy chủ từ chối là bài BIẾN MẤT không một chữ. Nay bài
                được giữ lại — nhưng giữ mà không nói thì cô lại tưởng app hỏng. -->
           <div class="row-sub" style="margin-top:6px;color:var(--warning)">
-            Lần gửi gần nhất chưa được: ${UI.esc(this._loiHangDoi)}
+            Lần gửi gần nhất chưa được: ${UI.esc(loiCuaToi)}
             <br>Bài ghi vẫn còn nguyên trong máy, không mất đi đâu cả.
           </div>` : ''}
           <button class="btn sm outline mt-8" id="tc-gui">Thử gửi ngay</button>
         </div>` : ''}
+
+      ${cuaNguoiKhac || chuaRo || truocLamLai ? `
+        <div class="card"><div class="row-sub" style="line-height:1.6">
+          ${cuaNguoiKhac ? `Máy này còn ${cuaNguoiKhac} bài ghi của tài khoản khác. Bài chỉ gửi
+            lên khi chính người đã ghi đăng nhập lại trên máy này.` : ''}
+          ${chuaRo ? `Máy này còn ${chuaRo} bài ghi cũ chưa rõ của cô nào. App giữ nguyên,
+            không tự gửi lên và không tự xoá.` : ''}
+          ${truocLamLai ? `Máy này còn ${truocLamLai} bài ghi từ trước khi nhà trường làm lại
+            dữ liệu. App giữ nguyên, không gửi lên.` : ''}
+        </div></div>` : ''}
 
       ${thu && kq.soLan ? `
         <div class="stat-row">
@@ -436,10 +526,13 @@ App.views.thuchup = {
       return UI.toast('Cả nhóm đều đã dừng phần hồ sơ học tập — cô ghi ở Nhật ký ngày nhé', 'error');
     }
     // NHIỀU BÉ MỘT LƯỢT (Đ144, nhà trường 07/09: "ghi nhanh có thể tag tên
-    // nhiều trẻ cùng lúc"). `_beChon` là tập các bé đang chọn; `_be` giữ bé
-    // chọn gần nhất để lần sau mở lại vẫn sẵn bé đó như trước.
-    this._be = this._be && moDuoc.some(s => s.id === this._be) ? this._be : moDuoc[0].id;
-    this._beChon = new Set([this._be]);
+    // nhiều trẻ cùng lúc"). `_beChon` là tập các bé đang chọn.
+    //
+    // KHÔNG CHỌN SẴN BÉ NÀO (Đ289). Ô này bấm là CHỌN THÊM, nên chọn sẵn một bé
+    // (bé đầu danh sách, hay bé lần trước) thì cô chụp bé An, bấm "An" rồi Lưu
+    // là ra hai bản ghi — ảnh mặt An nằm cả trong hồ sơ của bé kia. Cùng cái
+    // bẫy Đ15 đã gỡ ở Hành trình. Chưa chọn bé thì `luu` nhắc, không lưu.
+    this._beChon = new Set();
 
     UI.modal(`
       ${dataUrl ? `<img src="${dataUrl}" alt=""
@@ -453,7 +546,7 @@ App.views.thuchup = {
               >${UI.esc(s.name)}${ngung ? ' 🔒' : ''}</button>`;
           }).join('')}
         </div>
-        <div class="hint" id="tc-be-dem">Đang chọn 1 bé.</div>
+        <div class="hint" id="tc-be-dem">Chưa chọn bé nào — cô bấm tên bé.</div>
         ${ds.some(s => this._ngungHoSo && this._ngungHoSo.has(s.id)) ? `
           <div class="hint">Bé có dấu 🔒 là gia đình đã dừng phần hồ sơ học tập.
           Cô vẫn ghi nhật ký ngày và vẫn nhắn tin với gia đình như thường.</div>` : ''}
@@ -472,7 +565,6 @@ App.views.thuchup = {
       // Bấm lại bé đang chọn là bỏ chọn — nhưng không bao giờ về rỗng.
       if (this._beChon.has(id) && this._beChon.size > 1) this._beChon.delete(id);
       else this._beChon.add(id);
-      this._be = id;
       [...hop.querySelectorAll('button')].forEach(x => {
         x.className = 'btn sm ' + (this._beChon.has(x.dataset.id) ? 'primary' : 'outline');
       });
@@ -486,6 +578,9 @@ App.views.thuchup = {
   },
 
   async luu(dataUrl) {
+    if (!this._beChon || !this._beChon.size) {
+      return UI.toast('Cô chọn bé trước rồi bấm Lưu nhé', 'error');
+    }
     const note = (document.getElementById('tc-note').value || '').trim();
     if (!dataUrl && !note) {
       return UI.toast('Cần một tấm ảnh hoặc một dòng ghi chú', 'error');
@@ -496,7 +591,7 @@ App.views.thuchup = {
     // bản ghi = một bé" (lớp 1 của hồ sơ học tập là của TỪNG bé — xoá, kéo sang
     // Hành trình, hay gia đình rút đồng ý đều theo từng bé). Chọn ba bé là ba
     // lượt gửi, cùng ảnh, cùng ghi chú, cùng số giây đo được.
-    const cacBe = [...(this._beChon && this._beChon.size ? this._beChon : [this._be])];
+    const cacBe = [...this._beChon];
     const recs = cacBe.map(studentId => ({
       id: this.maMoi(),
       studentId,

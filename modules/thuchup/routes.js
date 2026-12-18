@@ -13,6 +13,7 @@ const fs = require('fs');
 module.exports = (app, { db }) => {
   const { requireRole } = require('../../lib/auth');
   const uploads = require('../../lib/uploads');
+  const { maBoDuLieu } = require('../../lib/bo-du-lieu');
 
   // Mã do máy của cô sinh (crypto.randomUUID). Chấp nhận rộng hơn UUID một chút
   // để trình duyệt cũ dùng mã dự phòng vẫn gửi được.
@@ -111,6 +112,32 @@ module.exports = (app, { db }) => {
     const id = String(b.id || '');
     if (!MA_RE.test(id)) {
       return res.status(400).json({ error: 'Mã ghi nhận không hợp lệ' });
+    }
+    // BÀI CỦA BỘ DỮ LIỆU CŨ KHÔNG LÊN BỘ DỮ LIỆU MỚI (Đ289 U19).
+    //
+    // Hàng đợi trong máy ghi kèm mã bộ dữ liệu lúc lưu (lib/bo-du-lieu.js).
+    // Nhà trường làm lại dữ liệu thì mã tài khoản và mã bé đánh lại từ đầu —
+    // `nguoiGhi: 't1'` và `studentId: 's6'` của bài cũ giờ trỏ vào một người
+    // khác, một bé khác, và phép so `nguoiGhi` ngay dưới vẫn qua. Phải so mã bộ
+    // dữ liệu TRƯỚC. 409 để màn hình giữ bài trong máy, thôi gửi lại. App đời
+    // cũ không gửi trường này thì như trước.
+    if (b.boDuLieu != null && String(b.boDuLieu) !== maBoDuLieu(db)) {
+      return res.status(409).json({
+        error: 'Bài ghi này được ghi từ trước khi nhà trường làm lại dữ liệu, '
+          + 'nên không gửi lên được. Bài vẫn còn nguyên trong máy.',
+      });
+    }
+    // BÀI TRONG MÁY DÙNG CHUNG LÊN ĐÚNG TÊN NGƯỜI ĐÃ GHI (Đ289).
+    //
+    // Hàng đợi trong máy ghi kèm `nguoiGhi`. Đăng xuất giữa lúc hàng đợi đang
+    // gửi thì lượt gửi kế tiếp đi bằng phiên của cô sau, và `byTeacherId` bên
+    // dưới sẽ ghi bài của cô trước dưới tên cô sau. 409 để màn hình giữ bài
+    // trong máy chờ đúng người. App đời cũ không gửi trường này thì như trước.
+    if (b.nguoiGhi != null && String(b.nguoiGhi) !== req.user.id) {
+      return res.status(409).json({
+        error: 'Bài ghi này do tài khoản khác ghi trên máy này. '
+          + 'Bài chỉ gửi lên khi chính người đã ghi đăng nhập.',
+      });
     }
     if (!b.studentId || !db.canAccessStudent(req.user, b.studentId)) {
       return res.status(403).json({ error: 'Bé không thuộc nhóm cô phụ trách' });

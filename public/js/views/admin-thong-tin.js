@@ -352,14 +352,14 @@ Object.assign(App.views.admin, {
             </div>`).join('')}
           ${ds.length > 100 ? `<div class="muted small mt-8">…và ${UI.esc(String(ds.length - 100))} máy nữa.</div>` : ''}
         </details>` : ''}
-        <div class="muted small mt-8" style="border-left:3px solid var(--warning);padding-left:10px;line-height:1.7">
+        ${d.doiKhoaDuoc ? `<div class="muted small mt-8" style="border-left:3px solid var(--warning);padding-left:10px;line-height:1.7">
           <b>Đổi khoá thông báo</b> chỉ làm khi khoá bị lộ — ví dụ bản sao lưu bị chép ra ngoài.
           Đổi xong thì <b>mọi máy đang bật đều phải bật lại từ đầu</b>, kể cả điện thoại của
           gia đình, và không có cách nào báo cho họ biết ngoài việc nhắn tay.
           <div class="mt-8">
             <button class="btn sm outline" id="ad-day-doi-khoa">Đổi khoá thông báo</button>
           </div>
-        </div>
+        </div>` : ''}
       </div>`;
 
     // TÊN NGƯỜI KHÔNG BAO GIỜ ĐI VÀO THAM SỐ CHUỖI CỦA `onclick`.
@@ -915,6 +915,8 @@ Vẫn nhận bé này?`)) {
           <option value="">— Chưa ghi —</option>
           <option value="Nam" ${s.gender === 'Nam' ? 'selected' : ''}>Nam</option>
           <option value="Nữ" ${s.gender === 'Nữ' ? 'selected' : ''}>Nữ</option>
+          ${s.gender && !['Nam', 'Nữ'].includes(s.gender)
+    ? `<option value="${UI.esc(s.gender)}" selected>${UI.esc(s.gender)} (như đã lưu)</option>` : ''}
         </select>
       </div>
       <div class="field"><label>Địa chỉ</label><input id="ad-hs-dc" value="${UI.esc(s.address || '')}"></div>
@@ -1014,7 +1016,7 @@ Vẫn nhận bé này?`)) {
       <div class="field"><label>Nhóm</label>
         <select id="ad-hs-lop">
           <option value="">— Chưa xếp nhóm —</option>
-          ${lop.map(c => `<option value="${UI.esc(c.id)}" ${c.id === s.classId ? 'selected' : ''}>${UI.esc(c.name)}</option>`).join('')}
+          ${lop.map(c => `<option value="${UI.esc(c.id)}" ${c.id === s.classId ? 'selected' : ''}>${UI.esc(this.tenNhomKemCoSo(c))}</option>`).join('')}
         </select>
         <div class="hint">Chuyển nhóm sẽ đổi luôn cô phụ trách được xem hồ sơ của bé.</div>
       </div>

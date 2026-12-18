@@ -189,6 +189,16 @@ App.views.nhatky = {
     return `${this.KHOA_NHAP}.${classId}.${ngay}.${buoc || this._buoc || ''}`;
   },
 
+  // NHÁP MANG MÃ BỘ DỮ LIỆU (Đ289 U19, lib/bo-du-lieu.js).
+  //
+  // Khoá nháp và từng ô bên trong đều là mã nhóm, mã bé (`c1`, `s6|…`). Nhà
+  // trường làm lại dữ liệu thì các mã ấy đánh lại từ đầu và trỏ vào nhóm khác,
+  // bé khác — một nháp còn trong hạn 24 giờ sẽ được mời "Điền lại" vào ô của
+  // một đứa trẻ khác. Nên nháp chỉ dùng được khi đúng bộ dữ liệu đang chạy.
+  // Nháp khác mã (hay đời cũ chưa có mã) thì bỏ hẳn: đây là phần gõ dở của ô
+  // nhập, vốn tự hết hạn sau 24 giờ, không phải bài ghi của cô như Ghi nhanh.
+  _boDuLieu() { return (App.state && App.state.user && App.state.user.boDuLieu) || null; },
+
   // Đọc mọi ô đang hiện thành { "<mã bé>|<tên trường>": giá trị }.
   ganhO() {
     const o = {};
@@ -214,20 +224,23 @@ App.views.nhatky = {
       const khoa = this.khoaNhap(this._classId, this._ngay);
       const goPhien = this.oDaGoCua(khoa);
       if (!goPhien.size) return;   // phiên này chưa gõ gì thì đừng đụng nháp cũ
+      const boDuLieu = this._boDuLieu();
+      if (!boDuLieu) return;
       let cuu = null;
       try { cuu = JSON.parse(localStorage.getItem(khoa) || 'null'); } catch (_) { cuu = null; }
       const o = {};
       // Phần phiên TRƯỚC còn giữ (app từng bị đóng giữa chừng): giữ nguyên giá
       // trị đã chụp — màn hình bây giờ đang hiện giá trị máy chủ, không phải
-      // thứ cô đã gõ hôm đó.
-      if (cuu && cuu.o && Array.isArray(cuu.go)) {
+      // thứ cô đã gõ hôm đó. Chỉ khi cùng bộ dữ liệu: gộp nháp của bộ cũ vào là
+      // đóng dấu mã mới lên phần gõ cho bé cũ.
+      if (cuu && cuu.o && Array.isArray(cuu.go) && cuu.boDuLieu === boDuLieu) {
         for (const k of cuu.go) if (k in cuu.o) o[k] = cuu.o[k];
       }
       // Phần phiên NÀY: lấy từ màn hình, đè lên bản cũ của chính ô đó.
       const tatCa = this.ganhO();
       for (const k of goPhien) if (k in tatCa) o[k] = tatCa[k];
       if (!Object.keys(o).length) return;
-      localStorage.setItem(khoa, JSON.stringify({ luc: Date.now(), o, go: Object.keys(o) }));
+      localStorage.setItem(khoa, JSON.stringify({ luc: Date.now(), o, go: Object.keys(o), boDuLieu }));
     } catch (_) { /* hết chỗ hay bị chặn: không phải lý do làm hỏng màn hình */ }
   },
 
@@ -241,7 +254,9 @@ App.views.nhatky = {
       if (!raw) return null;
       const n = JSON.parse(raw);
       if (!n || typeof n.o !== 'object' || !n.o) return null;
-      if (!Number.isFinite(n.luc) || Date.now() - n.luc > this.HAN_NHAP_MS) {
+      const boDuLieu = this._boDuLieu();
+      if (!boDuLieu) return null;   // chưa biết bộ dữ liệu nào thì không đoán, cũng không xoá
+      if (!Number.isFinite(n.luc) || Date.now() - n.luc > this.HAN_NHAP_MS || n.boDuLieu !== boDuLieu) {
         this.xoaNhap();
         return null;
       }
@@ -729,13 +744,14 @@ App.views.nhatky = {
       const g = (b.gui || {})[phan] || {};
       const tom = g.canGo ? 'Cô đã bỏ hết phần này — gửi để gỡ bản gia đình đang đọc' : this.tomTatBe(b, phan);
       const coGi = g.coNoiDung !== undefined ? (g.coNoiDung || !!g.canGo) : !!tom;
-      // Bé có đơn nghỉ hôm nay thì KHÔNG chọn sẵn — cô tự tích nếu bé đi học
-      // lại giữa buổi (vòng rà Đ232).
+      // Bé đang nghỉ hôm nay (có đơn, hoặc cô đã chấm nghỉ — Đ289) thì KHÔNG
+      // chọn sẵn — cô tự tích nếu bé đi học lại giữa buổi (vòng rà Đ232).
       const bat = coGi && g.chuaGui && !b.nghiPhep && (!chon.size || chon.has(b.studentId));
       const trangThai = (!coGi ? 'chưa ghi'
         : (g.canGo ? 'đã bỏ, gia đình còn thấy bản cũ'
           : (g.chuaGui ? (g.guiLuc ? 'đã sửa sau lần gửi trước' : 'chưa gửi') : `đã gửi ${UI.fmtTime(g.guiLuc)}`)))
-        + (b.nghiPhep ? ' · có đơn nghỉ hôm nay' : '');
+        + (!b.nghiPhep ? ''
+          : (b.nghiPhep.nguon === 'diemDanh' ? ' · đã chấm nghỉ hôm nay' : ' · có đơn nghỉ hôm nay'));
       return `
         <label class="list-row" style="gap:10px;align-items:flex-start;${coGi ? '' : 'opacity:.55'}">
           <input type="checkbox" class="nk-gui-be" value="${UI.esc(b.studentId)}" ${bat ? 'checked' : ''}
@@ -854,16 +870,18 @@ App.views.nhatky = {
           value="${UI.esc(gt || '')}">
       </div>`;
 
-    // BÉ ĐANG NGHỈ CÓ PHÉP: NÓI RA NGAY TRÊN THẺ.
+    // BÉ ĐANG NGHỈ (CÓ ĐƠN, HOẶC CÔ ĐÃ CHẤM NGHỈ — Đ289): NÓI RA NGAY TRÊN THẺ.
     //
     // Không giấu thẻ đi — bé có thể vẫn tới lớp dù nhà đã xin nghỉ, và cô vẫn
     // phải ghi được. Nhưng để bé nằm lẫn giữa các bạn mà không một dấu hiệu nào
     // thì cú "áp cả nhóm" điền luôn cho bé, và chiều tối mẹ đọc được "ăn hết
     // bát cơm, ngủ 11h30–14h" về đúng ngày con nằm nhà sốt.
     const nghi = b.nghiPhep;
+    const viNghi = nghi && nghi.nguon === 'diemDanh'
+      ? 'Bé đã được chấm nghỉ ở Điểm danh hôm nay' : 'Gia đình đã xin nghỉ hôm nay';
     const daiNghi = nghi ? `
       <div class="muted small" style="padding:0 2px 10px;line-height:1.6">
-        Gia đình đã xin nghỉ hôm nay${nghi.reason ? ` — ${UI.esc(nghi.reason)}` : ''}.
+        ${viNghi}${nghi.reason ? ` — ${UI.esc(nghi.reason)}` : ''}.
         Cô vẫn ghi được nếu bé có tới lớp.
       </div>` : '';
 
@@ -1018,7 +1036,7 @@ App.views.nhatky = {
       for (const x of dich) goPhien.add(`${x.dataset.be}|${x.dataset.truong}`);
       this.luuNhap();
       UI.toast(`Đã điền ${dich.length} ô.`
-        + (soNghi ? ` Bỏ qua ${soNghi} bé có đơn nghỉ hôm nay.` : '')
+        + (soNghi ? ` Bỏ qua ${soNghi} bé có đơn nghỉ hôm nay hoặc đã được chấm nghỉ.` : '')
         + ' Cô sửa lại riêng bé nào khác rồi bấm Lưu.', 'success');
     };
 

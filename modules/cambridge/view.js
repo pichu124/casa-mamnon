@@ -253,8 +253,10 @@ App.views.cambridge = {
     //
     // Chỉ hiện cho gia đình có con ĐÃ vào chương trình. Nhà có bé dưới 36
     // tháng thì lứa là rỗng, câu này không đúng với họ.
+    // Đếm theo BÀI của lứa con (d.bai), không theo block: trường có bài mà
+    // chưa khai block thì câu này nói ngược với chính bài hiện ngay bên dưới.
     const conDaVao = con.filter(c => c.luaTuoi);
-    const chuaCoBai = !d.duocDang && conDaVao.length && !tatCa.length;
+    const chuaCoBai = !d.duocDang && conDaVao.length && !(d.bai || []).length;
     const loiNhan = chuaCoBai ? `
       <div class="muted small mb-8" style="line-height:1.6">
         Trường chưa đăng bài Cambridge nào cho lứa
@@ -1322,6 +1324,7 @@ App.views.cambridge = {
           <div class="muted small mt-8">${lua ? `Lứa trong nhóm: ${UI.esc(lua)}` : 'Nhóm chưa có bé nào trong chương trình Cambridge'}</div>
           ${(o.bai || []).length ? `<div class="small mt-8" style="line-height:1.7">${o.bai.map(b => UI.esc(`${b.tenLoai} · ${b.ey}${b.daThuHoi ? ' (đã thu hồi)' : ''}`)).join('<br>')}</div>` : ''}
           ${(o.thieu || []).map(t => `<div class="muted small mt-8">${UI.esc(t)}</div>`).join('')}
+          ${(o.chuaGui || []).length ? `<div class="small mt-8">Còn phần chưa gửi gia đình: ${UI.esc(o.chuaGui.join(', '))} — bấm “Gửi ngay” để gửi nốt.</div>` : ''}
           ${o.block ? `<div class="grid-2 mt-8">
             <button class="btn outline sm" data-ldk-hen="${UI.esc(n.classId)}" ${o.trangThai === 'da-gui' ? 'disabled' : ''}>${UI.icon('clock', 14)} Đặt giờ</button>
             <button class="btn success-soft sm" data-ldk-gui="${UI.esc(n.classId)}">${UI.icon('send', 14)} Gửi ngay</button>

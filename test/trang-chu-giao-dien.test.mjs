@@ -17,6 +17,7 @@
 import { chromium } from 'playwright';
 import fs from 'fs';
 import path from 'path';
+import Database from 'better-sqlite3';
 import {
   dungMayChu, thuMucTam, sinhDuLieu, taoQuanTri, batPhanHe, CHROMIUM, tatBannerMoiCai, MAU, HOM_NAY,
 } from './_chung.mjs';
@@ -54,11 +55,20 @@ await goiApi('/api/notifications', { title: 'Nghỉ lễ Quốc khánh', body: '
 
 // Một bé của nhóm Chồi 2 đã vào lớp và đã về — để soi số "Đã về" đếm từ sổ
 // điểm danh lõi (Đ227).
+//
+// GIỜ RA = GIỜ VÀO MÁY CHỦ VỪA ĐÓNG. Máy chủ từ chối giờ ra sớm hơn giờ vào
+// (Đ253) và giờ ra chưa tới (Đ289), nên không còn một giờ cố định nào đúng ở
+// mọi giờ chạy ("23:59" bị từ chối lúc ban ngày). Bỏ dòng mẫu hôm nay của bé
+// trước (giờ vào mẫu là 07:xx — chạy bài lúc 3 giờ sáng thì là giờ chưa tới),
+// để giờ vào là lúc bài chạy; giờ ra bằng giờ vào thì luôn nhận.
+{
+  const c = new Database(path.join(DIR, 'school.db'));
+  c.prepare('DELETE FROM attendance WHERE studentId = ? AND date = ?').run('s1', HOM_NAY());
+  c.close();
+}
 const chamS1 = await goiApi('/api/attendance/mark', { studentId: 's1', date: HOM_NAY(), status: 'present' }, ckGv);
-// Giờ ra 23:59 chứ không phải một giờ chiều cố định (Đ253): ngày không có dòng
-// mẫu thì giờ vào là lúc bài này chạy, và máy chủ nay từ chối giờ ra sớm hơn
-// giờ vào — "16:45" làm bài này đỏ mỗi lần chạy cuối tuần sau 16h45.
-const veS1 = await goiApi('/api/attendance/ra-ve', { studentId: 's1', date: HOM_NAY(), gio: '23:59' }, ckGv);
+const GIO_RA_S1 = chamS1.data && chamS1.data.checkIn;
+const veS1 = await goiApi('/api/attendance/ra-ve', { studentId: 's1', date: HOM_NAY(), gio: GIO_RA_S1 }, ckGv);
 const soDaVe = ((await goiApi('/api/dashboard/hom-nay?classId=c1', null, ckGv)).data || { dem: {} }).dem.daVe;
 
 const SHOT = path.join(thuMucTam('trang-chu-anh-chup'), '/');
@@ -276,7 +286,7 @@ const goi = async (method, duong, body, cookie) => {
 };
 const anhS1 = await goi('POST', '/api/attendance/anh',
   { studentId: 's1', date: NGAY, anh: `data:image/png;base64,${PNG_B64}`, yDinh: 'toi-lop', ghiChu: GHI_VAO }, ckGv);
-const veS1b = await goi('POST', '/api/attendance/ra-ve', { studentId: 's1', date: NGAY, gio: '23:59', ghiChu: GHI_VE }, ckGv);
+const veS1b = await goi('POST', '/api/attendance/ra-ve', { studentId: 's1', date: NGAY, gio: GIO_RA_S1, ghiChu: GHI_VE }, ckGv);
 const ckPh = await dnApi('phuhuynh', '123456');
 const dongHomNay = async (maBe) => (((await goi('GET', `/api/attendance?studentId=${maBe}&month=${NGAY.slice(0, 7)}`, null, ckPh)).data) || [])
   .find(r => r.date === NGAY) || null;
@@ -342,7 +352,7 @@ console.log('\n[5] Gia đình: phần đầu gọn và thẻ "Hôm nay của <t�
   await dangNhap(page, 'phuhuynh', '123456');
   await cho(page, '#ph-hom-nay [data-ph]');
   check('(đối chứng) cô đã chụp ảnh bé An tới lớp kèm lời nhắn, đã ghi giờ về; bé Nam chưa có dòng điểm danh hôm nay',
-    anhS1.status < 300 && veS1b.status === 200 && !!dongS1.checkIn && dongS1.checkOut === '23:59'
+    anhS1.status < 300 && veS1b.status === 200 && !!dongS1.checkIn && dongS1.checkOut === GIO_RA_S1
     && dongS1.note === GHI_VAO && !dongS2, { anh: anhS1.status, ve: veS1b.status, dongS1, dongS2 });
 
   check('trang chủ KHÔNG còn ô chọn năm học', (await dem(page, '#year-select')) === 0);
@@ -386,7 +396,7 @@ console.log('\n[5] Gia đình: phần đầu gọn và thẻ "Hôm nay của <t�
     && (await dem(page, '#ph-hom-nay img[src="x"], #ph-hom-nay [data-ph="thuc-don"] b')) === 0
     && (await page.evaluate(() => window.__xss)) === undefined, ln);
   const rv = await chuO(page, '#ph-hom-nay [data-ph="ra-ve"]');
-  check('dòng Ra về ghi giờ về', rv.includes('Ra về') && rv.includes('23:59') && !rv.includes('Cô chưa ghi giờ về'), rv);
+  check('dòng Ra về ghi giờ về', rv.includes('Ra về') && rv.includes(GIO_RA_S1) && !rv.includes('Cô chưa ghi giờ về'), rv);
   const anh = await page.evaluate(() => {
     const a = document.querySelector('#ph-hom-nay [data-ph="toi"] a.ph-anh');
     const i = a && a.querySelector('img');

@@ -25,6 +25,7 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 - **Lệnh xoá Kho bài học mọi môn trừ Cambridge, kèm dữ liệu liên quan (Đ286): `npm run xoa-kho-bai-hoc`** → khung “Đ286” ngay dưới đây
 - **Phản hồi 14/12 (Đ287): bỏ phần Cambridge ngoài lộ trình khỏi kho, khối Tiếng Việt / Tiếng Anh luôn hiện (Tiếng Anh chỉ nhà trẻ), lập kế hoạch cho vài bé cùng lúc** → khung “Đ287” ngay dưới đây
 - **Cambridge chỉ hiệu trưởng tải lên; nút nạp chung chặn hàng Cambridge (Đ288)** → khung “Đ288” ngay dưới đây
+- **Rà soát toàn bộ mã + đi thử theo vai, sửa 44 lỗi dùng thật (Đ289)** → khung “Đ289” ngay dưới đây
 
 > Nhật ký nâng cấp của **app 1** (các mục B1…B14) không nằm ở đây nữa. Nó vẫn còn
 > nguyên trong lịch sử git: `git show bc9dfa3:docs/TIEN-DO.md`.
@@ -51,6 +52,134 @@ Cập nhật ngay sau mỗi phần hoàn thiện, trước khi commit.
 > `dontra_*` và ảnh trong `uploads/` của máy đã chạy bản cũ không bị đụng tới, vẫn
 > đi theo sao lưu / khôi phục — `test/da-go-don-tra.test.mjs` canh điều đó. Giờ ra
 > về và ảnh ra về ghi ở sổ điểm danh lõi từ Đ210.
+
+### Đ289 — Rà soát toàn bộ mã, đi thử theo vai, sửa 44 lỗi dùng thật (17/12/2026)
+
+**Chủ dự án giao:** *"tự điều phối phân vai và review lại toàn bộ code … tìm xem có
+lỗi nào trong quá trình sử dụng không rồi sửa"*.
+
+**Cách làm.** 11 người rà: 8 người rà theo phân hệ (kế hoạch của bé, Cambridge / hành trình,
+báo cáo / xuất, một ngày của bé, ăn / học phí, liên lạc, quản trị, nền chung), 3 người đi
+thử app thật theo vai cô / phụ huynh / quản lý. Mỗi phát hiện qua một người phản biện cố
+bác bỏ: **44 lỗi xác nhận, 1 bị bác**. Sửa thành 18 đơn vị (U01–U18), mỗi đơn vị: viết
+bài test đỏ trước → sửa gốc → người review độc lập. Cuối cùng một người review cả nhánh:
+không còn chặn.
+
+**Sửa gì (theo vai người dùng).**
+- **Cô:** huy hiệu "điểm danh" trên trang chủ không đếm bé không học hôm nay (thứ Bảy, ngày
+  nghỉ, bé không đăng ký học thứ Bảy); nút việc trên trang chủ mở đúng nhóm; Ghi nhanh
+  không chọn sẵn bé, hàng chờ gắn với tài khoản đã ghi (máy dùng chung không gửi hộ
+  tên cô khác — máy chủ trả 409); gỡ ảnh tới lớp thì bỏ luôn dấu có mặt do ảnh tạo (mã
+  nhật ký `bo-co-mat-khi-go-anh`); giờ ra về không được trước giờ đến hay sau giờ hiện tại;
+  điểm danh ngày không học; nhật ký nhóm nhà trẻ / bé nghỉ trong ngày (`beNghiTrongNgay`).
+- **Sức khỏe:** sửa (PUT) cũng giữ một lần cân đo mỗi tháng; không nhập ngày tương lai.
+- **Kế hoạch của bé:** màn Duyệt thấy cả kế hoạch gửi từ kỳ trước còn chờ (kỳ chỉ là
+  mốc trên). Cambridge: Lịch dự kiến hiện phần chưa gửi; màn phụ huynh không còn nói
+  "chưa đăng bài" khi đã có bài.
+- **Album / ảnh câu chuyện:** đổi bé hay xoá quan sát thì gỡ ảnh khỏi album; album đang
+  có ảnh câu chuyện riêng không nới được sang công khai / cả trường / chọn nhà.
+- **Báo cáo:** báo cáo tháng lấy trọn tháng, không sinh bản trùng khi kỳ trượt; Excel khối
+  Cambridge có mục tiêu và mức. **Thu hồi** (chủ dự án chốt "Làm cả hai"): cô chỉ thu về
+  nháp loại báo cáo mình soạn được (nhóm chưa khai cô cho chương trình thì giữ như Đ281);
+  quản lý / hiệu trưởng thu hồi được hết; thu hồi bản đã công bố → chuông cho cô soạn và
+  người duyệt.
+- **Ăn / học phí:** ưu đãi hiện đúng người; khoá tài khoản dùng chung; chặn cho nghỉ khi
+  còn nợ; khoá biểu phí; ghi chú hoàn tiền; loại khoản; tiền ăn tính cả bé nghỉ giữa tháng.
+- **Liên lạc:** khảo sát lọc trước khi cắt 100 dòng; số thành viên khớp; tải album tiếp
+  được sau khi đứt. **Thông báo đẩy** (chủ dự án chốt "Làm cả hai"): quản lý cơ sở chỉ
+  thấy / gỡ máy của người trong cơ sở mình; chỉ hiệu trưởng / quản trị toàn trường đổi
+  khoá cả trường (L27 cập nhật).
+- **Quản trị:** bé bảo lưu — văn phòng / quản lý thấy danh sách (`GET
+  /api/admin/be-bao-luu`), "Đi học lại" chọn nhóm đang mở; quản lý cơ sở mở được thẻ Năm
+  học; tắt một tính năng phải xác nhận; phân hệ khớp theo tiền tố chính.
+- **Nền chung** (mỗi tệp một commit riêng, chỉ thêm): `lib/auth.js` `giaiMaCookie`,
+  `public/js/ui.js` `ngayDeHien`, `public/js/app.js` đăng xuất khi mất mạng + "hôm nay"
+  theo giờ VN; ghi Sổ nợ cho app 1 ở `docs/LOI-NEN-CHUNG.md`.
+
+**Kiểm thử.** 37 bài mới (21 trong `npm test`, 16 trong `test:giao-dien`), 14 bài cũ sửa
+theo hành vi mới. `CHECK_FULL=1 ./scripts/check.sh` **EXIT 0 — 270 bài, 14 450 ca, 0 lỗi**;
+`npm run test:giao-dien` **EXIT 0 — 115 bài, 4 547 ca, 0 lỗi**. Ba lần cổng đầy đủ trước đỏ
+đúng chỗ bộ canh phải bắt, đã sửa mã (không nới bài canh): onclick mang dữ liệu nhóm →
+`data-*` + `this.dataset` (lo-hong-da-va A7); thiếu tên tiếng Việt cho mã nhật ký mới
+(goi-ten); chuỗi `'diem-danh'` → `'diemDanh'` (QUY TẮC 4).
+
+**Chạy app thật** (agent kiểm chứng riêng, máy chủ cục bộ dữ liệu mẫu ngoài kho mã,
+Playwright, giả đồng hồ `CASA_GIO_THU` ba mốc) — **10/10 nhóm luồng Đạt**, 15 tài khoản
+mọi vai đăng nhập và mở trang chủ không lỗi JavaScript, 390px không tràn ngang. Không tự
+thử được: camera thật, thông báo đẩy thật, điện thoại thật.
+
+**Đợt bổ sung U19–U24 (chủ dự án duyệt 17/12: "Oke sửa lỗi trên đi", "Oke làm đi").**
+- **U19 — làm lại dữ liệu không gửi nhầm bài cũ.** Chủ dự án định xoá dữ liệu làm lại từ
+  đầu. Bài Ghi nhanh còn trong máy (ghi lúc mất mạng) mang mã người ghi và mã bé; dữ liệu
+  mẫu và tệp nhập có mã cố định (t1, s1…) thì bộ dữ liệu mới có thể cấp lại đúng mã đó cho
+  người / bé KHÁC. (Mã do app tự sinh là thời gian + ngẫu nhiên nên hiếm trùng — bản sửa vẫn
+  cần cho hai trường hợp trên.) Nay mỗi bộ dữ liệu có **mã bộ dữ liệu** (`lib/bo-du-lieu.js`,
+  bảng settings, sinh lần đầu; `seed --force` xoá settings nên đổi mã; khôi phục sao lưu thì
+  mã đi theo bản sao lưu). `/api/auth/me` trả thêm `boDuLieu`. Bài Ghi nhanh và nháp Nhật ký
+  lưu kèm mã; khác mã thì không hiện, không gửi, không xoá bài Ghi nhanh (có dòng nhắc nhẹ),
+  nháp Nhật ký không điền lại. Máy chủ `POST /api/thuchup` trả 409 khi mã lệch; thiếu mã
+  (app đời cũ) thì nhận như trước. Không đụng tệp dùng chung.
+- **U20 — thu hồi câu chuyện thì CẤT ảnh khỏi album** (L37 đã sửa). Ảnh không bị xoá: bảng
+  mới `hanhtrinh_album_cat` đánh dấu, `routes/albums.js` lọc ở mọi đường đọc (danh sách,
+  bìa, byte, số ảnh, tin báo, gắn thẻ, xoá); kể lại thì đúng tấm cũ hiện lại, không bản trùng.
+  Album còn tấm đang cất vẫn khoá ở chế độ theo thẻ.
+- **U21 — Cambridge tự gửi nốt** phần nạp sau của tuần đã gửi một phần (tuần chưa qua, tôn
+  trọng "bỏ qua", không gửi lại phần đã gửi / đã thu hồi).
+- **U22 — chặn gắn lại bé cho ảnh câu chuyện** trong album (`PUT …/photos/:photoId/be` và
+  gắn nhiều ảnh → 409, lời tiếng Việt); màn Album không mời đổi bé ở ảnh đó.
+- **U23 / U24 — chú thích ảnh album theo chữ mới** khi kể lại sau thu hồi (U23) và khi cô
+  sửa chữ ngay trên câu chuyện đang công bố (U24); lời báo khoá chế độ album chỉ đúng đường
+  thoát (kể lại rồi gỡ ảnh, hoặc xoá ghi chép ở Hành trình).
+
+Mỗi đơn vị: test đỏ trước → sửa → review đối kháng (U19–U23 qua workflow, U24 do điều phối
+viết và được một reviewer mới đọc lại cùng toàn bộ U19–U24: không chặn). Bài mới:
+`bo-du-lieu-lam-lai-1712`, `hanhtrinh-thu-hoi-cat-anh-album-1712` (95 ca),
+`cambridge-tu-gui-not-1712`, `album-anh-cau-chuyen-gan-lai-be-1712` (+ hai bài giao diện).
+**Cổng sau đợt bổ sung:** `CHECK_FULL=1 ./scripts/check.sh` EXIT 0 — 274 bài;
+`npm run test:giao-dien` EXIT 0 — 117 bài.
+**Verifier mới chạy app thật (cổng 8492, dữ liệu ngoài kho, Chromium 390px): PASS 6/6.**
+Kiểm trên màn hình và trong DB:
+- U19: làm lại dữ liệu (`seed --force`), bài cũ không lên máy chủ mới, có dòng nhắc, bài mới
+  vẫn gửi được.
+- U20/U23: thu hồi thì ảnh album ẩn (byte 404); kể lại thì ảnh hiện lại đúng một bản, chú
+  thích mới.
+- U24: sửa tại chỗ thì chú thích ảnh đổi theo.
+- U22: ảnh câu chuyện không đổi bé được (409, có nút giải thích); ảnh thường đổi bé được.
+- U21: thứ Bảy nạp nốt Letter thì tự gửi một tin, Weekly Plan không nhân đôi, tuần đã qua và
+  tuần bỏ qua không gửi.
+- Sáu vai đăng nhập, Ghi nhanh có mạng, album thường vẫn như cũ.
+
+Không có lỗi JS.
+
+**Còn mở / chờ chủ dự án quyết.**
+- **Ảnh đã tải về máy phụ huynh trước khi cô thu hồi** vẫn mở được từ bộ nhớ đệm của trình
+  duyệt máy đó. Lý do: byte ảnh trả về với `Cache-Control: private, max-age=31536000,
+  immutable`. Máy khác, hoặc khi bộ nhớ đệm trống, thì nhận 404. Màn hình và danh sách không
+  còn nhắc tới ảnh đó. Có từ trước U20, chưa đổi.
+- **Bài Ghi nhanh còn trong máy từ trước bản v162** không có `nguoiGhi` → bị giữ lại, không
+  tự gửi (để không gửi nhầm tên). Chủ dự án sẽ làm lại dữ liệu nên **không làm** nút "Đây là
+  bài của tôi — gửi lên" (gửi bài cũ vào bộ dữ liệu mới là gắn nhầm bé). Muốn hết dòng nhắc
+  trên máy nào thì xoá dữ liệu trang web của app trên máy đó.
+- Dòng nhắc của U19 gọi bài cũ là "từ trước khi nhà trường làm lại dữ liệu" — cũng hiện với
+  bài ghi trên máy thử bản v162 của nhánh (có `nguoiGhi`, chưa có mã bộ dữ liệu) dù chưa làm
+  lại gì. Máy trường chưa chạy v162 nên không gặp.
+- Mã bộ dữ liệu không đọc được (CSDL hỏng / bận đúng lúc sinh) thì Ghi nhanh không lưu được
+  bài mới tới khi tải lại trang; đăng nhập vẫn chạy.
+- Ảnh câu chuyện gắn nhầm thêm một bé khác lúc kể: nay không gỡ thẻ ở Album được (409), lời
+  báo chỉ sang "Ghi nhầm bé" (công cụ đó đổi bé chính). Không lộ chữ (ảnh có bé khác thì
+  chú thích trống); cô vẫn xoá được tấm ấy.
+- Cambridge (U21): văn phòng không chặn được phần còn lại của một tuần đã gửi một phần
+  (trừ ẩn mẫu).
+- Câu chuyện thu hồi TRƯỚC bản vá U20 thì ảnh vẫn ở album (không chạy bù) — hết khi làm lại
+  dữ liệu.
+- Giới tính dữ liệu cũ chưa tự chuyển đổi — đường nhập đã chuẩn hoá, hết khi làm lại dữ liệu.
+- Album công khai cũ đã chứa ảnh câu chuyện (trước Đ289) — hết khi làm lại dữ liệu.
+- Duyệt kế hoạch chế độ "chờ duyệt": lọc kỳ nay nghĩa là "gửi tới hết kỳ".
+- Thông báo đẩy: quản lý cơ sở không gỡ được máy của phụ huynh bé bảo lưu / đã nghỉ và
+  cô chưa có nhóm (chỉ ban giám hiệu); danh sách máy của tài khoản bị khoá đọc tối đa 5000
+  dòng rồi mới lọc.
+- Khi tắt phân hệ Ngày học, `routes/admin.js` (một ngày) vẫn dùng ngày học mà không hỏi
+  `dangBat` — chỉ lệch hiển thị.
 
 ### Đ288 — Cambridge chỉ hiệu trưởng tải lên; nút nạp chung chặn hàng Cambridge (14/12/2026)
 

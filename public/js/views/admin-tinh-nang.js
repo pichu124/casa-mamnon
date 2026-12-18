@@ -7,6 +7,7 @@ Object.assign(App.views.admin, {
   // ---------- Bật/tắt tính năng ----------
   async tabTinhNang(body) {
     const list = await API.get('/api/admin/modules');
+    this._dsTinhNang = list;
     const loi = list.filter(m => m.loi);
     const khoi = (title, items) => items.length ? `
       <div class="card">
@@ -123,6 +124,15 @@ Object.assign(App.views.admin, {
   },
 
   async doiTinhNang(key, bat) {
+    // Tắt là tắt cho cả trường ngay lập tức, nên hỏi lại một câu: nút ghi
+    // trạng thái ("Đang bật") nên rất dễ bị chạm nhầm như một nhãn. Bật lại
+    // thì không hỏi — không ai mất gì.
+    if (!bat) {
+      const m = (this._dsTinhNang || []).find(x => x.key === key);
+      const ten = m ? m.name : 'tính năng này';
+      if (!confirm(`Tắt "${ten}" cho toàn trường?\n\nMọi người dùng của trường sẽ không thấy phần này nữa. `
+        + 'Dữ liệu đã có vẫn được giữ nguyên, bật lại là dùng tiếp.')) return;
+    }
     try {
       const r = await API.put(`/api/admin/modules/${key}`, { enabled: bat });
       UI.toast(r.message, 'success');

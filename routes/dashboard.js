@@ -23,6 +23,10 @@ function todayStr() {
 }
 
 function unreadNotifications(user) {
+  // Chức vụ không mở được màn Thông báo (Kế toán, Nhân sự…) thì không có số:
+  // đếm tin họ không bao giờ đọc được là chuông đỏ mãi không tắt.
+  const api = db.apiChoPhep(user);
+  if (api !== null && !api.includes('/api/notifications')) return 0;
   return unreadCuaTruong(user) + tbb.demChuaDoc(user) + tbnv.demChuaDoc(user);
 }
 
@@ -455,9 +459,15 @@ module.exports = (app) => {
         `SELECT COUNT(*) FROM medicine_requests WHERE status = 'pending' AND studentId IN (${marks})`, ids);
       // Số bé chưa được điểm danh hôm nay — trừ bé của nhóm mà cơ sở đang
       // nghỉ theo lịch của trường (không ai phải chấm ngày ấy).
+      // Bé không có học hôm nay theo lịch ngày học (thứ Bảy, Chủ nhật thường —
+      // Đ263) cũng không phải chấm: cùng luật với trang chủ và màn Một ngày
+      // (Đ289). Đọc lịch hỏng thì đếm như trước, không làm mất cả ô.
       const dotCuaNhom = nghiHoc.dotNghiTheoNhom(today);
-      const phaiCham = db.all('students', `SELECT id, classId FROM students WHERE id IN (${marks})`, ids)
-        .filter(s => !dotCuaNhom(s.classId)).map(s => s.id);
+      const beCuaToi = db.all('students', `SELECT id, classId FROM students WHERE id IN (${marks})`, ids);
+      let khongHoc = null;
+      try { khongHoc = beKhongHoc(ngayHocHomNay(beCuaToi, today)); } catch (_) { khongHoc = null; }
+      const phaiCham = beCuaToi
+        .filter(s => !dotCuaNhom(s.classId) && !(khongHoc && khongHoc.has(s.id))).map(s => s.id);
       const marked = phaiCham.length ? db.count(
         `SELECT COUNT(*) FROM attendance WHERE date = ? AND studentId IN (${phaiCham.map(() => '?').join(',')})`,
         [today, ...phaiCham]) : 0;

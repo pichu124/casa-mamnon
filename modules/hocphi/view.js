@@ -26,9 +26,13 @@ App.views.hocphi = {
     // đầu danh sách, và KHOẢN THU VỪA TẠO RƠI VÀO NHÀ NGƯỜI KHÁC — sai tiền,
     // sai nhà, mà trên màn trông vẫn bình thường.
     const dsBe = App.state.students || [];
+    // BÉ ĐÃ NGHỈ MÀ CÒN NỢ không có trong `App.state.students` (chỉ bé đang
+    // học). Sổ tiền mở được sổ của bé ấy (Đ289, an-hocphi-3) bằng cách ghi
+    // nhớ bé ở đây; máy chủ vẫn hỏi `canAccessStudent` như mọi bé khác.
+    const beDaNghi = isTeacher && this._beDaNghi && this._sid === this._beDaNghi.id ? this._beDaNghi : null;
     const sid = student
       ? student.id
-      : (isTeacher && this._sid && dsBe.some(s => s.id === this._sid))
+      : (isTeacher && this._sid && (dsBe.some(s => s.id === this._sid) || beDaNghi))
         ? this._sid
         : (dsBe[0] || {}).id;
     if (!sid) {
@@ -47,7 +51,7 @@ App.views.hocphi = {
 
     root.innerHTML = `
       ${UI.pageHeader('Học phí', taoDuoc ? { action: { id: 'hp-them', label: 'Tạo khoản', icon: 'plus' } } : {})}
-      ${isTeacher ? this.chonHocSinh(sid) : UI.studentBar()}
+      ${isTeacher ? this.chonHocSinh(sid, beDaNghi) : UI.studentBar()}
       ${xemBangDuoc ? `
         <div class="card">
           <div class="row" style="display:flex;gap:8px;flex-wrap:wrap">
@@ -125,11 +129,11 @@ App.views.hocphi = {
         </div>` : UI.emptyState('💳', 'Chưa có khoản thu nào')}`;
 
     const btn = document.getElementById('hp-them');
-    if (btn) btn.onclick = () => this.moTao(sid);
+    if (btn) btn.onclick = () => this.moTao(sid, d.loaiKhoan);
     const bBang = document.getElementById('hp-bang');
     if (bBang) bBang.onclick = () => this.moBang();
     const bDot = document.getElementById('hp-dot');
-    if (bDot) bDot.onclick = () => this.moGhiSoCaNhom();
+    if (bDot) bDot.onclick = () => this.moGhiSoCaNhom(d.loaiKhoan);
     const bUu = document.getElementById('hp-uudai');
     if (bUu) bUu.onclick = () => this.moUuDai();
     const bBp = document.getElementById('hp-bieuphi');
@@ -156,12 +160,13 @@ App.views.hocphi = {
     return s.className ? `${s.name} · ${s.className}` : s.name;
   },
 
-  chonHocSinh(sid) {
+  chonHocSinh(sid, beDaNghi) {
     const list = App.state.students;
     this._sid = this._sid || sid;
     return `<div class="field"><label>Chọn bé</label>
       <select id="hp-hs">${list.map(s => `
         <option value="${UI.esc(s.id)}" ${s.id === sid ? 'selected' : ''}>${UI.esc(this.nhanBe(s))}</option>`).join('')}
+        ${beDaNghi ? `<option value="${UI.esc(beDaNghi.id)}" selected>${UI.esc(beDaNghi.name)} · đã nghỉ học</option>` : ''}
       </select></div>`;
   },
 
@@ -178,7 +183,18 @@ App.views.hocphi = {
     throw new Error(`${ten} chỉ gồm chữ số, ví dụ 500000 hoặc 500.000`);
   },
 
-  moTao(sid) {
+  // Ô CHỌN LOẠI KHOẢN (Đ289, vai-quan-ly-4). Thiếu ô này thì "Tiền ăn" hay "Xe
+  // đưa đón" đều ghi thành Học phí, và bị tính vào phần được ưu đãi. Danh sách
+  // lấy từ máy chủ; máy chủ cũ chưa trả thì chỉ còn mặc định.
+  oChonLoai(id, loaiKhoan) {
+    const ds = (loaiKhoan && loaiKhoan.length) ? loaiKhoan : [{ ma: 'hoc-phi', ten: 'Học phí' }];
+    return `<div class="field"><label>Loại khoản</label>
+      <select id="${id}">${ds.map(l => `
+        <option value="${UI.esc(l.ma)}" ${l.ma === 'hoc-phi' ? 'selected' : ''}>${UI.esc(l.ten)}</option>`).join('')}
+      </select></div>`;
+  },
+
+  moTao(sid, loaiKhoan) {
     const homNay = UI.todayStr();              // giờ Việt Nam
     const thang = Number(homNay.slice(5, 7));
     UI.modal(`
@@ -186,6 +202,7 @@ App.views.hocphi = {
         <input id="hp-ky" value="Tháng ${thang}/${homNay.slice(0, 4)}"></div>
       <div class="field"><label>Nội dung</label>
         <input id="hp-nd" placeholder="Ví dụ: Tiền ăn tháng 9"></div>
+      ${this.oChonLoai('hp-loai', loaiKhoan)}
       <div class="field"><label>Số tiền (đồng)</label>
         <input id="hp-tien" inputmode="numeric" autocomplete="off" placeholder="500000"></div>
       <div class="field"><label>Hạn nộp</label><input id="hp-han" type="date"></div>
@@ -214,6 +231,7 @@ App.views.hocphi = {
       studentId: sid,
       kyThu: document.getElementById('hp-ky').value,
       noiDung: document.getElementById('hp-nd').value,
+      loai: document.getElementById('hp-loai').value,
       soTien: this.soTienNhap(document.getElementById('hp-tien').value),
       hanNop: document.getElementById('hp-han').value || null,
     });
@@ -298,7 +316,7 @@ App.views.hocphi = {
     return (((App.state.school || {}).coSo) || []).filter(c => !cua || c.id === cua);
   },
 
-  async moGhiSoCaNhom() {
+  async moGhiSoCaNhom(loaiKhoan) {
     const homNay = UI.todayStr();
     const thang = Number(homNay.slice(5, 7));
     const nhom = this.nhomGhiSoDuoc();
@@ -327,6 +345,7 @@ App.views.hocphi = {
         <input id="hpd-ky" value="Tháng ${thang}/${homNay.slice(0, 4)}"></div>
       <div class="field"><label>Nội dung</label>
         <input id="hpd-nd" placeholder="Ví dụ: Tiền ăn tháng 9"></div>
+      ${this.oChonLoai('hpd-loai', loaiKhoan)}
       <div class="field"><label>Số tiền mỗi bé (đồng)</label>
         <input id="hpd-tien" inputmode="numeric" autocomplete="off" placeholder="500000"></div>
       <div class="field"><label>Hạn nộp</label><input id="hpd-han" type="date"></div>
@@ -350,6 +369,7 @@ App.views.hocphi = {
             : pham === 'coso' ? document.getElementById('hpd-cs').value : '',
           kyThu: document.getElementById('hpd-ky').value,
           noiDung: document.getElementById('hpd-nd').value,
+          loai: document.getElementById('hpd-loai').value,
           soTien: this.soTienNhap(document.getElementById('hpd-tien').value),
           hanNop: document.getElementById('hpd-han').value || null,
         });
@@ -393,6 +413,8 @@ App.views.hocphi = {
                   <div class="row-title">${UI.esc(b.ten)}</div>
                   <div class="row-sub">${UI.esc(String(b.daNop))} khoản đã nộp${
     b.chuaNop ? ` · ${UI.esc(String(b.chuaNop))} khoản chưa nộp` : ''}</div>
+                  ${b.daNghi ? `<button class="btn sm outline mt-8" data-hp-mo-so="${UI.esc(b.id)}"
+                    data-ten="${UI.esc(b.ten)}">Mở sổ của bé</button>` : ''}
                 </div>
                 <div class="row-end">${b.chuaNop
     ? `<b>${UI.esc(tien(b.tienChuaNop))}</b>`
@@ -409,6 +431,15 @@ App.views.hocphi = {
     : UI.emptyState('💳', 'Chưa có nhóm lớp nào trong phạm vi của tài khoản')}
       <div class="muted small">Xếp theo tên cơ sở, tên nhóm và tên bé.</div>
     `, this.tenBang());
+
+    for (const nut of document.querySelectorAll('button[data-hp-mo-so]')) {
+      nut.onclick = () => {
+        this._beDaNghi = { id: nut.dataset.hpMoSo, name: nut.dataset.ten };
+        this._sid = nut.dataset.hpMoSo;
+        UI.closeModal();
+        App.route();
+      };
+    }
 
     const o = document.getElementById('hpb-ky');
     if (o) {
@@ -888,7 +919,10 @@ App.views.hocphi = {
     catch (err) { UI.closeModal(); return UI.toast(err.message, 'error'); }
 
     const dsCu = d.danhSach || [];
-    const hien = dsCu.find(x => x.campusId === '') || dsCu[0] || null;
+    // DÒNG MÀ NGƯỜI NÀY GHI VÀO do máy chủ nói (Đ289, an-hocphi-2): tài khoản
+    // khoá một cơ sở ghi dòng của cơ sở mình, không đụng dòng dùng chung.
+    const csGhi = d.campusIdGhi || '';
+    const hien = dsCu.find(x => x.campusId === csGhi) || dsCu.find(x => x.campusId === '') || dsCu[0] || null;
     UI.modal(`
       <div class="small" style="background:#fff6e9;border-left:3px solid var(--warning,#d9822b);
                                 border-radius:8px;padding:9px 11px;line-height:1.6">
@@ -914,6 +948,10 @@ App.views.hocphi = {
             </div>`).join('')}
         </div>` : UI.emptyState('🏦', 'Trường chưa khai tài khoản nào')}
       ${d.doiDuoc ? `
+        ${csGhi ? `<div class="small muted mt-14" style="line-height:1.6">
+          Tài khoản lưu ở đây chỉ áp cho cơ sở của bạn. Tài khoản dùng chung cả trường
+          là việc của ban giám hiệu toàn trường.
+        </div>` : ''}
         <div class="field mt-14">
           <label>Ngân hàng</label>
           <select id="hp-tk-nh">
@@ -1001,7 +1039,7 @@ App.views.hocphi = {
       const n = (d.nganHang || []).find(x => x.ma === ma);
       try {
         await API.put('/api/hocphi/tai-khoan', {
-          campusId: '',
+          campusId: csGhi,
           maNganHang: ma,
           tenNganHang: n ? n.ten : '',
           soTaiKhoan: String(document.getElementById('hp-tk-stk').value || '').trim(),
@@ -1020,16 +1058,25 @@ App.views.hocphi = {
     // `t=` là để trình duyệt thôi lấy tấm cũ trong bộ nhớ đệm: đường dẫn không
     // đổi khi trường tải tấm mới, mà máy chủ cho phép nhớ 5 phút — không có nó
     // thì tải xong vẫn nhìn thấy tấm cũ và tưởng là tải hỏng.
-    const veAnh = (co) => {
-      oHien.innerHTML = co
+    // Cơ sở chưa có ảnh riêng thì gia đình thấy ẢNH DÙNG CHUNG (máy chủ lùi
+    // về dòng chung). Màn nói đúng như vậy, và chỉ mời gỡ tấm của chính dòng
+    // mình — tấm chung không thuộc dòng này, bấm gỡ chắc chắn nhận 404.
+    const anhQr = d.anhQr || {};
+    const nutGo = document.getElementById('hp-qr-go');
+    const veAnh = (rieng) => {
+      const chung = !rieng && !!csGhi && !!anhQr.chung;
+      nutGo.style.display = rieng ? '' : 'none';
+      oHien.innerHTML = rieng || chung
         ? `<div style="background:#fff;border-radius:10px;padding:8px;max-width:190px">
-             <img src="/api/hocphi/qr-anh?campusId=&t=${Date.now()}" alt="Mã QR của trường"
+             <img src="/api/hocphi/qr-anh?campusId=${encodeURIComponent(csGhi)}&t=${Date.now()}" alt="Mã QR của trường"
                   style="width:100%;height:auto;display:block;border-radius:6px">
            </div>
-           <div class="small muted mt-8">Đây là tấm gia đình đang nhìn thấy.</div>`
+           <div class="small muted mt-8">${chung
+             ? 'Cơ sở chưa có ảnh riêng — gia đình đang thấy tấm ảnh mã QR dùng chung cả trường này.'
+             : 'Đây là tấm gia đình đang nhìn thấy.'}</div>`
         : '<div class="small muted">Chưa có ảnh mã QR nào — app đang dựng mã từ số tài khoản.</div>';
     };
-    veAnh(!!(hien && hien.coAnhQr));
+    veAnh(!!anhQr.rieng);
 
     document.getElementById('hp-qr-luu').onclick = async () => {
       const f = oTep.files && oTep.files[0];
@@ -1041,7 +1088,7 @@ App.views.hocphi = {
       catch (_) { return UI.toast('Không đọc được tấm ảnh này', 'error'); }
       try {
         await API.post('/api/hocphi/tai-khoan/qr-anh', {
-          campusId: '',
+          campusId: csGhi,
           anh: dataUrl,
           tenGoc: f.name || '',
           daQuetThu: !!document.getElementById('hp-qr-xn').checked,
@@ -1055,11 +1102,12 @@ App.views.hocphi = {
     document.getElementById('hp-qr-go').onclick = async () => {
       // GỠ ẢNH KHÔNG PHẢI VIỆC BẤM NHẦM ĐƯỢC. Hỏi lại, và câu hỏi nói rõ gỡ
       // xong thì màn của gia đình quay về đâu.
-      if (!confirm('Gỡ ảnh mã QR của trường?\n\n'
-        + 'Gia đình sẽ quay về mã app tự dựng từ số tài khoản. Chưa khai số tài khoản '
-        + 'thì màn chuyển khoản của gia đình sẽ báo là trường chưa khai.')) return;
+      if (!confirm('Gỡ ảnh mã QR của trường?\n\n' + (csGhi && anhQr.chung
+        ? 'Gia đình của cơ sở sẽ quay về tấm ảnh mã QR dùng chung cả trường.'
+        : 'Gia đình sẽ quay về mã app tự dựng từ số tài khoản. Chưa khai số tài khoản '
+          + 'thì màn chuyển khoản của gia đình sẽ báo là trường chưa khai.'))) return;
       try {
-        await API.del('/api/hocphi/tai-khoan/qr-anh?campusId=');
+        await API.del(`/api/hocphi/tai-khoan/qr-anh?campusId=${encodeURIComponent(csGhi)}`);
         veAnh(false);
         UI.toast('Đã gỡ ảnh mã QR', 'success');
       } catch (err) { UI.toast(err.message, 'error'); }

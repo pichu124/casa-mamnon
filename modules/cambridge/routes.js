@@ -1064,12 +1064,17 @@ module.exports = (app, { db, modules }) => {
     const t0 = thuHaiCua(homNayStr);
     const t1 = congNgay(t0, 7);
     // Tuần cần xét của từng nhóm: tuần này, tuần sau (giờ mặc định), cộng mọi
-    // tuần xa hơn có giờ hẹn riêng ĐÃ TỚI mà chưa gửi — PUT /lich-du-kien/hen
-    // nhận mọi tuần từ tuần này trở đi, nên giờ hẹn nào cũng phải chạy đúng giờ.
+    // tuần xa hơn có giờ hẹn riêng ĐÃ TỚI — PUT /lich-du-kien/hen nhận mọi tuần
+    // từ tuần này trở đi, nên giờ hẹn nào cũng phải chạy đúng giờ.
+    //
+    // Tuần ĐÃ GỬI MỘT PHẦN vẫn được xét (Đ289 U21): Weekly Plan đi 17:30 thứ
+    // Sáu, Letter nạp sáng thứ Bảy thì lượt kế tiếp gửi nốt Letter.
+    // `congBoNhom` chỉ chép phần CHƯA có bài, nên phần đã gửi (kể cả đã thu
+    // hồi) không đi lại. Tuần đã qua không nằm trong danh sách này.
     const henToi = new Map();
     for (const r of db.all('cambridge_lich_cong_bo',
       `SELECT classId, thuHai FROM cambridge_lich_cong_bo
-        WHERE henLuc IS NOT NULL AND henLuc <= ? AND congBoLuc IS NULL AND (boQua IS NULL OR boQua = 0) AND thuHai > ?`,
+        WHERE henLuc IS NOT NULL AND henLuc <= ? AND (boQua IS NULL OR boQua = 0) AND thuHai > ?`,
       [luc, t1])) {
       if (!henToi.has(r.classId)) henToi.set(r.classId, []);
       henToi.get(r.classId).push(r.thuHai);
@@ -1078,7 +1083,7 @@ module.exports = (app, { db, modules }) => {
       for (const w of [t0, t1, ...(henToi.get(c.id) || [])]) {
         try {
           const r = banGhiLich(c.id, w);
-          if (r && (r.congBoLuc || r.boQua)) continue;
+          if (r && r.boQua) continue;
           const hen = r && r.henLuc ? r.henLuc : (cd.tuDong ? gioMacDinh(w, cd) : '');
           if (!hen || hen > luc) continue;
           const cach = r && r.henLuc ? 'hen' : (w === t0 ? 'tu-dong-bu' : 'tu-dong');
@@ -1439,6 +1444,13 @@ module.exports = (app, { db, modules }) => {
             trangThai, guiLuc, cach: r.cach || null, baoLuc: r.baoLuc || null,
             bai,
             thieu: kh.thieu.filter(t => !coBai.has(`${t.loai}|${t.lua}`)).map(t => t.nhan),
+            // Tuần đã gửi khi còn thiếu mẫu, rồi mẫu mới được nạp: phần ấy có
+            // mẫu mà chưa thành bài. Lượt tự gửi kế tiếp sẽ gửi nốt (nếu tự
+            // gửi đang bật hoặc tuần có giờ hẹn); màn vẫn nói ra để văn phòng
+            // bấm "Gửi ngay" khi không muốn chờ.
+            chuaGui: r.congBoLuc
+              ? kh.co.filter(x => !coBai.has(`${x.loai}|${x.lua}`)).map(x => `${TEN_LOAI[x.loai]} · ${TEN_EY[x.lua]}`)
+              : [],
           };
         }),
       };

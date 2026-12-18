@@ -115,6 +115,7 @@ async function bamTenVaChup(id) {
 }
 
 const GHI_VAO = 'Con hơi ho nhẹ, cô đã cho uống nước ấm';
+let gioRaS3 = null;
 const GHI_RA = 'Bà ngoại đón, chiều nay con ngủ trưa ngon';
 
 try {
@@ -298,11 +299,12 @@ try {
     const anh = await goiApi('/api/attendance/anh', { studentId: 's3', date: HOM, anh: PNG }, ckGV);
     check('gắn ảnh KHÔNG kèm ghi chú vẫn 201', anh.status === 201, anh.data);
     check('…và ghi chú cũ của dòng giữ nguyên', dongHom('s3').rec.note === 'ghi chú cũ', dongHom('s3').rec);
-    // Giờ ra 23:59 chứ không phải một giờ chiều cố định: giờ vào của bé là lúc
-    // bài này chạy, và từ Đ253 máy chủ từ chối giờ ra sớm hơn giờ vào — "16:30"
-    // làm bài này đỏ mỗi lần chạy sau 16h30.
-    const ra = await goiApi('/api/attendance/ra-ve', { studentId: 's3', date: HOM, gio: '23:59' }, ckGV);
-    check('ghi ra về KHÔNG kèm ghi chú vẫn 200', ra.status === 200 && ra.data.gio === '23:59', ra.data);
+    // Giờ ra = giờ vào máy chủ vừa đóng: máy chủ từ chối giờ ra sớm hơn giờ
+    // vào (Đ253) và giờ ra chưa tới (Đ289) — "23:59" lúc 10 giờ sáng nay bị
+    // từ chối. Giờ ra bằng giờ vào thì luôn nhận.
+    gioRaS3 = vao.data.checkIn;
+    const ra = await goiApi('/api/attendance/ra-ve', { studentId: 's3', date: HOM, gio: gioRaS3 }, ckGV);
+    check('ghi ra về KHÔNG kèm ghi chú vẫn 200', ra.status === 200 && ra.data.gio === gioRaS3, ra.data);
     check('…và không sinh ghi chú ra về nào', !ghiChuVe('s3'), ghiChuVe('s3'));
     const ckPH = await dnApi('phuhuynh', '123456');
     const la = await goiApi('/api/attendance/ra-ve', { studentId: 's3', date: HOM, ghiChu: 'x' }, ckPH);
@@ -456,7 +458,7 @@ try {
           'Đến muộn', 'Nghỉ có phép', 'Nghỉ không phép']), bang);
       check('bé có mặt: nhãn "Có mặt"', await chu('#att-dong-s1 .dd-nhan') === 'Có mặt', await chu('#att-dong-s1'));
       check('bé đã về: nhãn "Đã về", dòng vẫn ghi giờ ra', await chu('#att-dong-s3 .dd-nhan') === 'Đã về'
-        && /Ra về 23:59/.test(await chu('#att-dong-s3')), await chu('#att-dong-s3'));
+        && (await chu('#att-dong-s3')).includes(`Ra về ${gioRaS3}`), await chu('#att-dong-s3'));
       check('bé nghỉ có phép: nhãn viết đủ "Nghỉ có phép", không còn "Nghỉ CP" trên dòng',
         await chu('#att-dong-s4 .dd-nhan') === 'Nghỉ có phép' && !/Nghỉ CP/.test(await chu('#att-dong-s4')), await chu('#att-dong-s4'));
       const dongChua = await chu('#att-dong-s5');

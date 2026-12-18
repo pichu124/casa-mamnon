@@ -46,6 +46,10 @@ function chuNhatTruoc() {
   c.prepare('DELETE FROM attendance WHERE studentId = ? AND date = ?').run('s1', HOM);
   c.prepare(`INSERT INTO attendance (id, studentId, date, status, checkIn, checkOut, note, markedBy)
              VALUES ('att_l10_s1', 's1', ?, 'present', '23:59', NULL, '', 't1')`).run(HOM);
+  // Dữ liệu mẫu chấm bé s9 "Nghỉ có phép" ở ngày học gần nhất. Từ Đ289 Nhật ký
+  // ngày coi bé cô đã chấm nghỉ là đang nghỉ và nhắc khi cô ghi cho bé; mục
+  // [11] đo một bé ĐI HỌC, nên bé đó có mặt hôm nay.
+  c.prepare("UPDATE attendance SET status = 'present', checkIn = '07:30', note = '' WHERE studentId = 's9' AND date = ?").run(HOM);
   c.close();
 }
 const mkQT = taoQuanTri(DIR, 'Hiệu Trưởng', 'hieutruong');

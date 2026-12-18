@@ -786,6 +786,7 @@ App.views.baocaohoctap = {
         </div>`;
     }
     if (b.daGui) {
+      if (!b.thuHoiDuoc) return '';
       return `<button class="btn outline block mt-8" id="bc-thu">${b.buoc === 'cho-duyet' ? 'Rút lại để sửa' : 'Thu về nháp để sửa'}</button>`;
     }
     if (this.laQuanTri()) {

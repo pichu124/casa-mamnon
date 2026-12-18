@@ -693,9 +693,14 @@ function convMeta(cv, user, members, tra) {
   if (cv.type === 'group') {
     const phong = pn.cuaPhong(cv.id);
     const lop = phong ? db.findClass(phong.classId) : null;
+    let soNguoi = ids.length;
+    if (phong) {
+      const { nhaTruong, maPh } = thanhVienConQuyen(phong.classId, new Set(ids));
+      soNguoi = nhaTruong.length + maPh.length;
+    }
     return {
       title: cv.name,
-      subtitle: [lop ? `Nhóm ${lop.name}` : '', `${ids.length} thành viên`].filter(Boolean).join(' · '),
+      subtitle: [lop ? `Nhóm ${lop.name}` : '', `${soNguoi} thành viên`].filter(Boolean).join(' · '),
       avatar: GROUP_AVATAR,
     };
   }
@@ -787,6 +792,29 @@ function quanLyPhong(user, cv) {
   if (!user || !cv || !cv.classId || !db.canAccessClass(user, cv.classId)) return false;
   if (user.role === 'teacher') return true;
   return user.role === 'admin' && xemDuocTinCo(user) && laThanhVien(cv.id, user.id);
+}
+
+// AI ĐANG Ở TRONG PHÒNG NHÓM: mọi cô đang dạy nhóm (kể cả cô về nhóm sau khi
+// lập phòng) cộng hàng thành viên CÒN quyền đọc — không tính nhà đã chuyển
+// nhóm hay cô đã rời nhóm dù hàng cũ còn đó. Hộp "Thành viên" liệt kê theo
+// luật này, nên số trên phụ đề phòng cũng phải đếm theo đúng luật này (Đ289).
+function thanhVienConQuyen(classId, tv) {
+  const nhaTruong = [];
+  const daCo = new Set();
+  for (const id of [...db.teacherIdsOfClass(classId), ...tv]) {
+    if (daCo.has(id)) continue;
+    daCo.add(id);
+    const u = db.findUser(id);
+    if (!u || u.active === false || u.role === 'parent') continue;
+    if (u.role === 'teacher' && !db.canAccessClass(u, classId)) continue;
+    if (u.role === 'admin' && !tv.has(id)) continue;
+    nhaTruong.push(u);
+  }
+  const maPh = [...tv].filter(id => {
+    const u = db.findUser(id);
+    return u && u.role === 'parent' && u.active !== false && db.canAccessClass(u, classId);
+  });
+  return { nhaTruong, maPh };
 }
 
 function phongDto(phong, user, cv) {
@@ -1675,21 +1703,8 @@ module.exports = (app) => {
     const { cv, phong } = mo;
     const tv = new Set(memberIds(cv.id));
     const nguoi = (u, nhan) => ({ id: u.id, nhan, avatar: u.avatar || null });
-    const co = [];
-    const daCo = new Set();
-    for (const id of [...db.teacherIdsOfClass(phong.classId), ...tv]) {
-      if (daCo.has(id)) continue;
-      daCo.add(id);
-      const u = db.findUser(id);
-      if (!u || u.active === false || u.role === 'parent') continue;
-      if (u.role === 'teacher' && !db.canAccessClass(u, phong.classId)) continue;
-      if (u.role === 'admin' && !tv.has(id)) continue;
-      co.push(nguoi(u, displayName(u)));
-    }
-    const maPh = [...tv].filter(id => {
-      const u = db.findUser(id);
-      return u && u.role === 'parent' && u.active !== false && db.canAccessClass(u, phong.classId);
-    });
+    const { nhaTruong, maPh } = thanhVienConQuyen(phong.classId, tv);
+    const co = nhaTruong.map(u => nguoi(u, displayName(u)));
     const nhan = pn.nhanNguoiGui(phong.classId, maPh);
     const giaDinh = maPh.map(id => nguoi(db.findUser(id), nhan.get(id)))
       .sort((a, b) => a.nhan.localeCompare(b.nhan, 'vi'));

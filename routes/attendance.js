@@ -135,6 +135,20 @@ function luuYRaNgoai(x) {
 // lớp", không phải ảnh để phóng to xem.
 const TOI_DA_ANH_BYTE = 900 * 1024;
 
+// NGUỒN CỦA TIN "ĐÃ TỚI LỚP" (Đ289): bé + ngày + tệp ảnh đầu tiên. Mỗi lần
+// chụp sau một lần gỡ là một tệp mới nên một nguồn mới — gỡ tấm cũ không kéo
+// tin của tấm chụp lại. Gỡ ảnh thì tìm theo phần đầu "bé|ngày|": chụp lại
+// không gỡ (đổi tệp, không báo lần nữa) thì tin vẫn mang tệp đầu tiên.
+const NGUON_ANH_TOI_LOP = 'attendance_photo';
+function nguonAnhToiLop(studentId, date, file) {
+  return `${studentId}|${date}|${file}`;
+}
+
+// Giờ ra về đi từ đồng hồ điện thoại (`UI.gioVN()`), không phải đồng hồ máy
+// chủ. Điện thoại chạy nhanh vài phút là chuyện thường; chặn đúng từng phút
+// là chặn cô đang đứng trả bé ở cổng. Quá mức này mới là giờ "chưa tới".
+const RA_VE_LECH_DONG_HO_PHUT = 5;
+
 // TRONG MỘT NGÀY, GIỜ RA VỀ KHÔNG ĐƯỢC SỚM HƠN GIỜ VÀO LỚP (Đ253).
 //
 // Sổ từng nhận giờ ra 16:45 cho bé vào lúc 16:57 — tức ghi bé "về trước khi
@@ -733,12 +747,25 @@ module.exports = (app) => {
         // tin ra về bên dưới. Địa chỉ trơn '#/attendance' mở lịch tháng của
         // bé đang chọn: nhà hai con chạm tin của bé thứ hai là thấy bé kia.
         hash: `#/attendance/${ngayGhi}/${studentId}`,
+        // Gỡ ảnh thì tin lặn theo (Đ289) — xem `nguonAnhToiLop`.
+        nguon: { bang: NGUON_ANH_TOI_LOP, recordId: nguonAnhToiLop(studentId, ngayGhi, luu.file) },
       });
     }
     res.status(201).json({ ok: true, studentId, date: ngayGhi, file: luu.file, record });
   });
 
   // Gỡ ảnh — chụp nhầm bé thì phải gỡ được ngay (bài học Đ15).
+  //
+  // GỠ ẢNH TRẢ LẠI NHỮNG GÌ TẤM ẢNH ĐÃ LÀM (Đ289). Từ Đ131 ảnh là điểm danh:
+  // chụp nhầm cho bé chưa có dòng thì máy chủ ghi bé có mặt và báo gia đình.
+  // Trước đây gỡ ảnh chỉ gỡ tệp — bé ở nhà mà sổ vẫn "có mặt", gia đình vẫn
+  // giữ tin "đã tới lớp", và bé rơi khỏi danh sách văn phòng cần gọi.
+  //
+  // - Tin "đã tới lớp" của tấm ảnh luôn lặn theo: nó hứa "bấm để xem" một
+  //   tấm ảnh không còn. Chụp lại thì gia đình nhận tin mới.
+  // - Dòng có mặt CHỈ bỏ khi cô nói rõ bé chưa tới (`boCoMat=1`, màn hình
+  //   hỏi). Không đoán: cô gỡ một tấm mờ để chụp lại thì bé vẫn ở lớp. Bé đã
+  //   ra về thì không bỏ. Nhật ký giữ lại nguyên dòng vừa bỏ.
   app.delete('/api/attendance/anh', requireRole('teacher', 'admin'), (req, res) => {
     const studentId = String(req.query.studentId || '');
     const ngayGhi = String(req.query.date || todayStr());
@@ -750,10 +777,28 @@ module.exports = (app) => {
     const cu = db.first('attendance_photo',
       'SELECT file FROM attendance_photo WHERE studentId = ? AND date = ?', [studentId, ngayGhi]);
     if (!cu) return res.json({ ok: true, daGoTruocDo: true });
-    db.run('DELETE FROM attendance_photo WHERE studentId = ? AND date = ?', [studentId, ngayGhi]);
+    const dong = db.first('attendance',
+      'SELECT * FROM attendance WHERE studentId = ? AND date = ?', [studentId, ngayGhi]);
+    const boCoMat = String(req.query.boCoMat || '') === '1'
+      && !!dong && CO_MAT.includes(dong.status) && !dong.checkOut;
+    const tienTo = nguonAnhToiLop(studentId, ngayGhi, '');
+    db.tx(() => {
+      for (const n of db.all('thongbao_be_nguon',
+        'SELECT recordId FROM thongbao_be_nguon WHERE bang = ? AND substr(recordId, 1, ?) = ?',
+        [NGUON_ANH_TOI_LOP, tienTo.length, tienTo])) {
+        tbb.thuHoiNguon(NGUON_ANH_TOI_LOP, n.recordId, req.user.id);
+      }
+      db.run('DELETE FROM attendance_photo WHERE studentId = ? AND date = ?', [studentId, ngayGhi]);
+      if (boCoMat) {
+        db.remove('attendance', dong.id);
+        db.audit(req.user.id, 'bo-co-mat-khi-go-anh', studentId, {
+          date: ngayGhi, status: dong.status, checkIn: dong.checkIn, note: dong.note, markedBy: dong.markedBy,
+        });
+      }
+    });
     if (cu.file) uploads.remove(cu.file);
     db.audit(req.user.id, 'go-anh-toi-lop', studentId, { date: ngayGhi });
-    res.json({ ok: true });
+    res.json({ ok: true, boCoMat });
   });
 
   // Gia đình xem ảnh con mình theo tháng.
@@ -914,13 +959,27 @@ module.exports = (app) => {
 
     // Soát giờ TRƯỚC khi lưu ảnh: bị từ chối thì không được bỏ lại tệp ảnh
     // nào, và gia đình không nhận tin "Cô đã trao con lúc…" với một giờ sai.
-    const gio = /^\d{2}:\d{2}$/.test(String(b.gio || '')) ? String(b.gio) : nowTime().slice(0, 5);
+    //
+    // Không gửi giờ thì lấy "bây giờ" như cũ. Gửi giờ thì phải là giờ thật
+    // (Đ289): ô giờ của trình duyệt cũ là ô chữ tự do, và "99:99" hay giờ
+    // chưa tới từng được ghi vào sổ rồi báo gia đình nguyên như thế.
+    const coGio = b.gio !== undefined && b.gio !== null && b.gio !== '';
+    const gio = coGio ? String(b.gio).trim() : nowTime().slice(0, 5);
+    if (coGio && (!/^\d{2}:\d{2}$/.test(gio) || phutTrongNgay(gio) === null)) {
+      return res.status(400).json({ error: 'Giờ ra về chưa đúng. Cô chọn lại giờ và phút giúp nhé.' });
+    }
     if (raSomHonVao(cu.checkIn, gio)) {
       const vao = phutTrongNgay(cu.checkIn);
       const gioVao = `${String(Math.floor(vao / 60)).padStart(2, '0')}:${String(vao % 60).padStart(2, '0')}`;
       return res.status(400).json({
         error: `Giờ ra về (${gio}) sớm hơn giờ con tới lớp (${gioVao}). Cô xem lại giúp nhé. `
           + 'Nếu giờ tới lớp ghi chưa đúng (cô chấm bù muộn), cô mở nút ⋯ của bé → “Sửa giờ tới lớp” trước.',
+      });
+    }
+    const bayGio = nowTime().slice(0, 5);
+    if (phutTrongNgay(gio) > phutTrongNgay(bayGio) + RA_VE_LECH_DONG_HO_PHUT) {
+      return res.status(400).json({
+        error: `Giờ ra về (${gio}) chưa tới — bây giờ mới ${bayGio}. Cô xem lại giúp nhé.`,
       });
     }
 

@@ -406,6 +406,18 @@ module.exports = (app, { db, modules }) => {
     return giaDinhThay(ban, duyet) ? 'da-cong-bo' : 'cho-ngay';
   }
 
+  // BÁO CÁO THÁNG LÀ BÁO CÁO CỦA MỘT THÁNG (lỗi baocao-xuat-2, review 17/12).
+  //
+  // Kỳ mặc định ở sổ nhóm là "ngày 1 tới hôm nay", nên mỗi ngày cô mở sổ là
+  // một kỳ khác. Tra bản tháng theo đúng (từ ngày, đến ngày) thì ngày 20/12 sổ
+  // không thấy bản cô soạn ngày 17/12, và bấm Soạn là đẻ bản thứ hai trống trơn.
+  // Nên bản tháng thuộc kỳ khi THÁNG của ngày cuối kỳ trùng nhau — cùng cách
+  // `dienSanTuKeHoach` chọn kế hoạch tháng. Loại khác vẫn tra đúng kỳ.
+  function cungKy(loai, tuNgay, denNgay) {
+    if (loai === 'thang') return { sql: 'substr(b.denNgay, 1, 7) = ?', thamSo: [denNgay.slice(0, 7)] };
+    return { sql: 'b.tuNgay = ? AND b.denNgay = ?', thamSo: [tuNgay, denNgay] };
+  }
+
   // Trạng thái một bản cho các sổ của cô (sổ theo kỳ, sổ Cambridge theo block).
   function trangThaiBan(x) {
     if (x) baoNeuToiNgay(x);   // tới ngày công bố thì báo gia đình (lười)
@@ -483,6 +495,24 @@ module.exports = (app, { db, modules }) => {
           tieuDe: `Báo cáo học tập của bé ${ten} được gửi lại để sửa`, noiDung: yKien, hash: '#/baocaohoctap' }
         : { toi: { userIds: [d.nguoiGui] }, studentId: ban.studentId, loai: 'bao-cao-duyet', nguoiTao: nguoiDuyet.id,
           tieuDe: `Báo cáo học tập của bé ${ten} đã được duyệt`, hash: '#/baocaohoctap' });
+    } catch (_) { /* chuông là việc phụ */ }
+  }
+
+  // Bản gia đình đang đọc vừa bị thu về nháp: báo cô soạn bản và người đã
+  // duyệt, để bản không nằm im ở nháp mà không ai hay. Không tự báo mình.
+  function baoThuHoi(ban, d, nguoiThu) {
+    try {
+      if (!modules.dangBat('baocaohoctap')) return;
+      const be = db.findStudent(ban.studentId);
+      const mau = layMau(ban.mauId);
+      tbnv.gui({
+        toi: { userIds: [ban.soanBoi, d && d.nguoiGui, d && d.nguoiDuyet] },
+        tru: nguoiThu.id, studentId: ban.studentId, loai: 'bao-cao-tra-lai', nguoiTao: nguoiThu.id,
+        tieuDe: `Báo cáo học tập của ${be ? `bé ${be.name}` : 'một bé'} đã được thu về nháp`,
+        noiDung: `${tenNguoi(nguoiThu.id) || 'Nhà trường'} vừa thu ${mau ? mau.ten : 'báo cáo'} về nháp. `
+          + 'Gia đình tạm không thấy bản này cho tới khi bản được gửi và duyệt lại.',
+        hash: '#/baocaohoctap',
+      });
     } catch (_) { /* chuông là việc phụ */ }
   }
 
@@ -595,6 +625,27 @@ module.exports = (app, { db, modules }) => {
         + 'Cô chọn đúng loại báo cáo của chương trình mình giúp nhé.',
     });
     return true;
+  }
+
+  // AI THU HỒI ĐƯỢC MỘT BẢN (chủ dự án 17/12). Thu hồi kéo bản đã công bố khỏi
+  // tay gia đình, nên cô chỉ thu hồi loại mình soạn được — trước đây cô nước
+  // ngoài kéo được báo cáo tháng về nháp rồi không gửi lại được (403), bản kẹt.
+  // Quản trị thu hồi mọi bản. Hai ngoại lệ giữ Đ281: nhóm CHƯA có cô nào giữ
+  // chương trình của loại ấy thì cô trong nhóm thu hồi như cũ; cô đã soạn hay
+  // đã gửi chính bản này vẫn thu về được dù sau đó nhóm mới khai cô của chương
+  // trình ấy.
+  function thuHoiDuoc(user, ban) {
+    if (!coQuyenSoan(user, ban)) return false;
+    if (user.role === 'admin') return true;
+    const mau = layMau(ban.mauId);
+    const ct = mau ? CT_CUA_LOAI[mau.loai] || null : null;
+    if (!ct) return true;
+    const be = db.findStudent(ban.studentId);
+    const classId = be ? be.classId : null;
+    if (soanDuocLoai(user, classId, mau.loai)) return true;
+    const d = duyetCua(ban.id);
+    if (ban.soanBoi === user.id || (d && d.nguoiGui === user.id)) return true;
+    return !db.teachersOfClass(classId).some(t => nhomCo.nhomCua(db, classId, t.id) === ct);
   }
 
   // ------------------------------------------------------------------- MẪU
@@ -1061,11 +1112,14 @@ module.exports = (app, { db, modules }) => {
       const marks = dsBe.map(() => '?').join(',');
       const moiNhat = new Map();
       const tenMau = new Map();
+      // Báo cáo tháng gắn với THÁNG (`cungKy`), không với từng ngày của kỳ.
+      const ky = cungKy(loai, tuNgay, denNgay);
       for (const x of db.all('baocaohoctap_ban',
         `SELECT b.* FROM baocaohoctap_ban b
            JOIN baocaohoctap_mau m ON m.id = b.mauId
-          WHERE b.studentId IN (${marks}) AND b.tuNgay = ? AND b.denNgay = ? AND m.loai = ?`,
-        [...dsBe.map(b => b.id), tuNgay, denNgay, loai])) {
+          WHERE b.studentId IN (${marks}) AND ${ky.sql} AND m.loai = ?
+          ORDER BY b.denNgay, b.rowid`,
+        [...dsBe.map(b => b.id), ...ky.thamSo, loai])) {
         if (!moiNhat.has(x.mauId)) {
           moiNhat.set(x.mauId, mauMoiNhat(x.mauId));
           tenMau.set(x.mauId, (layMau(x.mauId) || {}).ten || '');
@@ -1146,7 +1200,10 @@ module.exports = (app, { db, modules }) => {
     if (laGiaDinh && !giaDinhThay(ban)) {
       return res.status(404).json({ error: 'Báo cáo này cô chưa gửi' });
     }
-    res.json({ ban: banDayDu(ban, { choGiaDinh: laGiaDinh }) });
+    const goi = banDayDu(ban, { choGiaDinh: laGiaDinh });
+    // Màn soạn ẩn nút "Thu về nháp" khi người đang mở không thu hồi được.
+    if (!laGiaDinh) goi.thuHoiDuoc = thuHoiDuoc(req.user, ban);
+    res.json({ ban: goi });
   });
 
   // Các bản đã gửi của một bé — màn hình của gia đình.
@@ -1221,12 +1278,15 @@ module.exports = (app, { db, modules }) => {
     if (chanNeuSaiChuongTrinh(res, req.user, studentId, mau)) return;
 
     // Kiểm trùng theo (bé, mẫu, kỳ) — khác mẫu thì là bản khác, kể cả cùng loại.
+    // Bản tháng: kỳ là THÁNG (`cungKy`); bản trùng đúng kỳ được ưu tiên.
     // "Cùng mẫu" gồm cả bản viết theo bản cũ của mẫu (Đ266 lưu thành bản mới):
     // mở lại bản ấy, không đẻ bản thứ hai.
     const goc = mauMoiNhat(mau.id);
+    const ky = cungKy(mau.loai, tuNgay, denNgay);
     const trongKy = db.all('baocaohoctap_ban',
-      'SELECT * FROM baocaohoctap_ban WHERE studentId = ? AND tuNgay = ? AND denNgay = ?',
-      [studentId, tuNgay, denNgay]);
+      `SELECT b.* FROM baocaohoctap_ban b WHERE b.studentId = ? AND ${ky.sql}
+        ORDER BY (b.tuNgay = ? AND b.denNgay = ?) DESC, b.denNgay, b.rowid`,
+      [studentId, ...ky.thamSo, tuNgay, denNgay]);
     const daCo = trongKy.find(x => x.mauId === mau.id) || trongKy.find(x => mauMoiNhat(x.mauId) === goc);
     if (daCo) {
       // MỞ LẠI cũng điền sẵn: kế hoạch có thể vừa được nhìn lại sau khi bản
@@ -2079,11 +2139,21 @@ module.exports = (app, { db, modules }) => {
     if (!coQuyenSoan(req.user, ban)) {
       return res.status(403).json({ error: 'Bé này không thuộc phạm vi của tài khoản' });
     }
-    // KHÔNG chặn theo chương trình ở đây (Đ281): bản đã gửi trước khi nhóm khai
-    // cô của chương trình vẫn phải thu về được — cùng lý do `thu-hoi` luôn chạy.
+    if (!thuHoiDuoc(req.user, ban)) {
+      const mau = layMau(ban.mauId);
+      const ct = CT_CUA_LOAI[mau.loai];
+      const tenLoai = (LOAI.find(l => l[0] === mau.loai) || [])[1] || 'Báo cáo này';
+      return res.status(403).json({
+        error: `${tenLoai} do ${(nhomCo.TEN_NHOM[ct] || 'cô phụ trách nhóm').toLowerCase()} soạn, `
+          + 'nên cô ấy hoặc quản lý mới thu về nháp được. Bản cần sửa thì cô nhắn cô ấy giúp nhé.',
+      });
+    }
+    const d = duyetCua(ban.id);
+    const daCongBo = giaDinhThay(ban, d);
     const luc = ngay.bayGio();
     db.update('baocaohoctap_ban', ban.id, { trangThai: 'nhap', guiLuc: null, capNhatLuc: luc });
     db.audit(req.user.id, 'baocaohoctap-thu-hoi', ban.studentId, { id: ban.id });
+    if (daCongBo) baoThuHoi(ban, d, req.user);
     res.json({ ok: true, ban: banDayDu(db.first('baocaohoctap_ban', 'SELECT * FROM baocaohoctap_ban WHERE id = ?', [ban.id])) });
   });
 

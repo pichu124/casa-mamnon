@@ -23,10 +23,12 @@
 //   3. Có chữ thật trên màn, hay trống trơn vì `render` chết giữa chừng?
 //
 // Ba câu đó rẻ, nhưng chúng là thứ đang thiếu hoàn toàn.
+import path from 'node:path';
+import Database from 'better-sqlite3';
 import { chromium } from 'playwright';
 import {
   thuMucTam, donThuMucTam, sinhDuLieu, taoQuanTri, dungMayChu,
-  taoBoDem, CHROMIUM, tatBannerMoiCai, batPhanHe,
+  taoBoDem, CHROMIUM, tatBannerMoiCai, batPhanHe, HOM_NAY,
 } from './_chung.mjs';
 
 const { check, tongKet } = taoBoDem();
@@ -38,6 +40,13 @@ sinhDuLieu(DIR);
 const MA = ['nhatky', 'tienan', 'thuchup', 'hanhtrinh', 'kehoachbe', 'cambridge', 'hocphi',
   'baocaohoctap'];
 batPhanHe(DIR, MA);
+// Dữ liệu mẫu chấm bé s9 "Nghỉ có phép" ở ngày học gần nhất. Từ Đ289 "Áp cho
+// cả nhóm" bỏ qua bé cô đã chấm nghỉ; mục [4] đo các bé ĐI HỌC, nên bé có mặt.
+{
+  const c = new Database(path.join(DIR, 'school.db'));
+  c.prepare("UPDATE attendance SET status = 'present', checkIn = '07:30', note = '' WHERE studentId = 's9' AND date = ?").run(HOM_NAY());
+  c.close();
+}
 
 const mkQT = taoQuanTri(DIR, 'Hiệu Trưởng', 'hieutruong');
 const sv = await dungMayChu({ port: Number(process.env.TEST_PORT || 3960), dir: DIR });

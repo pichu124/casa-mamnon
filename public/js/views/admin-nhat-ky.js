@@ -85,6 +85,7 @@ Object.assign(App.views.admin, {
       'diemdanh-gio-ra-soat': 'Đổi mốc giờ rà soát điểm danh',
       'anh-toi-lop': 'Chụp ảnh bé tới lớp',
       'go-anh-toi-lop': 'Gỡ ảnh bé tới lớp',
+      'bo-co-mat-khi-go-anh': 'Gỡ ảnh tới lớp: bỏ luôn dấu có mặt do ảnh tạo',
       'lich-nghi-them': 'Thêm ngày nghỉ của trường',
       'lich-nghi-sua': 'Sửa ngày nghỉ của trường',
       'lich-nghi-xoa': 'Xoá ngày nghỉ của trường',
